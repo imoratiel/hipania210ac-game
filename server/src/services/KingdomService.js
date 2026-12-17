@@ -1069,8 +1069,8 @@ class KingdomService {
                 loot: lootResult,
                 message: isCapital && result !== 'defeat'
                     ? `🏚️ ¡Capital conquistada! Y sus ${cascadedFiefs.length} territorios asociados.`
-                    : result === 'victory' ? 'El feudo ahora es tuyo.'
-                    : result === 'draw'    ? 'El feudo cambia de manos por desgaste.'
+                    : result === 'victory' ? '¡Territorio conquistado!'
+                    : result === 'draw'    ? 'El territorio cambia de manos por desgaste.'
                     : armyDestroyed        ? '⚔️ ¡Tu ejército fue aniquilado por la resistencia!'
                                            : 'Tus tropas se retiran en derrota.'
             });
@@ -1133,6 +1133,91 @@ class KingdomService {
             await client.query('ROLLBACK').catch(() => {});
             Logger.error(error, { endpoint: `/fiefs/${req.params.h3_index}/upgrade-farm`, method: 'POST', userId: req.user?.player_id });
             res.status(500).json({ success: false, message: 'Error al mejorar la granja' });
+        } finally {
+            client.release();
+        }
+    }
+
+    /**
+     * GET /api/fiefs/farms/upgrade-all
+     * Cost of raising every eligible farm of the player by one level.
+     */
+    async QuoteUpgradeAllFarms(req, res) {
+        const player_id = req.user.player_id;
+        try {
+            const candidates = await KingdomModel.GetFarmUpgradeCandidates(pool, player_id, infrastructure.FARM_MAX_LEVEL);
+            const plan = infrastructure.planFarmUpgradeAll(candidates, CONFIG);
+            const player = await KingdomModel.GetPlayerGold(pool, player_id);
+            const gold = Number(player?.gold ?? 0);
+            res.json({
+                success: true,
+                count: plan.count,
+                total_cost: plan.total_cost,
+                gold,
+                affordable: plan.count > 0 && gold >= plan.total_cost,
+            });
+        } catch (error) {
+            Logger.error(error, { endpoint: '/fiefs/farms/upgrade-all', method: 'GET', userId: player_id });
+            res.status(500).json({ success: false, message: 'Error al calcular el coste de mejora de granjas' });
+        }
+    }
+
+    /**
+     * POST /api/fiefs/farms/upgrade-all
+     * Raises every eligible farm by one level. All or nothing: requires gold for all of them.
+     * Body (optional): { expected_cost } — rejected if the cost changed since the quote.
+     */
+    async UpgradeAllFarms(req, res) {
+        const player_id = req.user.player_id;
+        const expected_cost = req.body?.expected_cost;
+        const client = await pool.connect();
+        try {
+            await client.query('BEGIN');
+
+            const player = await KingdomModel.GetPlayerGoldForUpdate(client, player_id);
+            const candidates = await KingdomModel.GetFarmUpgradeCandidates(
+                client, player_id, infrastructure.FARM_MAX_LEVEL, true
+            );
+            const plan = infrastructure.planFarmUpgradeAll(candidates, CONFIG);
+
+            if (plan.count === 0) {
+                await client.query('ROLLBACK');
+                return res.status(400).json({ success: false, message: 'No hay granjas que mejorar' });
+            }
+            if (expected_cost !== undefined && Number(expected_cost) !== plan.total_cost) {
+                await client.query('ROLLBACK');
+                return res.status(409).json({
+                    success: false,
+                    message: `El coste ha cambiado a ${plan.total_cost.toLocaleString('es-ES')} de oro. Revísalo y confirma de nuevo.`,
+                    total_cost: plan.total_cost,
+                    count: plan.count,
+                });
+            }
+            const gold = Number(player?.gold ?? 0);
+            if (gold < plan.total_cost) {
+                await client.query('ROLLBACK');
+                return res.status(400).json({
+                    success: false,
+                    message: `Oro insuficiente. Coste: ${plan.total_cost.toLocaleString('es-ES')}, disponible: ${Math.floor(gold).toLocaleString('es-ES')}`,
+                });
+            }
+
+            await KingdomModel.ApplyFarmUpgradeAll(client, player_id, plan.h3_indices, plan.total_cost);
+            await client.query('COMMIT');
+
+            logGameEvent(`[GRANJA] Jugador ${player_id} mejoró ${plan.count} granjas por ${plan.total_cost} de oro`);
+            Logger.action(`Mejora masiva de granjas: ${plan.count} feudos, ${plan.total_cost} de oro`, player_id);
+            res.json({
+                success: true,
+                message: `${plan.count} granja${plan.count !== 1 ? 's' : ''} mejorada${plan.count !== 1 ? 's' : ''}`,
+                upgraded: plan.count,
+                gold_spent: plan.total_cost,
+                new_gold: gold - plan.total_cost,
+            });
+        } catch (error) {
+            await client.query('ROLLBACK').catch(() => {});
+            Logger.error(error, { endpoint: '/fiefs/farms/upgrade-all', method: 'POST', userId: player_id, payload: req.body });
+            res.status(500).json({ success: false, message: 'Error al mejorar las granjas' });
         } finally {
             client.release();
         }

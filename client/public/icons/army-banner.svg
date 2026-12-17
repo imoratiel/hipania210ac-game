@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <!-- Pole with finial -->
+  <path d="M14 8 L14 60" stroke="#1a1a1a" stroke-width="7" stroke-linecap="round"/>
+  <path d="M14 8 L14 60" stroke="#c9a26b" stroke-width="3.5" stroke-linecap="round"/>
+  <circle cx="14" cy="7" r="5" fill="#f2c94c" stroke="#1a1a1a" stroke-width="2.5"/>
+  <!-- Swallowtail pennant -->
+  <path d="M17 13 H56 L46 25.5 L56 38 H17 Z" fill="#f2c94c" stroke="#1a1a1a" stroke-width="3" stroke-linejoin="round"/>
+  <!-- Stripe -->
+  <path d="M17 22 H50.5 M17 29 H50.5" stroke="#b8860b" stroke-width="2.5"/>
+</svg>

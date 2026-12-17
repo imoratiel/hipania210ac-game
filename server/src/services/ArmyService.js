@@ -572,6 +572,18 @@ class ArmyService {
             //    (las transferidas ya tienen army_id = host, así que no se borran)
             await client.query('DELETE FROM troops WHERE army_id = ANY($1::int[])', [dissolveIds]);
 
+            // 5b. Commanders of dissolved armies: the first one moves to the host if it has none,
+            //     the rest are released (otherwise they keep a dangling army_id and stay hidden)
+            const hostCmd = await client.query('SELECT 1 FROM characters WHERE army_id = $1 LIMIT 1', [army_id]);
+            if (hostCmd.rows.length === 0) {
+                await client.query(
+                    `UPDATE characters SET army_id = $1
+                     WHERE id = (SELECT id FROM characters WHERE army_id = ANY($2::int[]) ORDER BY id LIMIT 1)`,
+                    [army_id, dissolveIds]
+                );
+            }
+            await client.query('UPDATE characters SET army_id = NULL WHERE army_id = ANY($1::int[])', [dissolveIds]);
+
             // 6. Eliminar rutas y ejércitos disueltos
             await client.query('DELETE FROM army_routes WHERE army_id = ANY($1::int[])', [dissolveIds]);
             await client.query('DELETE FROM armies WHERE army_id = ANY($1::int[])', [dissolveIds]);

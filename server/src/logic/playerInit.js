@@ -286,8 +286,19 @@ async function initializePlayer(player_id, { forceCultureId = null, randomBonus 
         }
 
         // ── 6. Create starting army ──────────────────────────────────────────
+        // Deployed on an own fief next to the capital (not on the capital itself), so it does
+        // not stack with the capital marker. Rivers are avoided; falls back to the capital.
+        const isLand = (hex) => {
+            const t = hexInfo.get(hex)?.terrain_type_id;
+            return t !== undefined && t !== RIVER_TERRAIN_ID && t !== SEA_TERRAIN_ID;
+        };
+        const ownBonus = new Set(bonusHexes);
+        const candidate = (radius) =>
+            h3.gridDisk(capitalHex, radius).find(h => h !== capitalHex && ownBonus.has(h) && isLand(h));
+        const armyHex = candidate(1) ?? candidate(2) ?? bonusHexes.find(isLand) ?? capitalHex;
+
         const armyResult = await ArmyModel.CreateArmy(
-            client, NameGenerator.generate(cultureId), player_id, capitalHex, false
+            client, NameGenerator.generate(cultureId), player_id, armyHex, false
         );
         const armyId = armyResult.rows[0].army_id;
 
@@ -329,7 +340,7 @@ async function initializePlayer(player_id, { forceCultureId = null, randomBonus 
             personal_guard:    25,
             is_main_character: true,
             is_heir:           false,
-            h3_index:          capitalHex,
+            h3_index:          armyHex, // commands the starting army, so it starts with it
             birth_turn:        currentTurn - leaderAge * 365,
             xp:                0,
             gender,

@@ -21,8 +21,17 @@ class TurnService {
     // ─────────────────────────────────────────────────────────────────────
     async GetWorldState(req, res) {
         const CACHE_KEY = 'world_state';
+        // Remaining time to the next turn: computed per request (never cached).
+        // null when the engine is stopped, paused or currently processing a turn.
+        const withCountdown = (payload) => {
+            const { nextTurnAt } = getEngineInfo();
+            const next_turn_in_ms = (nextTurnAt && !payload.is_paused && !payload.is_processing)
+                ? Math.max(0, nextTurnAt - Date.now())
+                : null;
+            return { ...payload, next_turn_in_ms };
+        };
         const cached = cache.get(CACHE_KEY);
-        if (cached) return res.json(cached);
+        if (cached) return res.json(withCountdown(cached));
         try {
             const state = await WorldStateModel.GetWorldState();
             const payload = {
@@ -34,7 +43,7 @@ class TurnService {
             };
             // No cachear si el turno está procesando (estado muy transitorio)
             if (!payload.is_processing) cache.set(CACHE_KEY, payload, 3_000);
-            res.json(payload);
+            res.json(withCountdown(payload));
         } catch (error) {
             Logger.error(error, { endpoint: '/game/world-state', method: 'GET', userId: req.user?.player_id });
             res.status(500).json({ success: false, error: error.message });
@@ -86,8 +95,11 @@ class TurnService {
             // Time since last turn and estimated time to next
             const lastTurnAt = state.last_updated ? new Date(state.last_updated) : null;
             const timeSinceLastMs = lastTurnAt ? Date.now() - lastTurnAt.getTime() : null;
-            const nextTurnInMs = (isEngineActive() && !state.is_paused && timeSinceLastMs !== null)
-                ? Math.max(0, turnDurationMs - timeSinceLastMs)
+            // Prefer the engine's real schedule (the timer starts after a turn finishes processing)
+            const nextTurnInMs = (isEngineActive() && !state.is_paused)
+                ? (engineInfo.nextTurnAt
+                    ? Math.max(0, engineInfo.nextTurnAt - Date.now())
+                    : (timeSinceLastMs !== null ? Math.max(0, turnDurationMs - timeSinceLastMs) : null))
                 : null;
 
             const engineRunning = isEngineActive();

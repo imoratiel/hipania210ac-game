@@ -986,6 +986,9 @@ class ArmySimulationService {
          WHERE army_id = $3`,
         [closestNeighbor, newPM, armyId]
       );
+      // El comandante y los cautivos viajan con el ejército
+      await client.query('UPDATE characters SET h3_index = $1 WHERE army_id = $2', [closestNeighbor, armyId]);
+      await client.query('UPDATE characters SET h3_index = $1 WHERE captured_by_army_id = $2', [closestNeighbor, armyId]);
 
       await client.query('COMMIT');
 

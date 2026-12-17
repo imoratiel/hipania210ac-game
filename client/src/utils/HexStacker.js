@@ -158,7 +158,7 @@ function _troopsBadge(entity, isEnemy, isConflict) {
 
   const inner = isGarrison
     ? `<span style="font-size:11px;">🏰</span>`
-    : `<img src="${isEnemy ? '/icons/enemy.png' : '/icons/troops.png'}" style="width:15px;height:15px;display:block;filter:drop-shadow(0 1px 1px rgba(0,0,0,0.7));" draggable="false">`;
+    : `<img src="${isEnemy ? '/icons/enemy.png' : '/icons/army-banner.svg'}" style="width:15px;height:15px;display:block;filter:drop-shadow(0 1px 1px rgba(0,0,0,0.7));" draggable="false">`;
 
   return `<div class="hs-entity hs-troops" style="background:${bg};border:2px solid ${border};border-radius:${radius};width:22px;height:22px;display:flex;align-items:center;justify-content:center;box-shadow:${shadow};cursor:pointer;user-select:none;">${inner}</div>`;
 }

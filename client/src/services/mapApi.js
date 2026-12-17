@@ -260,6 +260,24 @@ export async function upgradeFarm(h3_index) {
 }
 
 /**
+ * Cost of raising every eligible farm of the player by one level.
+ * @returns {Promise<{count:number,total_cost:number,gold:number,affordable:boolean}>}
+ */
+export async function getUpgradeAllFarmsQuote() {
+  const response = await axios.get(`${API_URL}/api/fiefs/farms/upgrade-all`);
+  return response.data;
+}
+
+/**
+ * Raise every eligible farm by one level (all or nothing).
+ * @param {number} expected_cost - cost shown to the player; the server rejects if it changed
+ */
+export async function upgradeAllFarms(expected_cost) {
+  const response = await axios.post(`${API_URL}/api/fiefs/farms/upgrade-all`, { expected_cost });
+  return response.data;
+}
+
+/**
  * Get fiefs data for economy panel (all fiefs, no pagination)
  */
 export async function getEconomyFiefs() {

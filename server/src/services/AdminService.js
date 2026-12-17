@@ -26,9 +26,20 @@ class AdminService {
     async ResetGame(req, res) {
         try {
             Logger.action('⚠️ RESET DE PARTIDA iniciado por administrador', req.user.player_id);
-            await resetGame();
-            Logger.action('✅ RESET DE PARTIDA completado: bots eliminados, territorios liberados, jugadores reiniciados', req.user.player_id);
-            res.json({ success: true, message: 'Partida reseteada. Los jugadores pueden iniciar una nueva partida.' });
+            const { current_turn, skipped_tables } = await resetGame();
+            const skippedNote = skipped_tables.length
+                ? ` Tablas inexistentes omitidas (¿migraciones pendientes?): ${skipped_tables.join(', ')}.`
+                : '';
+            Logger.action(
+                `✅ RESET DE PARTIDA completado: turno actual ${current_turn}.${skippedNote}`,
+                req.user.player_id
+            );
+            res.json({
+                success: true,
+                current_turn,
+                skipped_tables,
+                message: `Partida reseteada. Turno actual: ${current_turn}.${skippedNote}`,
+            });
         } catch (error) {
             Logger.error(error, { endpoint: '/admin/reset-game', method: 'POST', userId: req.user?.player_id });
             res.status(500).json({ success: false, message: 'Error al resetear la partida: ' + error.message });

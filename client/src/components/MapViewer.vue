@@ -102,6 +102,9 @@
           <div class="date-row">
             <span class="date-icon">⚔️</span>
             <span class="date-label">Turno {{ currentTurn }}</span>
+            <span v-if="turnCountdownLabel" class="turn-countdown" title="Tiempo hasta el siguiente turno">
+              · siguiente en {{ turnCountdownLabel }}
+            </span>
           </div>
           <div class="date-row harvest-row">
             <span class="date-icon">🌾</span>
@@ -1067,6 +1070,7 @@
               @openConstruction="openBuildModal"
               @openUpgrade="(data) => openUpgradeModal(data.h3_index, data.upgrade)"
               @upgradeFarm="handleUpgradeFarmFromTable"
+              @upgradeAllFarms="handleUpgradeAllFarms"
               @buyWorker="handleBuyWorkerFromTable"
               @change-page="handleFiefsPageChange"
               @change-limit="handleFiefsLimitChange"
@@ -1594,27 +1598,26 @@ const formattedDate = ref('1 de marzo de 1039');
 const formattedDateShort = computed(() => formattedDate.value.split(', anno')[0]);
 const isTurnProcessing = ref(false);
 
-// Day of year based on current turn (1-365)
-const dayOfYear = computed(() => {
-  return ((currentTurn.value - 1) % 365) + 1;
-});
+// Must match the server turn engine: dayOfYear = turn % 365, harvest on days 75 and 180
+const DAYS_PER_YEAR = 365;
+const SPRING_HARVEST_DAY = 75;
+const SUMMER_HARVEST_DAY = 180;
+
+// Day of year based on current turn (0-364), same formula as turn_engine.js
+const dayOfYear = computed(() => currentTurn.value % DAYS_PER_YEAR);
 
 // Computed property for next harvest information
 const nextHarvestLabel = computed(() => {
   const day = dayOfYear.value;
+  const fmt = (n) => (n === 1 ? '1 día' : `${n} días`);
 
-  if (day <= 76) {
-    // Before spring harvest
-    const daysUntil = 76 - day;
-    return `Próxima cosecha: Primavera en ${daysUntil} días`;
-  } else if (day <= 184) {
-    // Before summer harvest
-    const daysUntil = 184 - day;
-    return `Próxima cosecha: Verano en ${daysUntil} días`;
+  if (day < SPRING_HARVEST_DAY) {
+    return `Próxima cosecha: Primavera en ${fmt(SPRING_HARVEST_DAY - day)}`;
+  } else if (day < SUMMER_HARVEST_DAY) {
+    return `Próxima cosecha: Verano en ${fmt(SUMMER_HARVEST_DAY - day)}`;
   } else {
     // After summer harvest, next is spring of next year
-    const daysUntil = 76 + 365 - day;
-    return `Próxima cosecha: Primavera en ${daysUntil} días`;
+    return `Próxima cosecha: Primavera en ${fmt(SPRING_HARVEST_DAY + DAYS_PER_YEAR - day)}`;
   }
 });
 
@@ -1696,6 +1699,48 @@ function clearRecipient() {
 const SYNC_INTERVAL = 30000; // Poll server every 30 seconds
 let syncIntervalId = null;
 let lastSyncTime = null;
+
+// Next-turn countdown: the server sends the remaining ms; it is converted to a local
+// deadline and ticked every second between syncs.
+const nextTurnDeadline = ref(null); // local epoch ms, null = unknown / paused / processing
+const countdownNow = ref(Date.now());
+let countdownTimerId = null;
+let lastCountdownSyncAt = 0;
+const COUNTDOWN_RESYNC_MS = 3000; // once the countdown hits 0, re-sync at most every 3s
+
+const updateTurnDeadline = (nextTurnInMs) => {
+  nextTurnDeadline.value = (typeof nextTurnInMs === 'number') ? Date.now() + nextTurnInMs : null;
+};
+
+const turnCountdownLabel = computed(() => {
+  if (nextTurnDeadline.value === null || isTurnProcessing.value) return null;
+  const totalSec = Math.max(0, Math.ceil((nextTurnDeadline.value - countdownNow.value) / 1000));
+  const mm = String(Math.floor(totalSec / 60)).padStart(2, '0');
+  const ss = String(totalSec % 60).padStart(2, '0');
+  return `${mm}:${ss}`;
+});
+
+const startTurnCountdown = () => {
+  if (countdownTimerId) clearInterval(countdownTimerId);
+  countdownTimerId = setInterval(() => {
+    countdownNow.value = Date.now();
+    // Countdown reached 0 (or the turn is being processed): ask the server so the new turn
+    // shows up without waiting for the 30s poll
+    const due = isTurnProcessing.value
+      || (nextTurnDeadline.value !== null && countdownNow.value >= nextTurnDeadline.value);
+    if (due && countdownNow.value - lastCountdownSyncAt >= COUNTDOWN_RESYNC_MS) {
+      lastCountdownSyncAt = countdownNow.value;
+      syncWithServer();
+    }
+  }, 1000);
+};
+
+const stopTurnCountdown = () => {
+  if (countdownTimerId) {
+    clearInterval(countdownTimerId);
+    countdownTimerId = null;
+  }
+};
 
 // Army popup pagination state
 let _pp_armies = [];
@@ -3865,8 +3910,8 @@ const fetchWorldState = async () => {
       currentTurn.value = data.turn;
       gameDate.value = data.date;
       formattedDate.value = formatDate(gameDate.value);
-      dayOfYear.value = currentTurn.value % 365;
       isTurnProcessing.value = data.is_processing ?? false;
+      updateTurnDeadline(data.next_turn_in_ms);
       console.log(`✓ World state loaded: Turn ${currentTurn.value}, Day ${dayOfYear.value}/365, Date ${formattedDate.value}`);
     }
   } catch (err) {
@@ -3940,6 +3985,7 @@ const syncWithServer = async () => {
 
     if (response.success) {
       isTurnProcessing.value = response.is_processing ?? false;
+      updateTurnDeadline(response.next_turn_in_ms);
       const serverTurn = response.turn;
       const serverDate = response.date;
 
@@ -3952,7 +3998,6 @@ const syncWithServer = async () => {
         currentTurn.value = serverTurn;
         gameDate.value = serverDate;
         formattedDate.value = formatDate(serverDate);
-        dayOfYear.value = serverTurn % 365;
 
         console.log(`[Sync] ✓ Updated to Turn ${serverTurn}, Day ${dayOfYear.value}/365`);
 
@@ -3960,8 +4005,8 @@ const syncWithServer = async () => {
         showToast(`⏳ Comienza un nuevo día\n${formattedDate.value}`, 'info');
 
         // Check if it's a harvest day
-        if (dayOfYear.value === 75 || dayOfYear.value === 180) {
-          const harvestSeason = dayOfYear.value === 75 ? 'PRIMAVERA' : 'VERANO';
+        if (dayOfYear.value === SPRING_HARVEST_DAY || dayOfYear.value === SUMMER_HARVEST_DAY) {
+          const harvestSeason = dayOfYear.value === SPRING_HARVEST_DAY ? 'PRIMAVERA' : 'VERANO';
           showToast(`🌾 ¡Cosecha de ${harvestSeason} completada por el servidor!`, 'success');
           showHarvestBanner(harvestSeason);
         }
@@ -4009,6 +4054,7 @@ const startSync = () => {
 
   // Poll server at regular intervals
   syncIntervalId = setInterval(syncWithServer, SYNC_INTERVAL);
+  startTurnCountdown();
 };
 
 /**
@@ -4020,6 +4066,7 @@ const stopSync = () => {
     syncIntervalId = null;
     console.log('[Sync] Stopped server synchronization');
   }
+  stopTurnCountdown();
 };
 
 /**
@@ -5699,8 +5746,13 @@ const handleCharacterStop = async (char) => {
 const handleCharacterJoin = async (char) => {
   try {
     const data = await mapApi.getArmiesAtHex(char.h3_index);
-    // El endpoint ya filtra por player_id del jugador autenticado
-    const ownArmy = data.armies?.[0];
+    // The endpoint already filters by the authenticated player. Garrisons never move, so
+    // prefer a field army without commander, then any field army, then the garrison.
+    const armies = data.armies ?? [];
+    const ownArmy =
+      armies.find(a => !a.is_garrison && !a.commander) ??
+      armies.find(a => !a.is_garrison) ??
+      armies[0];
     if (!ownArmy) {
       showToast('⚠️ No hay ejército propio en este territorio', 'warning');
       return;
@@ -5708,7 +5760,7 @@ const handleCharacterJoin = async (char) => {
     await mapApi.assignArmyCommander(ownArmy.army_id, char.id);
     map.closePopup();
     await fetchAndRenderCharacters();
-    showToast(`✅ ${char.name} se ha unido al ejército`, 'success');
+    showToast(`✅ ${char.name} se ha unido a ${ownArmy.name || 'el ejército'}`, 'success');
   } catch (err) {
     showToast(`❌ ${err?.response?.data?.message || 'Error al unirse al ejército'}`, 'error');
   }
@@ -7220,6 +7272,27 @@ const handleUpgradeFarmFromTable = async ({ h3_index, cost }) => {
 };
 
 /**
+ * Upgrade every eligible farm by one level (KingdomPanel bulk button).
+ * `done` is called when finished so the panel can refresh its quote.
+ */
+const handleUpgradeAllFarms = async ({ expected_cost, done }) => {
+  try {
+    const data = await mapApi.upgradeAllFarms(expected_cost);
+    if (data.success) {
+      showToast(`🌾 ${data.message} por ${data.gold_spent.toLocaleString('es-ES')} 💰`, 'success');
+      playerGold.value = Math.max(0, data.new_gold);
+      await updateFiefsUI();
+    } else {
+      showToast(`❌ ${data.message || 'Error al mejorar las granjas'}`, 'error');
+    }
+  } catch (err) {
+    showToast(`❌ ${err?.response?.data?.message || 'Error al mejorar las granjas'}`, 'error');
+  } finally {
+    done?.();
+  }
+};
+
+/**
  * Hire a worker from the KingdomPanel fiefs table.
  * @param {{ h3_index: string, worker_type_id: number, cost: number }} data
  */
@@ -8160,6 +8233,14 @@ onBeforeUnmount(() => {
   font-size: 11px;
   font-family: var(--font-sans);
   color: var(--color-text-cream);
+}
+
+.turn-countdown {
+  margin-left: 4px;
+  font-size: 11px;
+  font-family: var(--font-sans);
+  font-variant-numeric: tabular-nums;
+  color: var(--color-accent-gold);
 }
 
 .harvest-row {

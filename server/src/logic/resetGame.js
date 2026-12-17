@@ -1,5 +1,6 @@
 const pool = require('../../db.js');
 const GAME_CONFIG = require('../config/constants');
+const cache = require('../services/CacheService');
 
 /**
  * Resetea completamente una partida en curso manteniendo las cuentas de jugadores.
@@ -17,31 +18,46 @@ const GAME_CONFIG = require('../config/constants');
  * 10. Reinicia jugadores humanos: oro, capital, impuestos y diezmo a valores por defecto
  * 11. Reinicia el contador de turnos y la fecha del calendario de juego
  */
+// Tables touched by the reset. Environments can lag behind on migrations (e.g. production),
+// so tables that do not exist are skipped instead of aborting the whole reset.
+const RESET_TABLES = [
+    'armies', 'troops', 'workers', 'active_constructions', 'bridges',
+    'fief_buildings', 'territory_details', 'h3_map',
+    'messages', 'notifications', 'players', 'world_state',
+    'political_divisions', 'characters',
+    'market_reserves', 'market_transactions', 'player_resource_access',
+    'relation_events', 'player_relations', 'ransom_requests',
+    'bridge_destructions', 'building_demolitions',
+];
+
 async function resetGame() {
     const client = await pool.connect();
     try {
         await client.query('BEGIN');
 
+        const { rows: tableRows } = await client.query(
+            `SELECT tablename FROM pg_tables WHERE schemaname = current_schema() AND tablename = ANY($1::text[])`,
+            [RESET_TABLES]
+        );
+        const existing = new Set(tableRows.map(r => r.tablename));
+        const skipped = RESET_TABLES.filter(t => !existing.has(t));
+        const deleteAll = async (table) => {
+            if (existing.has(table)) await client.query(`DELETE FROM ${table}`);
+        };
+
         // Adquirir locks exclusivos en todas las tablas afectadas ANTES de cualquier DML.
         // Esto evita deadlocks: si otra conexión tiene un lock activo, esta transacción
         // esperará a que termine en lugar de competir por locks en orden diferente.
-        await client.query(`
-            LOCK TABLE armies, troops, workers, active_constructions, bridges,
-                       fief_buildings, territory_details, h3_map,
-                       messages, notifications, players, world_state,
-                       political_divisions, characters,
-                       market_reserves, market_transactions, player_resource_access
-            IN ACCESS EXCLUSIVE MODE
-        `);
+        await client.query(`LOCK TABLE ${[...existing].join(', ')} IN ACCESS EXCLUSIVE MODE`);
 
         // 1. Armies (troops cascade via FK)
-        await client.query('DELETE FROM armies');
+        await deleteAll('armies');
 
         // 2. Workers
-        await client.query('DELETE FROM workers');
+        await deleteAll('workers');
 
         // 3. In-progress bridge constructions
-        await client.query('DELETE FROM active_constructions');
+        await deleteAll('active_constructions');
 
         // 4. Restore bridge hexes terrain to River, then remove bridge records
         await client.query(`
@@ -54,10 +70,20 @@ async function resetGame() {
             WHERE h3_index IN (SELECT h3_index FROM bridges)
               AND (SELECT terrain_type_id FROM terrain_types WHERE LOWER(name) IN ('río', 'rio', 'river') LIMIT 1) IS NOT NULL
         `);
-        await client.query('DELETE FROM bridges');
+        await deleteAll('bridges');
+        await deleteAll('bridge_destructions');
+        await deleteAll('building_demolitions');
 
         // 5. Buildings in fiefs
-        await client.query('DELETE FROM fief_buildings');
+        await deleteAll('fief_buildings');
+
+        // Recruitment counters were added by a later migration: reset them only if present
+        const { rows: recruitCols } = await client.query(
+            `SELECT column_name FROM information_schema.columns
+             WHERE table_schema = current_schema() AND table_name = 'territory_details'
+               AND column_name IN ('recruited_turn', 'recruited_amount')`
+        );
+        const recruitReset = recruitCols.map(c => `${c.column_name} = 0,`).join('\n                ');
 
         // 6. Reset territory metadata and re-randomize all economic resources.
         // Uses UPSERT over ALL colonizable hexes so hexes without existing rows
@@ -105,6 +131,7 @@ async function resetGame() {
                 port_level           = 0,
                 defense_level        = 0,
                 division_id          = NULL,
+                ${recruitReset}
                 iron_stored          = 0,
                 gold_stored          = EXCLUDED.gold_stored,
                 food_stored          = EXCLUDED.food_stored,
@@ -115,17 +142,25 @@ async function resetGame() {
         `, [goldMin, goldMax, foodMin, foodMax, woodMin, woodMax, stoneMin, stoneMax, happMin, happMax, popMin, popMax]);
 
         // 6b. Delete political divisions (señoríos y otras divisiones)
-        await client.query('DELETE FROM political_divisions');
+        await deleteAll('political_divisions');
 
         // 7. Release hex ownership
         await client.query('UPDATE h3_map SET player_id = NULL');
 
         // 8. Messages and notifications
-        await client.query('DELETE FROM messages');
-        await client.query('DELETE FROM notifications');
+        await deleteAll('messages');
+        await deleteAll('notifications');
 
-        // 9. Remove all characters, then AI bots
-        await client.query('DELETE FROM characters');
+        // 9. Remove diplomacy, ransoms and market history first: their FKs to players are
+        //    NO ACTION, so leftovers involving a bot would abort the whole reset (turn included)
+        await deleteAll('relation_events');
+        await deleteAll('player_relations');
+        await deleteAll('ransom_requests');
+        await deleteAll('player_resource_access');
+        await deleteAll('market_transactions');
+
+        // Remove all characters, then AI bots
+        await deleteAll('characters');
         await client.query('DELETE FROM players WHERE is_ai = TRUE');
 
         // 10. Reset human players (keep accounts, reset game state)
@@ -140,17 +175,22 @@ async function resetGame() {
         // 11. Reset world date and turn counter
         await client.query(`UPDATE world_state SET current_turn = 0, game_date = '0210-01-01 BC' WHERE id = 1`);
 
-        // 12. Reset market: clear transactions and access, restore food reserve
-        await client.query('DELETE FROM player_resource_access');
-        await client.query('DELETE FROM market_transactions');
-        await client.query(`
-            UPDATE market_reserves
-            SET current_reserve = mrt.base_reserve, updated_at = NOW()
-            FROM market_resource_types mrt
-            WHERE market_reserves.resource_type_id = mrt.id
-        `);
+        // 12. Reset market: restore reserves (transactions and access cleared in step 9)
+        if (existing.has('market_reserves')) {
+            await client.query(`
+                UPDATE market_reserves
+                SET current_reserve = mrt.base_reserve, updated_at = NOW()
+                FROM market_resource_types mrt
+                WHERE market_reserves.resource_type_id = mrt.id
+            `);
+        }
 
         await client.query('COMMIT');
+        cache.clear();
+
+        // Read back from a fresh query so the admin sees the real stored value
+        const { rows } = await pool.query('SELECT current_turn FROM world_state WHERE id = 1');
+        return { current_turn: rows[0]?.current_turn ?? null, skipped_tables: skipped };
     } catch (err) {
         await client.query('ROLLBACK').catch(() => {});
         throw err;

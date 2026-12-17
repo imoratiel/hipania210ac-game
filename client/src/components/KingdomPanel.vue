@@ -1,5 +1,35 @@
 <template>
   <div class="fiefs-management">
+    <!-- Bulk farm upgrade: +1 level on every eligible farm, all or nothing -->
+    <div v-if="farmQuote && farmQuote.count > 0" class="bulk-farm-bar">
+      <span class="bulk-farm-info">
+        🌾 {{ farmQuote.count }} granja{{ farmQuote.count !== 1 ? 's' : '' }} mejorable{{ farmQuote.count !== 1 ? 's' : '' }}
+        · coste total <strong class="text-gold">{{ farmQuote.total_cost.toLocaleString('es-ES') }} 💰</strong>
+        <span v-if="!canAffordAllFarms" class="bulk-farm-missing">
+          (faltan {{ Math.ceil(farmQuote.total_cost - playerGold).toLocaleString('es-ES') }} 💰)
+        </span>
+      </span>
+      <template v-if="!confirmingAllFarms">
+        <button
+          class="bulk-farm-btn"
+          :disabled="!canAffordAllFarms || upgradingAllFarms"
+          :title="canAffordAllFarms ? 'Sube un nivel la granja de todos tus feudos aptos' : 'Oro insuficiente'"
+          @click="confirmingAllFarms = true"
+        >
+          <span v-if="upgradingAllFarms">⏳ Mejorando…</span>
+          <span v-else>Mejorar todas las granjas</span>
+        </button>
+      </template>
+      <template v-else>
+        <span class="bulk-farm-confirm">¿Gastar {{ farmQuote.total_cost.toLocaleString('es-ES') }} 💰?</span>
+        <button class="bulk-farm-btn" :disabled="upgradingAllFarms" @click="doUpgradeAllFarms">Sí</button>
+        <button class="bulk-farm-btn bulk-farm-cancel" @click="confirmingAllFarms = false">No</button>
+      </template>
+    </div>
+    <div v-else-if="farmQuote && farmQuote.count === 0" class="bulk-farm-bar bulk-farm-done">
+      🌾 Todas tus granjas están al nivel máximo o no hay terreno fértil.
+    </div>
+
     <div class="fiefs-table-container">
       <table class="kingdom-table">
         <thead>
@@ -227,8 +257,9 @@
 </template>
 
 <script setup>
-import { computed, reactive, ref } from 'vue';
+import { computed, onMounted, reactive, ref, watch } from 'vue';
 import { cellToLatLng } from 'h3-js';
+import { getUpgradeAllFarmsQuote } from '../services/mapApi';
 
 const props = defineProps({
   fiefs:             { type: Array,  default: () => [] },
@@ -245,8 +276,45 @@ const props = defineProps({
 const emit = defineEmits([
   'focusOnFief', 'exploreFief', 'openRecruitment', 'openConstruction', 'openUpgrade',
   'change-page', 'change-limit', 'sort-change',
-  'buyWorker', 'upgradeFarm',
+  'buyWorker', 'upgradeFarm', 'upgradeAllFarms',
 ]);
+
+// ── Bulk farm upgrade ───────────────────────────────────────────────────────
+// The table is paginated, so the server computes count and cost across all fiefs.
+const farmQuote          = ref(null);
+const upgradingAllFarms  = ref(false);
+const confirmingAllFarms = ref(false);
+
+const loadFarmQuote = async () => {
+  try {
+    const data = await getUpgradeAllFarmsQuote();
+    farmQuote.value = data.success ? data : null;
+  } catch (err) {
+    farmQuote.value = null;
+    console.error('Error loading farm upgrade quote:', err);
+  }
+};
+
+const canAffordAllFarms = computed(() =>
+  !!farmQuote.value && farmQuote.value.count > 0 && props.playerGold >= farmQuote.value.total_cost
+);
+
+const doUpgradeAllFarms = () => {
+  if (upgradingAllFarms.value || !canAffordAllFarms.value) return;
+  upgradingAllFarms.value = true;
+  emit('upgradeAllFarms', {
+    expected_cost: farmQuote.value.total_cost,
+    done: async () => {
+      upgradingAllFarms.value = false;
+      confirmingAllFarms.value = false;
+      await loadFarmQuote();
+    },
+  });
+};
+
+onMounted(loadFarmQuote);
+// Single-farm upgrades and page reloads change the fiefs: refresh the quote
+watch(() => props.fiefs.map(f => `${f.h3_index}:${f.farm_level}`).join('|'), loadFarmQuote);
 
 const setSort = (field) => {
   const dir = props.sortField === field && props.sortDir === 'asc' ? 'desc' : 'asc';
@@ -536,6 +604,38 @@ const formatGold = (val) => {
   opacity: 0.4;
   cursor: not-allowed;
 }
+
+.bulk-farm-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 8px 12px;
+  margin-bottom: 8px;
+  background: rgba(0, 0, 0, 0.25);
+  border: 1px solid rgba(93, 78, 55, 0.5);
+  border-radius: 6px;
+  color: #e8d5b5;
+  font-size: 0.85rem;
+}
+.bulk-farm-info   { flex: 1; }
+.bulk-farm-missing { color: #ff6b6b; margin-left: 4px; }
+.bulk-farm-confirm { color: #ffd700; font-weight: 600; }
+.bulk-farm-done   { color: #81c784; }
+.bulk-farm-btn {
+  background: rgba(76, 175, 80, 0.18);
+  border: 1px solid rgba(76, 175, 80, 0.5);
+  color: #a5d6a7;
+  padding: 5px 12px;
+  border-radius: 4px;
+  cursor: pointer;
+  font-size: 0.82rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.bulk-farm-btn:hover:not(:disabled) { background: rgba(76, 175, 80, 0.32); border-color: #81c784; }
+.bulk-farm-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+.bulk-farm-cancel { background: rgba(255, 255, 255, 0.06); border-color: rgba(93, 78, 55, 0.6); color: #a89875; }
 
 .farm-cell    { white-space: nowrap; display: flex; align-items: center; gap: 6px; padding: 4px 6px; }
 .farm-lvl     { font-weight: 600; color: #c5a059; min-width: 28px; }

@@ -22,10 +22,15 @@ function calculateUpgradeCost(buildingType, currentLevel, config) {
  * @param {Object} territory - Territory details
  * @returns {string|null} Error message or null if valid
  */
+const FARM_MAX_LEVEL = 5;
+
 function validateUpgrade(buildingType, territory) {
     if (buildingType === 'farm') {
         if (!territory.food_output || territory.food_output <= 0) {
             return 'Este terreno no es apto para granjas. No tiene producción de alimentos.';
+        }
+        if ((territory.farm_level || 0) >= FARM_MAX_LEVEL) {
+            return 'La granja ya está al nivel máximo.';
         }
     } else if (buildingType === 'lumber') {
         if (!territory.wood_output || territory.wood_output <= 0) {
@@ -55,8 +60,23 @@ function calculateFarmUpgradeCost(currentLevel, config) {
     return baseCost * Math.pow(2, currentLevel);
 }
 
+/**
+ * Plan for upgrading every eligible farm of a player by one level.
+ * @param {Array<{h3_index: string, farm_level: number}>} candidates - eligible fiefs
+ * @param {Object} config - Game configuration
+ * @returns {{ h3_indices: string[], count: number, total_cost: number }}
+ */
+function planFarmUpgradeAll(candidates, config) {
+    const total_cost = candidates.reduce(
+        (sum, c) => sum + calculateFarmUpgradeCost(c.farm_level || 0, config), 0
+    );
+    return { h3_indices: candidates.map(c => c.h3_index), count: candidates.length, total_cost };
+}
+
 module.exports = {
+    FARM_MAX_LEVEL,
     calculateUpgradeCost,
     calculateFarmUpgradeCost,
+    planFarmUpgradeAll,
     validateUpgrade
 };
