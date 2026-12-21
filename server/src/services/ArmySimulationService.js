@@ -21,12 +21,26 @@ class ArmySimulationService {
    * Método auxiliar interno para consumir stamina con un client específico
    * @private
    */
+  static async _hasStaminaMultColumn(client) {
+    // Cached once found; until migration 111 runs every unit falls back to multiplier 1
+    if (this._staminaMultAvailable) return true;
+    const r = await client.query(
+      `SELECT 1 FROM information_schema.columns
+       WHERE table_name = 'unit_types' AND column_name = 'stamina_cost_mult'`
+    );
+    this._staminaMultAvailable = r.rows.length > 0;
+    return this._staminaMultAvailable;
+  }
+
   static async _consumeStaminaWithClient(client, armyId, terrainMovementCost) {
-    // Obtener todas las unidades del ejército
+    // Obtener todas las unidades del ejército con su multiplicador de cansancio
+    const multExpr = (await this._hasStaminaMultColumn(client)) ? 'ut.stamina_cost_mult' : '1';
     const troopsResult = await client.query(
-      `SELECT troop_id, unit_type_id, quantity, stamina, force_rest
-       FROM troops
-       WHERE army_id = $1`,
+      `SELECT t.troop_id, t.unit_type_id, t.quantity, t.stamina, t.force_rest,
+              COALESCE(${multExpr}, 1) AS stamina_cost_mult
+       FROM troops t
+       JOIN unit_types ut ON ut.unit_type_id = t.unit_type_id
+       WHERE t.army_id = $1`,
       [armyId]
     );
 
@@ -40,14 +54,20 @@ class ArmySimulationService {
     }
 
     // Calcular stamina mínima antes del consumo
-    const minStaminaBefore = Math.min(...troopsResult.rows.map(t => t.stamina));
+    const minStaminaBefore = Math.min(...troopsResult.rows.map(t => parseFloat(t.stamina)));
+
+    // Each unit pays the base cost scaled by its own multiplier (stamina is numeric(5,2))
+    const staminaAfter = (t) => {
+      const cost = terrainMovementCost * (parseFloat(t.stamina_cost_mult) || 1);
+      return Math.max(0, Math.round((parseFloat(t.stamina) - cost) * 100) / 100);
+    };
 
     let exhaustedCount = 0;
     let collapseCount = 0;
 
     // Actualizar stamina de cada unidad
     for (const troop of troopsResult.rows) {
-      const newStamina = Math.max(0, troop.stamina - terrainMovementCost);
+      const newStamina = staminaAfter(troop);
       const willBeExhausted = newStamina <= 0;
 
       await client.query(
@@ -71,11 +91,11 @@ class ArmySimulationService {
     }
 
     // Calcular stamina mínima después del consumo
-    const minStaminaAfter = Math.min(...troopsResult.rows.map(t => Math.max(0, t.stamina - terrainMovementCost)));
+    const minStaminaAfter = Math.min(...troopsResult.rows.map(staminaAfter));
 
     // Log del consumo de stamina
     Logger.army(armyId, 'STAMINA_DECREASE',
-      `Consumo de ${terrainMovementCost} puntos. Stamina mínima: ${minStaminaBefore} → ${minStaminaAfter}`,
+      `Consumo base de ${terrainMovementCost} puntos (× multiplicador por unidad). Stamina mínima: ${minStaminaBefore} → ${minStaminaAfter}`,
       {
         cost: terrainMovementCost,
         min_stamina_before: minStaminaBefore,
