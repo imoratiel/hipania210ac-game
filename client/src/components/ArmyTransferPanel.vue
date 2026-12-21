@@ -572,7 +572,7 @@ onUnmounted(() => document.removeEventListener('keydown', onKeydown));
 .atp-apply-error {
   margin: 0 18px 8px;
   padding: 6px 10px;
-  background: rgba(183,28,28,0.2); border: 1px solid #b71c1c;
+  background: rgba(183,28,28,0.2); border: 1px solid #8c2f23;
   border-radius: 4px; color: #ef9a9a; font-size: 12px;
 }
 .atp-footer {

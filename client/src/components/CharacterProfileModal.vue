@@ -190,17 +190,17 @@ const abilityIcon  = (key) => ABILITY_META[key]?.icon  ?? '✦';
 .profile-modal {
   position: relative;
   background: linear-gradient(160deg, #1a1410 0%, #13100c 100%);
-  border: 1px solid rgba(197, 160, 89, 0.35);
-  border-top: 2px solid rgba(197, 160, 89, 0.6);
+  border: 1px solid rgba(184, 134, 59, 0.35);
+  border-top: 2px solid rgba(184, 134, 59, 0.6);
   border-radius: 12px;
   width: 560px;
   max-width: 96vw;
   max-height: 88vh;
   overflow-y: auto;
-  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.8), inset 0 1px 0 rgba(197, 160, 89, 0.1);
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.8), inset 0 1px 0 rgba(184, 134, 59, 0.1);
   padding: 24px 22px 20px;
   scrollbar-width: thin;
-  scrollbar-color: rgba(197,160,89,0.2) transparent;
+  scrollbar-color: rgba(184, 134, 59,0.2) transparent;
 }
 
 /* ── Close button ─────────────────────────────────────────── */
@@ -218,7 +218,7 @@ const abilityIcon  = (key) => ABILITY_META[key]?.icon  ?? '✦';
   transition: color 0.15s;
   line-height: 1;
 }
-.profile-close:hover { color: #e8d5b5; }
+.profile-close:hover { color: #e9dcc4; }
 
 /* ── Loading / error states ───────────────────────────────── */
 .profile-loading {
@@ -234,7 +234,7 @@ const abilityIcon  = (key) => ABILITY_META[key]?.icon  ?? '✦';
   width: 20px;
   height: 20px;
   border: 2px solid #4a3520;
-  border-top-color: #c5a059;
+  border-top-color: #b8863b;
   border-radius: 50%;
   animation: pspin 0.8s linear infinite;
   flex-shrink: 0;
@@ -244,7 +244,7 @@ const abilityIcon  = (key) => ABILITY_META[key]?.icon  ?? '✦';
 .profile-error {
   padding: 30px 20px;
   text-align: center;
-  color: #ff6b6b;
+  color: #e07a63;
   font-size: 0.85rem;
 }
 
@@ -260,8 +260,8 @@ const abilityIcon  = (key) => ABILITY_META[key]?.icon  ?? '✦';
   width: 88px;
   height: 88px;
   border-radius: 10px;
-  background: rgba(197, 160, 89, 0.07);
-  border: 1px solid rgba(197, 160, 89, 0.25);
+  background: rgba(184, 134, 59, 0.07);
+  border: 1px solid rgba(184, 134, 59, 0.25);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -282,7 +282,7 @@ const abilityIcon  = (key) => ABILITY_META[key]?.icon  ?? '✦';
   font-family: 'Cinzel', serif;
   font-size: 1.3rem;
   font-weight: 700;
-  color: #f4e4bc;
+  color: #efe3c8;
   margin: 0 0 6px;
   letter-spacing: 0.3px;
   line-height: 1.2;
@@ -297,9 +297,9 @@ const abilityIcon  = (key) => ABILITY_META[key]?.icon  ?? '✦';
 .rank-badge {
   font-size: 0.75rem;
   font-family: 'Cinzel', serif;
-  color: #c5a059;
-  background: rgba(197, 160, 89, 0.12);
-  border: 1px solid rgba(197, 160, 89, 0.3);
+  color: #b8863b;
+  background: rgba(184, 134, 59, 0.12);
+  border: 1px solid rgba(184, 134, 59, 0.3);
   border-radius: 4px;
   padding: 2px 8px;
 }
@@ -311,8 +311,8 @@ const abilityIcon  = (key) => ABILITY_META[key]?.icon  ?? '✦';
   text-transform: uppercase;
   letter-spacing: 0.04em;
 }
-.role-leader { background: rgba(255,215,0,0.12); color: #ffd700; border: 1px solid rgba(255,215,0,0.3); }
-.role-heir   { background: rgba(197,160,89,0.12); color: #c5a059; border: 1px solid rgba(197,160,89,0.3); }
+.role-leader { background: rgba(226, 181, 74,0.12); color: #e2b54a; border: 1px solid rgba(226, 181, 74,0.3); }
+.role-heir   { background: rgba(184, 134, 59,0.12); color: #b8863b; border: 1px solid rgba(184, 134, 59,0.3); }
 
 .profile-meta-row {
   display: flex;
@@ -322,7 +322,7 @@ const abilityIcon  = (key) => ABILITY_META[key]?.icon  ?? '✦';
   font-size: 0.78rem;
   color: #9a8a6a;
 }
-.meta-sep { color: rgba(197,160,89,0.3); }
+.meta-sep { color: rgba(184, 134, 59,0.3); }
 
 /* ── Stats grid ───────────────────────────────────────────── */
 .profile-stats-grid {
@@ -343,7 +343,7 @@ const abilityIcon  = (key) => ABILITY_META[key]?.icon  ?? '✦';
 .pstat-val {
   font-size: 0.95rem;
   font-weight: 700;
-  color: #e8d5b5;
+  color: #e9dcc4;
   line-height: 1.2;
 }
 .pstat-lbl {
@@ -357,7 +357,7 @@ const abilityIcon  = (key) => ABILITY_META[key]?.icon  ?? '✦';
 /* ── Divider ──────────────────────────────────────────────── */
 .profile-divider {
   height: 1px;
-  background: linear-gradient(90deg, transparent, rgba(197,160,89,0.3), transparent);
+  background: linear-gradient(90deg, transparent, rgba(184, 134, 59,0.3), transparent);
   margin: 0 0 18px;
 }
 
@@ -380,7 +380,7 @@ const abilityIcon  = (key) => ABILITY_META[key]?.icon  ?? '✦';
 .section-title {
   font-size: 0.72rem;
   font-family: 'Cinzel', serif;
-  color: #c5a059;
+  color: #b8863b;
   text-transform: uppercase;
   letter-spacing: 0.06em;
   margin: 0 0 9px;
@@ -409,13 +409,13 @@ const abilityIcon  = (key) => ABILITY_META[key]?.icon  ?? '✦';
   padding: 4px 3px;
   transition: background 0.12s;
 }
-.children-list .person-row:hover { background: rgba(197,160,89,0.06); }
+.children-list .person-row:hover { background: rgba(184, 134, 59,0.06); }
 
 .person-icon { font-size: 0.9rem; flex-shrink: 0; }
 
 .person-name {
   font-size: 0.8rem;
-  color: #e8d5b5;
+  color: #e9dcc4;
   font-weight: 600;
   flex: 1;
   min-width: 0;
@@ -437,7 +437,7 @@ const abilityIcon  = (key) => ABILITY_META[key]?.icon  ?? '✦';
   font-weight: 700;
   flex-shrink: 0;
 }
-.heir-badge { background: rgba(197,160,89,0.2); color: #c5a059; }
+.heir-badge { background: rgba(184, 134, 59,0.2); color: #b8863b; }
 
 /* ── Ancestor specific ────────────────────────────────────── */
 .ancestor-row { cursor: default; }
@@ -492,7 +492,7 @@ const abilityIcon  = (key) => ABILITY_META[key]?.icon  ?? '✦';
 }
 
 /* ── Color helpers ────────────────────────────────────────── */
-.text-green  { color: #4caf50; }
+.text-green  { color: #4f8f7f; }
 .text-orange { color: #ff9800; }
 .text-red    { color: #f44336; }
 .text-purple { color: #b39ddb; }
@@ -500,7 +500,7 @@ const abilityIcon  = (key) => ABILITY_META[key]?.icon  ?? '✦';
 /* ── Scrollbar ────────────────────────────────────────────── */
 .profile-modal::-webkit-scrollbar { width: 4px; }
 .profile-modal::-webkit-scrollbar-track { background: transparent; }
-.profile-modal::-webkit-scrollbar-thumb { background: rgba(197,160,89,0.2); border-radius: 2px; }
+.profile-modal::-webkit-scrollbar-thumb { background: rgba(184, 134, 59,0.2); border-radius: 2px; }
 
 /* ── Mobile ───────────────────────────────────────────────── */
 @media (max-width: 560px) {

@@ -90,7 +90,7 @@ function renderMarkdown(text) {
 .changelog-title {
   margin: 0;
   font-size: 1.1rem;
-  color: #f4e4bc;
+  color: #efe3c8;
 }
 
 .changelog-close {

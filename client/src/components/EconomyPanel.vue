@@ -367,9 +367,9 @@ onMounted(() => {
 }
 
 .eco-title {
-  font-family: 'Georgia', serif;
+  font-family: 'Alegreya Sans', 'Segoe UI', sans-serif;
   font-size: 1.3rem;
-  color: #c9a84c;
+  color: #b8863b;
   letter-spacing: 3px;
   text-transform: uppercase;
   margin: 0;
@@ -390,7 +390,7 @@ onMounted(() => {
   justify-content: center;
   transition: all 0.15s;
 }
-.eco-close:hover { background: rgba(255,255,255,0.05); color: #c9a84c; border-color: #c9a84c; }
+.eco-close:hover { background: rgba(255,255,255,0.05); color: #b8863b; border-color: #b8863b; }
 
 /* ── Layout ──────────────────────────────────────────────── */
 .eco-content {
@@ -417,7 +417,7 @@ onMounted(() => {
 .eco-card:last-child { border-bottom: none; }
 
 .eco-card-title {
-  font-family: sans-serif;
+  font-family: 'Alegreya Sans', 'Segoe UI', sans-serif;
   font-size: 0.68rem;
   letter-spacing: 2px;
   text-transform: uppercase;
@@ -438,19 +438,19 @@ onMounted(() => {
   align-items: center;
   font-size: 0.82rem;
   color: #a89070;
-  font-family: sans-serif;
+  font-family: 'Alegreya Sans', 'Segoe UI', sans-serif;
   padding: 4px 0;
   border-bottom: 1px solid rgba(255,255,255,0.03);
 }
-.res-row strong { color: #e8d5b5; font-size: 0.85rem; }
-.eco-gold-row strong.gold { color: #fbbf24; }
+.res-row strong { color: #e9dcc4; font-size: 0.85rem; }
+.eco-gold-row strong.gold { color: #e2b54a; }
 
 .eco-fiefs-note {
   margin: 10px 0 0;
   font-size: 0.72rem;
   color: #5d4e37;
   font-style: italic;
-  font-family: sans-serif;
+  font-family: 'Alegreya Sans', 'Segoe UI', sans-serif;
 }
 
 /* Hint text */
@@ -458,10 +458,10 @@ onMounted(() => {
   font-size: 0.77rem;
   color: #8b7355;
   line-height: 1.5;
-  font-family: sans-serif;
+  font-family: 'Alegreya Sans', 'Segoe UI', sans-serif;
   margin: 0 0 10px;
 }
-.eco-hint strong { color: #c9a84c; }
+.eco-hint strong { color: #b8863b; }
 
 /* Slider */
 .eco-slider-row {
@@ -472,7 +472,7 @@ onMounted(() => {
 .eco-slider-label {
   font-size: 0.72rem;
   color: #5d4e37;
-  font-family: sans-serif;
+  font-family: 'Alegreya Sans', 'Segoe UI', sans-serif;
   min-width: 20px;
   text-align: center;
 }
@@ -482,7 +482,7 @@ onMounted(() => {
   appearance: none;
   height: 5px;
   border-radius: 3px;
-  background: linear-gradient(to right, #c9a84c 0%, #c9a84c calc(var(--pct, 44%)), #3d2e1a calc(var(--pct, 44%)));
+  background: linear-gradient(to right, #b8863b 0%, #b8863b calc(var(--pct, 44%)), #3d2e1a calc(var(--pct, 44%)));
   outline: none;
   cursor: pointer;
 }
@@ -491,7 +491,7 @@ onMounted(() => {
   width: 14px;
   height: 14px;
   border-radius: 50%;
-  background: #fbbf24;
+  background: #e2b54a;
   border: 2px solid #120d05;
   cursor: pointer;
 }
@@ -501,15 +501,15 @@ onMounted(() => {
   margin-top: 6px;
   font-size: 0.78rem;
   color: #8b7355;
-  font-family: sans-serif;
+  font-family: 'Alegreya Sans', 'Segoe UI', sans-serif;
 }
 .eco-estimate {
   margin-top: 6px;
   font-size: 0.78rem;
   color: #8b7355;
-  font-family: sans-serif;
+  font-family: 'Alegreya Sans', 'Segoe UI', sans-serif;
 }
-.eco-estimate .gold { color: #fbbf24; }
+.eco-estimate .gold { color: #e2b54a; }
 
 /* Toggle */
 .eco-toggle-row {
@@ -522,7 +522,7 @@ onMounted(() => {
 .eco-toggle-label {
   font-size: 0.80rem;
   color: #a89070;
-  font-family: sans-serif;
+  font-family: 'Alegreya Sans', 'Segoe UI', sans-serif;
 }
 .eco-toggle {
   width: 40px;
@@ -535,7 +535,7 @@ onMounted(() => {
   transition: background 0.2s;
   flex-shrink: 0;
 }
-.eco-toggle--on { background: #7c5c1e; border-color: #c9a84c; }
+.eco-toggle--on { background: #7c5c1e; border-color: #b8863b; }
 .eco-toggle-thumb {
   position: absolute;
   top: 3px;
@@ -546,7 +546,7 @@ onMounted(() => {
   background: #8b7355;
   transition: left 0.2s, background 0.2s;
 }
-.eco-toggle--on .eco-toggle-thumb { left: 21px; background: #fbbf24; }
+.eco-toggle--on .eco-toggle-thumb { left: 21px; background: #e2b54a; }
 
 /* Actions card */
 .eco-actions-card { padding-top: 12px; }
@@ -554,11 +554,11 @@ onMounted(() => {
   width: 100%;
   padding: 9px;
   background: #2d1f0a;
-  border: 1px solid #c9a84c;
+  border: 1px solid #b8863b;
   border-radius: 6px;
-  color: #fbbf24;
+  color: #e2b54a;
   font-size: 0.80rem;
-  font-family: 'Georgia', serif;
+  font-family: 'Alegreya Sans', 'Segoe UI', sans-serif;
   letter-spacing: 1px;
   cursor: pointer;
   transition: background 0.15s;
@@ -569,8 +569,8 @@ onMounted(() => {
 .eco-save-error {
   margin-top: 8px;
   font-size: 0.78rem;
-  color: #f87171;
-  font-family: sans-serif;
+  color: #e07a63;
+  font-family: 'Alegreya Sans', 'Segoe UI', sans-serif;
 }
 
 /* ── Main table area ─────────────────────────────────────── */
@@ -585,19 +585,19 @@ onMounted(() => {
 
 .eco-table-header {}
 .eco-table-title {
-  font-family: 'Georgia', serif;
+  font-family: 'Alegreya Sans', 'Segoe UI', sans-serif;
   font-size: 1rem;
-  color: #c9a84c;
+  color: #b8863b;
   margin: 0 0 4px;
   letter-spacing: 1px;
 }
 .eco-table-hint {
-  font-family: sans-serif;
+  font-family: 'Alegreya Sans', 'Segoe UI', sans-serif;
   font-size: 0.78rem;
   color: #8b7355;
   margin: 0;
 }
-.eco-table-hint strong { color: #c9a84c; }
+.eco-table-hint strong { color: #b8863b; }
 
 .eco-table-wrap {
   flex: 1;
@@ -609,7 +609,7 @@ onMounted(() => {
 .eco-table {
   width: 100%;
   border-collapse: collapse;
-  font-family: sans-serif;
+  font-family: 'Alegreya Sans', 'Segoe UI', sans-serif;
   table-layout: fixed;
 }
 
@@ -624,8 +624,8 @@ onMounted(() => {
 .col-action   { width: 110px; }
 
 .autonomy-val      { font-weight: 600; }
-.autonomy-val.autonomy-ok  { color: #4caf50; }
-.autonomy-val.autonomy-low { color: #ff6b6b; }
+.autonomy-val.autonomy-ok  { color: #4f8f7f; }
+.autonomy-val.autonomy-low { color: #e07a63; }
 
 .eco-table thead th {
   background: #1a1208;
@@ -664,7 +664,7 @@ onMounted(() => {
 }
 .eco-table tbody td:last-child { border-right: none; }
 
-.td-feudo { color: #e8d5b5; }
+.td-feudo { color: #e9dcc4; }
 .td-terrain { color: #a89070; font-size: 0.78rem; }
 .td-number { text-align: right; color: #a89070; font-variant-numeric: tabular-nums; }
 
@@ -672,7 +672,7 @@ onMounted(() => {
 .feudo-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 .farm-level { font-weight: 700; color: #c8b898; }
-.farm-level.level-max { color: #fbbf24; }
+.farm-level.level-max { color: #e2b54a; }
 
 .level-max-text { font-size: 0.75rem; color: #5d4e37; }
 .no-farm-text { font-size: 0.75rem; color: #5d4e37; }
@@ -682,11 +682,11 @@ onMounted(() => {
 .upgrade-btn {
   padding: 5px 10px;
   background: #2d1f0a;
-  border: 1px solid #c9a84c;
+  border: 1px solid #b8863b;
   border-radius: 5px;
-  color: #fbbf24;
+  color: #e2b54a;
   font-size: 0.75rem;
-  font-family: sans-serif;
+  font-family: 'Alegreya Sans', 'Segoe UI', sans-serif;
   cursor: pointer;
   transition: background 0.15s;
   white-space: nowrap;
@@ -711,22 +711,22 @@ onMounted(() => {
   flex-shrink: 0;
 }
 .eco-gold-label {
-  font-family: sans-serif;
+  font-family: 'Alegreya Sans', 'Segoe UI', sans-serif;
   font-size: 0.78rem;
   color: #8b7355;
 }
 .eco-gold-val {
-  font-family: sans-serif;
+  font-family: 'Alegreya Sans', 'Segoe UI', sans-serif;
   font-size: 0.95rem;
   font-weight: 700;
-  color: #fbbf24;
+  color: #e2b54a;
 }
 
 /* Feedback messages */
 .eco-upgrade-error {
-  font-family: sans-serif;
+  font-family: 'Alegreya Sans', 'Segoe UI', sans-serif;
   font-size: 0.80rem;
-  color: #f87171;
+  color: #e07a63;
   padding: 6px 10px;
   background: rgba(239,68,68,0.08);
   border: 1px solid rgba(239,68,68,0.2);
@@ -734,9 +734,9 @@ onMounted(() => {
   flex-shrink: 0;
 }
 .eco-upgrade-ok {
-  font-family: sans-serif;
+  font-family: 'Alegreya Sans', 'Segoe UI', sans-serif;
   font-size: 0.80rem;
-  color: #86efac;
+  color: #7cc0ac;
   padding: 6px 10px;
   background: rgba(134,239,172,0.08);
   border: 1px solid rgba(134,239,172,0.2);
@@ -744,8 +744,8 @@ onMounted(() => {
   flex-shrink: 0;
 }
 
-.eco-loading { color: #8b7355; font-style: italic; font-size: 0.82rem; font-family: sans-serif; }
-.eco-error   { color: #f87171; font-size: 0.82rem; font-family: sans-serif; }
+.eco-loading { color: #8b7355; font-style: italic; font-size: 0.82rem; font-family: 'Alegreya Sans', 'Segoe UI', sans-serif; }
+.eco-error   { color: #e07a63; font-size: 0.82rem; font-family: 'Alegreya Sans', 'Segoe UI', sans-serif; }
 .eco-loading-center, .eco-error-center {
   text-align: center;
   padding: 40px;
@@ -766,7 +766,7 @@ onMounted(() => {
   border: 1px solid #3d2e1a;
   border-radius: 5px;
   color: #8b7355;
-  font-family: sans-serif;
+  font-family: 'Alegreya Sans', 'Segoe UI', sans-serif;
   font-size: 0.80rem;
   cursor: pointer;
   transition: all 0.12s;
@@ -774,8 +774,8 @@ onMounted(() => {
 .terrain-btn:hover { background: rgba(255,255,255,0.04); color: #c8b898; }
 .terrain-btn.active {
   background: rgba(201,168,76,0.12);
-  border-color: #c9a84c;
-  color: #fbbf24;
+  border-color: #b8863b;
+  color: #e2b54a;
   font-weight: 600;
 }
 
@@ -808,17 +808,17 @@ onMounted(() => {
   background: rgba(201,168,76,0.15);
   border: 1px solid #c9a84c55;
   border-radius: 4px;
-  color: #c9a84c;
+  color: #b8863b;
   font-size: 0.72rem;
-  font-family: sans-serif;
+  font-family: 'Alegreya Sans', 'Segoe UI', sans-serif;
   letter-spacing: 0.5px;
   padding: 2px 7px;
   text-transform: uppercase;
 }
 .pagus-name {
-  font-family: 'Georgia', serif;
+  font-family: 'Alegreya Sans', 'Segoe UI', sans-serif;
   font-size: 1rem;
-  color: #e8d5a3;
+  color: #e9dcc4;
   margin: 0;
   flex: 1;
 }
@@ -844,13 +844,13 @@ onMounted(() => {
 .pstat-label {
   font-size: 0.70rem;
   color: #7a6a50;
-  font-family: sans-serif;
+  font-family: 'Alegreya Sans', 'Segoe UI', sans-serif;
 }
 .pstat-value {
   font-size: 0.88rem;
   color: #c8b898;
   font-weight: 600;
-  font-family: 'Georgia', serif;
+  font-family: 'Alegreya Sans', 'Segoe UI', sans-serif;
 }
 .pstat-value.gold { color: #f4c430; }
 
@@ -869,7 +869,7 @@ onMounted(() => {
 .pagus-tax-label {
   font-size: 0.78rem;
   color: #a0916e;
-  font-family: sans-serif;
+  font-family: 'Alegreya Sans', 'Segoe UI', sans-serif;
   text-transform: uppercase;
   letter-spacing: 0.5px;
 }
@@ -884,11 +884,11 @@ onMounted(() => {
   font-size: 0.95rem;
   color: #f4c430;
   font-weight: 700;
-  font-family: 'Georgia', serif;
+  font-family: 'Alegreya Sans', 'Segoe UI', sans-serif;
 }
 .pagus-tax-slider {
   width: 100%;
-  accent-color: #c9a84c;
+  accent-color: #b8863b;
   cursor: pointer;
 }
 .pagus-tax-hints {
@@ -896,16 +896,16 @@ onMounted(() => {
   justify-content: space-between;
   font-size: 0.68rem;
   color: #5a4a30;
-  font-family: sans-serif;
+  font-family: 'Alegreya Sans', 'Segoe UI', sans-serif;
 }
 .pagus-tax-msg {
   font-size: 0.76rem;
-  font-family: sans-serif;
+  font-family: 'Alegreya Sans', 'Segoe UI', sans-serif;
   padding: 4px 8px;
   border-radius: 4px;
 }
-.pagus-tax-msg.success { color: #6fcf97; background: rgba(111,207,151,0.08); }
-.pagus-tax-msg.error   { color: #f87171; background: rgba(248,113,113,0.08); }
+.pagus-tax-msg.success { color: #7cc0ac; background: rgba(111,207,151,0.08); }
+.pagus-tax-msg.error   { color: #e07a63; background: rgba(224, 122, 99,0.08); }
 
 .pagus-tax-btn {
   align-self: flex-start;
@@ -913,9 +913,9 @@ onMounted(() => {
   background: rgba(201,168,76,0.12);
   border: 1px solid #c9a84c55;
   border-radius: 5px;
-  color: #c9a84c;
+  color: #b8863b;
   font-size: 0.78rem;
-  font-family: sans-serif;
+  font-family: 'Alegreya Sans', 'Segoe UI', sans-serif;
   letter-spacing: 0.5px;
   cursor: pointer;
   transition: background 0.15s;
@@ -927,7 +927,7 @@ onMounted(() => {
   text-align: center;
   color: #5a4a30;
   font-style: italic;
-  font-family: sans-serif;
+  font-family: 'Alegreya Sans', 'Segoe UI', sans-serif;
   margin-top: 40px;
 }
 
@@ -939,13 +939,13 @@ onMounted(() => {
 }
 .eco-tax-slider {
   flex: 1;
-  accent-color: #c5a059;
+  accent-color: #b8863b;
   cursor: pointer;
 }
 .eco-tax-value {
   font-size: 1.1rem;
   font-weight: 700;
-  color: #c5a059;
+  color: #b8863b;
   min-width: 38px;
   text-align: right;
 }
@@ -959,7 +959,7 @@ onMounted(() => {
   position: relative;
   height: 14px;
   font-size: 0.7rem;
-  color: rgba(197,160,89,0.5);
+  color: rgba(184, 134, 59,0.5);
 }
 .eco-tax-marks span {
   position: absolute;

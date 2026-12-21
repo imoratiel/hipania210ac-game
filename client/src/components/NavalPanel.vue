@@ -342,7 +342,7 @@ function formatNumber(n) {
 }
 .cap-label { color: #7ab8e8; }
 .cap-value { font-weight: 700; color: #4fc3f7; font-size: 15px; }
-.cap-value.at-limit { color: #ef5350; }
+.cap-value.at-limit { color: #e07a63; }
 .cap-hint { color: #888; font-size: 11px; }
 
 /* ── Loading / empty ── */
@@ -415,7 +415,7 @@ function formatNumber(n) {
 .ship-icon { font-size: 14px; }
 .ship-name { flex: 1; color: #e0e0e0; }
 .ship-qty { color: #4fc3f7; font-weight: 600; }
-.ship-cap { color: #81c784; font-size: 11px; }
+.ship-cap { color: #7cc0ac; font-size: 11px; }
 
 /* Embarked / embarkable lists */
 .embarked-list, .embarkable-list { display: flex; flex-direction: column; gap: 4px; }
@@ -430,8 +430,8 @@ function formatNumber(n) {
 }
 .em-name { flex: 1; color: #e0e0e0; }
 .em-troops { color: #b0bec5; min-width: 70px; }
-.em-space { font-size: 11px; color: #81c784; }
-.em-space.no-space { color: #ef5350; }
+.em-space { font-size: 11px; color: #7cc0ac; }
+.em-space.no-space { color: #e07a63; }
 
 /* Recruit ships */
 .recruit-ships-grid {
@@ -456,8 +456,8 @@ function formatNumber(n) {
   padding: 1px 5px;
   font-weight: 600;
 }
-.src-type-badge.transport { background: rgba(30,120,60,0.4); color: #81c784; border: 1px solid #2e7d32; }
-.src-type-badge.warship   { background: rgba(120,30,30,0.4); color: #ef9a9a; border: 1px solid #b71c1c; }
+.src-type-badge.transport { background: rgba(30,120,60,0.4); color: #7cc0ac; border: 1px solid #2e7d32; }
+.src-type-badge.warship   { background: rgba(120,30,30,0.4); color: #ef9a9a; border: 1px solid #8c2f23; }
 
 .src-desc { font-size: 11px; color: #888; margin-bottom: 6px; line-height: 1.4; }
 .src-stats { display: flex; flex-wrap: wrap; gap: 8px; font-size: 11px; color: #7ab8e8; margin-bottom: 8px; }

@@ -78,12 +78,12 @@ function accept() {
   right: 0;
   z-index: 9999;
   background: linear-gradient(135deg, rgba(13, 11, 9, 0.98) 0%, rgba(26, 22, 18, 0.98) 100%);
-  border-top: 2px solid var(--color-accent-gold, #c5a059);
+  border-top: 2px solid var(--color-accent-gold, #b8863b);
   box-shadow: 0 -4px 20px rgba(0, 0, 0, 0.7);
   padding: 14px 20px;
-  font-family: var(--font-sans, 'Inter', sans-serif);
+  font-family: var(--font-sans, 'Alegreya Sans', 'Segoe UI', sans-serif);
   font-size: 0.82rem;
-  color: #a89875;
+  color: #9b8f7d;
 }
 
 .cookie-content {
@@ -102,26 +102,26 @@ function accept() {
 }
 
 .cookie-text strong {
-  color: #e8d5b5;
+  color: #e9dcc4;
 }
 
 .cookie-text code {
-  background: rgba(197, 160, 89, 0.12);
-  border: 1px solid rgba(197, 160, 89, 0.25);
+  background: rgba(184, 134, 59, 0.12);
+  border: 1px solid rgba(184, 134, 59, 0.25);
   border-radius: 3px;
   padding: 1px 5px;
   font-size: 0.78rem;
-  color: #c5a059;
+  color: #b8863b;
 }
 
 .cookie-text a {
-  color: #c5a059;
+  color: #b8863b;
   text-decoration: underline;
   text-underline-offset: 2px;
   margin-left: 4px;
 }
 
-.cookie-text a:hover { color: #e8d5b5; }
+.cookie-text a:hover { color: #e9dcc4; }
 
 .cookie-actions {
   display: flex;
@@ -142,31 +142,31 @@ function accept() {
 }
 
 .cookie-btn--primary {
-  background: #c5a059;
-  border-color: #c5a059;
+  background: #b8863b;
+  border-color: #b8863b;
   color: #0d0b09;
 }
 
 .cookie-btn--primary:hover {
-  background: #e8d5b5;
-  border-color: #e8d5b5;
+  background: #e9dcc4;
+  border-color: #e9dcc4;
 }
 
 .cookie-btn--secondary {
   background: transparent;
-  border-color: rgba(197, 160, 89, 0.4);
-  color: #a89875;
+  border-color: rgba(184, 134, 59, 0.4);
+  color: #9b8f7d;
 }
 
 .cookie-btn--secondary:hover {
-  border-color: #c5a059;
-  color: #c5a059;
+  border-color: #b8863b;
+  color: #b8863b;
 }
 
 .cookie-details {
   margin-top: 12px;
   padding-top: 12px;
-  border-top: 1px solid rgba(197, 160, 89, 0.2);
+  border-top: 1px solid rgba(184, 134, 59, 0.2);
   max-width: 1200px;
   margin-left: auto;
   margin-right: auto;
@@ -182,8 +182,8 @@ function accept() {
 .cookie-table th {
   text-align: left;
   padding: 6px 10px;
-  color: #c5a059;
-  border-bottom: 1px solid rgba(197, 160, 89, 0.3);
+  color: #b8863b;
+  border-bottom: 1px solid rgba(184, 134, 59, 0.3);
   font-weight: 600;
   letter-spacing: 0.5px;
   text-transform: uppercase;
@@ -192,12 +192,12 @@ function accept() {
 
 .cookie-table td {
   padding: 6px 10px;
-  color: #a89875;
+  color: #9b8f7d;
   border-bottom: 1px solid rgba(255, 255, 255, 0.05);
 }
 
 .cookie-table code {
-  color: #c5a059;
+  color: #b8863b;
   font-size: 0.75rem;
 }
 

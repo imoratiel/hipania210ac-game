@@ -172,7 +172,7 @@ async function confirm() {
   padding: 12px 16px;
   border-bottom: 1px solid #5c3317;
 }
-.cfm-title { font-size: 1.1rem; font-weight: 700; color: #d4af37; }
+.cfm-title { font-size: 1.1rem; font-weight: 700; color: #b8863b; }
 .cfm-close {
   background: none; border: none; color: #a0845c; cursor: pointer;
   font-size: 1rem; padding: 2px 6px;
@@ -185,7 +185,7 @@ async function confirm() {
   display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
   font-size: .88rem;
 }
-.cfm-gold-value { font-weight: 700; color: #d4af37; }
+.cfm-gold-value { font-weight: 700; color: #b8863b; }
 .cfm-gold-value.cfm-gold-low { color: #e05252; }
 .cfm-cost-preview { color: #a0845c; }
 .cfm-over { color: #e05252 !important; }
@@ -206,7 +206,7 @@ async function confirm() {
   padding: 10px 12px;
   transition: border-color .15s;
 }
-.cfm-ship-card.cfm-selected { border-color: #d4af37; }
+.cfm-ship-card.cfm-selected { border-color: #b8863b; }
 .cfm-ship-card.cfm-cant-afford { opacity: .55; }
 
 .cfm-ship-header {
@@ -244,7 +244,7 @@ async function confirm() {
   color: #f5deb3; border-radius: 4px; padding: 3px 0;
   font-size: .9rem;
 }
-.cfm-subtotal { font-size: .8rem; color: #d4af37; margin-left: 6px; }
+.cfm-subtotal { font-size: .8rem; color: #b8863b; margin-left: 6px; }
 
 .cfm-footer {
   display: flex; gap: 10px; justify-content: flex-end;

@@ -149,15 +149,16 @@ function formatCount(n) {
 function _troopsBadge(entity, isEnemy, isConflict) {
   const { count, isGarrisonOnly } = entity;
   const isGarrison = isGarrisonOnly && !isEnemy;
-  const bg     = isGarrison ? '#2a3f5f'  : (isEnemy ? '#b71c1c' : '#1565C0');
-  const border = isGarrison ? '#607d9e'  : (isEnemy ? '#ef5350' : '#42a5f5');
+  // Faction colours: own = verdigris, enemy = minium, own garrison = umber with a bronze edge
+  const bg     = isGarrison ? '#3a2e24'  : (isEnemy ? '#6b2a20' : '#26352f');
+  const border = isGarrison ? '#d9a75a'  : (isEnemy ? '#d0533e' : '#7cc0ac');
   const radius = isGarrison ? '4px' : '50%';
   const shadow = isConflict
-    ? '0 0 8px 2px rgba(255,23,68,0.8)'
-    : '0 2px 5px rgba(0,0,0,0.5)';
+    ? '0 0 8px 2px rgba(208,83,62,0.85)'
+    : '0 2px 5px rgba(20,14,9,0.55)';
 
   const inner = isGarrison
-    ? `<span style="font-size:11px;">🏰</span>`
+    ? `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#d9a75a" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="display:block;"><path d="M6 21V8h12v13M6 8V4h3v2h2V4h2v2h2V4h3v4"/><path d="M10 21v-5h4v5"/></svg>`
     : `<img src="${isEnemy ? '/icons/enemy.png' : '/icons/army-banner.svg'}" style="width:15px;height:15px;display:block;filter:drop-shadow(0 1px 1px rgba(0,0,0,0.7));" draggable="false">`;
 
   return `<div class="hs-entity hs-troops" style="background:${bg};border:2px solid ${border};border-radius:${radius};width:22px;height:22px;display:flex;align-items:center;justify-content:center;box-shadow:${shadow};cursor:pointer;user-select:none;">${inner}</div>`;
@@ -167,27 +168,27 @@ function _charBadge(entity, isEnemy) {
   let bg, border, inner;
   if (entity.is_imprisoned) {
     inner  = `<span style="font-size:11px;">🔒</span>`;
-    bg     = '#1c1917';
-    border = '#78716c';
+    bg     = '#2a211a';
+    border = '#8a7e6c';
   } else if (entity.is_captive) {
     inner  = `<span style="font-size:11px;">⛓️</span>`;
-    bg     = '#7f1d1d';
-    border = '#f97316';
+    bg     = '#6b2a20';
+    border = '#d9a75a';
   } else if (isEnemy) {
     inner  = `<img src="/icons/character.png" style="width:15px;height:15px;display:block;filter:drop-shadow(0 1px 1px rgba(0,0,0,0.7));" draggable="false">`;
-    bg     = '#7f1d1d';
-    border = '#ef4444';
+    bg     = '#6b2a20';
+    border = '#d0533e';
   } else {
     inner  = `<img src="/icons/character.png" style="width:15px;height:15px;display:block;filter:drop-shadow(0 1px 1px rgba(0,0,0,0.7));" draggable="false">`;
-    bg     = '#14532d';
-    border = '#4ade80';
+    bg     = '#26352f';
+    border = '#7cc0ac';
   }
   return `<div class="hs-entity hs-char" data-char-id="${entity.id}" data-is-enemy="${isEnemy ? '1' : '0'}" style="background:${bg};border:2px solid ${border};border-radius:50%;width:22px;height:22px;display:flex;align-items:center;justify-content:center;box-shadow:0 2px 5px rgba(0,0,0,0.5);cursor:pointer;user-select:none;">${inner}</div>`;
 }
 
 function _workerBadge(entity) {
-  const bg     = '#451a03';
-  const border = '#f59e0b';
+  const bg     = '#3a2e24';
+  const border = '#b8863b';
   const badge  = entity.worker_count > 1 ? formatCount(entity.worker_count) : '';
   const counter = badge
     ? `<span style="position:absolute;top:-5px;right:-7px;background:#222;color:#fff;font-size:7px;font-weight:bold;border-radius:3px;padding:0 2px;line-height:11px;white-space:nowrap;border:1px solid ${border};">${badge}</span>`
@@ -196,8 +197,8 @@ function _workerBadge(entity) {
 }
 
 function _fleetBadge(entity, isEnemy) {
-  const bg     = isEnemy ? '#b71c1c' : '#1a4a8a';
-  const border = isEnemy ? '#ef5350' : '#4a9eff';
+  const bg     = isEnemy ? '#6b2a20' : '#26352f';
+  const border = isEnemy ? '#d0533e' : '#7cc0ac';
   return `<div class="hs-entity hs-fleet" style="background:${bg};border:2px solid ${border};border-radius:50%;width:22px;height:22px;display:flex;align-items:center;justify-content:center;box-shadow:0 2px 5px rgba(0,0,0,0.5);cursor:pointer;user-select:none;"><img src="/icons/ship.png" style="width:15px;height:15px;display:block;filter:drop-shadow(0 1px 1px rgba(0,0,0,0.7));" draggable="false"></div>`;
 }
 
@@ -271,7 +272,7 @@ export function createStackerHTML({
     const bldType  = building.type_name || '';
     const icon     = building.is_under_construction ? '🏗️' : getBuildingIconHTML(bldName, bldType);
     const opacity  = building.is_under_construction ? '0.65' : '1';
-    const bBorder  = building.is_under_construction ? '#c5a059' : '#9e9e9e';
+    const bBorder  = building.is_under_construction ? '#b8863b' : '#9e9e9e';
     const bBg      = building.is_under_construction ? 'rgba(30,20,10,0.82)' : 'rgba(20,30,20,0.82)';
     const foodTag  = !building.is_under_construction && isFoodBonusBuilding(bldName)
       ? '<span style="position:absolute;top:-4px;right:-5px;font-size:7px;">🌾</span>'

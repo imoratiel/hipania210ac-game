@@ -84,14 +84,14 @@
               <td class="status-cell">
                 <div style="display: flex; flex-direction: column; gap: 5px;">
                   <div style="display: flex; align-items: center; gap: 6px;">
-                    <span style="display: inline-block; width: 80px; font-size: 10px; color: #a89875; font-weight: 600; text-transform: uppercase;">Moral</span>
+                    <span style="display: inline-block; width: 80px; font-size: 10px; color: #9b8f7d; font-weight: 600; text-transform: uppercase;">Moral</span>
                     <div style="position: relative; flex: 1; height: 14px; background: #1a1a1a; border: 1px solid #444; border-radius: 3px; overflow: hidden;">
                       <div :style="{ width: army.average_moral + '%', height: '100%', background: getMoraleColor(army.average_moral) }"></div>
                       <span style="position: absolute; width: 100%; text-align: center; font-size: 9px; top: 1px; color: #fff; font-weight: bold; text-shadow: 1px 1px 2px #000; line-height: 14px;">{{ army.average_moral }}%</span>
                     </div>
                   </div>
                   <div style="display: flex; align-items: center; gap: 6px;">
-                    <span style="display: inline-block; width: 80px; font-size: 10px; color: #a89875; font-weight: 600; text-transform: uppercase;">Estamina</span>
+                    <span style="display: inline-block; width: 80px; font-size: 10px; color: #9b8f7d; font-weight: 600; text-transform: uppercase;">Estamina</span>
                     <div style="position: relative; flex: 1; height: 14px; background: #1a1a1a; border: 1px solid #444; border-radius: 3px; overflow: hidden;">
                       <div :style="{ width: (army.min_stamina || 0) + '%', height: '100%', background: getStaminaColor(army.min_stamina || 0) }"></div>
                       <span style="position: absolute; width: 100%; text-align: center; font-size: 9px; top: 1px; color: #fff; font-weight: bold; text-shadow: 1px 1px 2px #000; line-height: 14px;">{{ army.min_stamina || 0 }}%</span>
@@ -304,13 +304,13 @@ const averageMinStamina = computed(() => {
 });
 
 const getMoraleColor = (morale) => {
-  if (morale >= 70) return '#4caf50';
+  if (morale >= 70) return '#4f8f7f';
   if (morale >= 40) return '#ff9800';
   return '#f44336';
 };
 
 const getStaminaColor = (stamina) => {
-  if (stamina > 60) return '#4caf50';
+  if (stamina > 60) return '#4f8f7f';
   if (stamina >= 25) return '#ff9800';
   return '#f44336';
 };
@@ -363,7 +363,7 @@ const handleAttack = async (army) => {
   display: flex;
   flex-direction: column;
   height: 100%;
-  color: #e8d5b5;
+  color: #e9dcc4;
   gap: 25px;
   padding: 0;
 }
@@ -372,21 +372,21 @@ const handleAttack = async (army) => {
   text-align: center;
   padding: 60px;
   font-size: 1.5rem;
-  color: #a89875;
+  color: #9b8f7d;
 }
 
 .empty-state {
   text-align: center;
   padding: 80px 40px;
   background: rgba(0, 0, 0, 0.3);
-  border: 2px solid rgba(197, 160, 89, 0.3);
+  border: 2px solid rgba(184, 134, 59, 0.3);
   border-radius: 12px;
   margin: 40px;
 }
 
 .empty-state p {
   font-size: 1.3rem;
-  color: #a89875;
+  color: #9b8f7d;
   margin: 15px 0;
 }
 
@@ -416,14 +416,14 @@ const handleAttack = async (army) => {
   align-items: center;
   gap: 20px;
   background: rgba(0, 0, 0, 0.4);
-  border: 2px solid rgba(255, 215, 0, 0.3);
+  border: 2px solid rgba(226, 181, 74, 0.3);
   border-radius: 12px;
   padding: 25px;
   transition: all 0.3s;
 }
 
 .summary-card:hover {
-  border-color: rgba(255, 215, 0, 0.6);
+  border-color: rgba(226, 181, 74, 0.6);
   background: rgba(0, 0, 0, 0.5);
   transform: translateY(-2px);
   box-shadow: 0 6px 12px rgba(0, 0, 0, 0.3);
@@ -444,7 +444,7 @@ const handleAttack = async (army) => {
 
 .card-label {
   font-size: 0.9rem;
-  color: #a89875;
+  color: #9b8f7d;
   text-transform: uppercase;
   letter-spacing: 1.2px;
   font-weight: 500;
@@ -453,7 +453,7 @@ const handleAttack = async (army) => {
 .card-value {
   font-size: 2.5rem;
   font-weight: bold;
-  color: #ffd700;
+  color: #e2b54a;
   font-family: 'Cinzel', serif;
   line-height: 1;
 }
@@ -462,7 +462,7 @@ const handleAttack = async (army) => {
 .troops-table-container {
   flex: 1;
   background: rgba(0, 0, 0, 0.3);
-  border: 2px solid rgba(197, 160, 89, 0.3);
+  border: 2px solid rgba(184, 134, 59, 0.3);
   border-radius: 12px;
   margin: 0 25px 25px 25px;
   padding: 20px;
@@ -479,13 +479,13 @@ const handleAttack = async (army) => {
   position: sticky;
   top: 0;
   background: rgba(0, 0, 0, 0.8);
-  color: #ffd700;
+  color: #e2b54a;
   padding: 18px 15px;
   text-align: left;
   font-size: 1rem;
   text-transform: uppercase;
   letter-spacing: 1.5px;
-  border-bottom: 3px solid #c5a059;
+  border-bottom: 3px solid #b8863b;
   font-family: 'Cinzel', serif;
   font-weight: 600;
   z-index: 10;
@@ -498,7 +498,7 @@ const handleAttack = async (army) => {
 }
 
 .troop-row:hover {
-  background: rgba(197, 160, 89, 0.15);
+  background: rgba(184, 134, 59, 0.15);
 }
 
 .troops-table td {
@@ -510,7 +510,7 @@ const handleAttack = async (army) => {
 /* Unit Column */
 .unit-cell {
   font-weight: 600;
-  color: #ffd700;
+  color: #e2b54a;
 }
 
 .unit-name {
@@ -531,12 +531,12 @@ const handleAttack = async (army) => {
 }
 
 .quantity-badge {
-  background: rgba(255, 215, 0, 0.2);
-  border: 2px solid #ffd700;
+  background: rgba(226, 181, 74, 0.2);
+  border: 2px solid #e2b54a;
   padding: 8px 20px;
   border-radius: 16px;
   font-weight: bold;
-  color: #ffd700;
+  color: #e2b54a;
   font-size: 1.1rem;
   display: inline-block;
 }
@@ -568,7 +568,7 @@ const handleAttack = async (army) => {
 .stat-value {
   font-size: 1rem;
   font-weight: 600;
-  color: #e8d5b5;
+  color: #e9dcc4;
 }
 
 /* Status Column */
@@ -590,7 +590,7 @@ const handleAttack = async (army) => {
 
 .status-label {
   font-size: 0.85rem;
-  color: #a89875;
+  color: #9b8f7d;
   min-width: 62px;
   font-weight: 600;
   text-transform: uppercase;
@@ -615,7 +615,7 @@ const handleAttack = async (army) => {
 }
 
 .progress-fill.morale {
-  background: linear-gradient(90deg, #4caf50, #8bc34a);
+  background: linear-gradient(90deg, #4f8f7f, #8bc34a);
 }
 
 .progress-fill.morale.low {
@@ -627,11 +627,11 @@ const handleAttack = async (army) => {
 }
 
 .progress-fill.morale.high {
-  background: linear-gradient(90deg, #4caf50, #8bc34a);
+  background: linear-gradient(90deg, #4f8f7f, #8bc34a);
 }
 
 .progress-fill.stamina {
-  background: linear-gradient(90deg, #4caf50, #8bc34a);
+  background: linear-gradient(90deg, #4f8f7f, #8bc34a);
 }
 
 .progress-fill.stamina.low {
@@ -643,7 +643,7 @@ const handleAttack = async (army) => {
 }
 
 .progress-fill.stamina.high {
-  background: linear-gradient(90deg, #4caf50, #8bc34a);
+  background: linear-gradient(90deg, #4f8f7f, #8bc34a);
 }
 
 .progress-text {
@@ -670,14 +670,14 @@ const handleAttack = async (army) => {
 
 .army-name {
   font-weight: 600;
-  color: #ffd700;
+  color: #e2b54a;
   font-size: 1.1rem;
   font-family: 'Cinzel', serif;
 }
 
 .h3-index {
   font-size: 0.85rem;
-  color: #a89875;
+  color: #9b8f7d;
   font-family: monospace;
   opacity: 0.8;
 }
@@ -691,9 +691,9 @@ const handleAttack = async (army) => {
 }
 
 .rest-level.rested {
-  color: #4caf50;
-  background: rgba(76, 175, 80, 0.2);
-  border: 1px solid rgba(76, 175, 80, 0.4);
+  color: #4f8f7f;
+  background: rgba(79, 143, 127, 0.2);
+  border: 1px solid rgba(79, 143, 127, 0.4);
 }
 
 .rest-level.tired {
@@ -746,13 +746,13 @@ const handleAttack = async (army) => {
 }
 
 .btn-icon-locate {
-  border: 1px solid #c5a059;
-  color: #c5a059;
+  border: 1px solid #b8863b;
+  color: #b8863b;
 }
 .btn-icon-locate:hover {
-  background: rgba(197, 160, 89, 0.2);
-  border-color: #ffd700;
-  color: #ffd700;
+  background: rgba(184, 134, 59, 0.2);
+  border-color: #e2b54a;
+  color: #e2b54a;
 }
 
 .btn-icon-stop {
@@ -786,16 +786,16 @@ const handleAttack = async (army) => {
 
 @keyframes pulse-border {
   0%, 100% { border-color: #e53935; box-shadow: none; }
-  50%       { border-color: #ff6b6b; box-shadow: 0 0 6px rgba(229, 57, 53, 0.5); }
+  50%       { border-color: #e07a63; box-shadow: 0 0 6px rgba(229, 57, 53, 0.5); }
 }
 
 .btn-icon-reinforce {
   border: 1px solid #2d6a2d;
-  color: #4ade80;
+  color: #7cc0ac;
 }
 .btn-icon-reinforce:hover:not(:disabled) {
   background: rgba(74, 222, 128, 0.2);
-  border-color: #4ade80;
+  border-color: #7cc0ac;
 }
 .btn-icon-reinforce:disabled {
   opacity: 0.35;
@@ -872,7 +872,7 @@ const handleAttack = async (army) => {
 
   .army-card {
     background: rgba(0, 0, 0, 0.45);
-    border: 1px solid rgba(197, 160, 89, 0.4);
+    border: 1px solid rgba(184, 134, 59, 0.4);
     border-radius: 10px;
     padding: 10px 12px;
     display: flex;
@@ -884,7 +884,7 @@ const handleAttack = async (army) => {
     font-family: 'Cinzel', serif;
     font-size: 0.95rem;
     font-weight: 700;
-    color: #ffd700;
+    color: #e2b54a;
     display: flex;
     align-items: center;
     gap: 6px;
@@ -907,7 +907,7 @@ const handleAttack = async (army) => {
 
   .ac-stat-label {
     font-size: 0.62rem;
-    color: #a89875;
+    color: #9b8f7d;
     text-transform: uppercase;
     letter-spacing: 0.5px;
   }
@@ -915,12 +915,12 @@ const handleAttack = async (army) => {
   .ac-stat-value {
     font-size: 0.95rem;
     font-weight: 700;
-    color: #e8d5b5;
+    color: #e9dcc4;
   }
 
   .ac-location {
     font-size: 0.75rem;
-    color: #a89875;
+    color: #9b8f7d;
   }
 
   .ac-actions {

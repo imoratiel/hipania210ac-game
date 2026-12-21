@@ -81,9 +81,9 @@ const props = defineProps({
 // ── Categorías — orden: críticas primero ──────────────────────────────────────
 const CATEGORIES = [
   { key: 'Militar',   icon: '⚔️', label: 'Militar',   color: '#e57373', border: 'rgba(229,115,115,0.6)' },
-  { key: 'Económico', icon: '💰', label: 'Económico', color: '#81c784', border: 'rgba(129,199,132,0.5)' },
-  { key: 'Impuestos', icon: '📜', label: 'Impuestos', color: '#ffd700', border: 'rgba(255,215,0,  0.5)' },
-  { key: 'General',   icon: '📢', label: 'General',   color: '#a89875', border: 'rgba(168,152,117,0.4)' },
+  { key: 'Económico', icon: '💰', label: 'Económico', color: '#7cc0ac', border: 'rgba(129,199,132,0.5)' },
+  { key: 'Impuestos', icon: '📜', label: 'Impuestos', color: '#e2b54a', border: 'rgba(226, 181, 74,  0.5)' },
+  { key: 'General',   icon: '📢', label: 'General',   color: '#9b8f7d', border: 'rgba(168,152,117,0.4)' },
 ];
 
 const validKeys = new Set(CATEGORIES.map(c => c.key));
@@ -186,7 +186,7 @@ watch(() => props.notifications, () => {
 .tab-bar {
   display: flex;
   flex-shrink: 0;
-  border-bottom: 1px solid rgba(197, 160, 89, 0.2);
+  border-bottom: 1px solid rgba(184, 134, 59, 0.2);
   overflow-x: auto;
   scrollbar-width: none;
 }
@@ -213,7 +213,7 @@ watch(() => props.notifications, () => {
   transition: color 0.18s, border-color 0.18s, background 0.18s;
 }
 .tab-btn:hover:not(.tab-active) {
-  color: #a89875;
+  color: #9b8f7d;
   background: rgba(255, 255, 255, 0.03);
 }
 .tab-active {
@@ -233,8 +233,8 @@ watch(() => props.notifications, () => {
   height: 16px;
   padding: 0 4px;
   border-radius: 8px;
-  background: rgba(197, 160, 89, 0.3);
-  color: #ffd700;
+  background: rgba(184, 134, 59, 0.3);
+  color: #e2b54a;
   font-size: 0.62rem;
   font-weight: 700;
   display: flex;
@@ -250,7 +250,7 @@ watch(() => props.notifications, () => {
   align-items: center;
   flex-shrink: 0;
   padding: 7px 14px;
-  border-bottom: 1px solid rgba(197, 160, 89, 0.1);
+  border-bottom: 1px solid rgba(184, 134, 59, 0.1);
 }
 
 .notif-summary {
@@ -269,8 +269,8 @@ watch(() => props.notifications, () => {
   height: 18px;
   padding: 0 5px;
   border-radius: 9px;
-  background: rgba(255, 215, 0, 0.18);
-  color: #ffd700;
+  background: rgba(226, 181, 74, 0.18);
+  color: #e2b54a;
   font-size: 0.72rem;
   font-weight: 700;
 }
@@ -294,7 +294,7 @@ watch(() => props.notifications, () => {
 
 .notif-card {
   background: rgba(0, 0, 0, 0.28);
-  border: 1px solid rgba(197, 160, 89, 0.12);
+  border: 1px solid rgba(184, 134, 59, 0.12);
   border-left: 2px solid transparent;
   border-radius: 5px;
   padding: 9px 13px;
@@ -302,8 +302,8 @@ watch(() => props.notifications, () => {
   flex-shrink: 0;
 }
 .notif-card:hover {
-  background: rgba(197, 160, 89, 0.07);
-  border-color: rgba(197, 160, 89, 0.28);
+  background: rgba(184, 134, 59, 0.07);
+  border-color: rgba(184, 134, 59, 0.28);
 }
 .notif-unread {
   border-left-color: var(--cat-color);
@@ -341,16 +341,16 @@ watch(() => props.notifications, () => {
 
 .notif-goto-btn {
   padding: 1px 7px;
-  border: 1px solid rgba(197, 160, 89, 0.35);
+  border: 1px solid rgba(184, 134, 59, 0.35);
   border-radius: 3px;
-  background: rgba(197, 160, 89, 0.1);
-  color: #c5a059;
+  background: rgba(184, 134, 59, 0.1);
+  color: #b8863b;
   font-size: 0.68rem;
   cursor: pointer;
   transition: background 0.15s;
   white-space: nowrap;
 }
 .notif-goto-btn:hover {
-  background: rgba(197, 160, 89, 0.25);
+  background: rgba(184, 134, 59, 0.25);
 }
 </style>

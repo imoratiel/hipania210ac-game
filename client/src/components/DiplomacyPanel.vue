@@ -520,7 +520,7 @@ function typeTooltip(t) {
   flex-direction: column;
   gap: 0;
   height: 100%;
-  color: #e8d5a3;
+  color: #e9dcc4;
   font-family: 'Palatino Linotype', serif;
 }
 
@@ -541,10 +541,10 @@ function typeTooltip(t) {
   transition: color 0.2s, background 0.2s;
   position: relative;
 }
-.dip-tab:hover { color: #e8d5a3; background: rgba(255,255,255,0.04); }
+.dip-tab:hover { color: #e9dcc4; background: rgba(255,255,255,0.04); }
 .dip-tab.active {
-  color: #e8d5a3;
-  border-bottom: 2px solid #c9a84c;
+  color: #e9dcc4;
+  border-bottom: 2px solid #b8863b;
   font-weight: bold;
 }
 .dip-badge {
@@ -578,7 +578,7 @@ function typeTooltip(t) {
 .relation-card {
   background: rgba(255,255,255,0.04);
   border: 1px solid #3a2e1a;
-  border-left: 3px solid #c9a84c;
+  border-left: 3px solid #b8863b;
   border-radius: 4px;
   padding: 10px 12px;
   display: flex;
@@ -602,14 +602,14 @@ function typeTooltip(t) {
   font-size: 0.72rem;
   background: rgba(201,168,76,0.15);
   border: 1px solid #c9a84c44;
-  color: #c9a84c;
+  color: #b8863b;
   border-radius: 3px;
   padding: 1px 6px;
   white-space: nowrap;
 }
 .rel-oath {
   font-size: 0.9rem;
-  color: #e8d5a3;
+  color: #e9dcc4;
   font-style: italic;
 }
 .rel-meta {
@@ -627,7 +627,7 @@ function typeTooltip(t) {
   margin: 8px 0 4px;
   padding: 8px 10px;
   background: rgba(0,0,0,0.25);
-  border-left: 2px solid rgba(197,160,89,0.3);
+  border-left: 2px solid rgba(184, 134, 59,0.3);
   border-radius: 0 4px 4px 0;
 }
 .rel-info-desc {
@@ -707,14 +707,14 @@ function typeTooltip(t) {
 .dip-input {
   background: #1a150e;
   border: 1px solid #4a3820;
-  color: #e8d5a3;
+  color: #e9dcc4;
   padding: 7px 10px;
   border-radius: 4px;
   font-size: 0.88rem;
   width: 100%;
   box-sizing: border-box;
 }
-.dip-input:focus { outline: none; border-color: #c9a84c; }
+.dip-input:focus { outline: none; border-color: #b8863b; }
 .form-hint {
   font-size: 0.74rem;
   color: #604828;
@@ -725,8 +725,8 @@ function typeTooltip(t) {
   align-items: center;
   gap: 10px;
 }
-.dip-slider { flex: 1; accent-color: #c9a84c; }
-.slider-val { font-size: 0.82rem; color: #c9a84c; white-space: nowrap; min-width: 80px; }
+.dip-slider { flex: 1; accent-color: #b8863b; }
+.slider-val { font-size: 0.82rem; color: #b8863b; white-space: nowrap; min-width: 80px; }
 
 /* ── Cuadrícula de tipos ── */
 .type-grid {
@@ -748,8 +748,8 @@ function typeTooltip(t) {
   font-size: 0.72rem;
   transition: border-color 0.15s, color 0.15s, background 0.15s;
 }
-.type-btn:hover { border-color: #c9a84c55; color: #e8d5a3; background: rgba(201,168,76,0.07); }
-.type-btn.selected { border-color: #c9a84c; color: #e8d5a3; background: rgba(201,168,76,0.12); }
+.type-btn:hover { border-color: #c9a84c55; color: #e9dcc4; background: rgba(201,168,76,0.07); }
+.type-btn.selected { border-color: #b8863b; color: #e9dcc4; background: rgba(201,168,76,0.12); }
 .type-icon { font-size: 1.2rem; }
 .type-name { text-align: center; line-height: 1.2; }
 
@@ -772,8 +772,8 @@ function typeTooltip(t) {
 /* ── Botón de envío ── */
 .btn-propose {
   background: #2a1e08;
-  border: 1px solid #c9a84c;
-  color: #c9a84c;
+  border: 1px solid #b8863b;
+  color: #b8863b;
   padding: 10px;
   border-radius: 4px;
   cursor: pointer;
@@ -829,7 +829,7 @@ function typeTooltip(t) {
   background: none;
   border: none;
   border-bottom: 1px solid #2a1e0e;
-  color: #e8d5a3;
+  color: #e9dcc4;
   cursor: pointer;
   text-align: left;
   gap: 8px;

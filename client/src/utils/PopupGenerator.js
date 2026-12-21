@@ -3,6 +3,7 @@
  * Genera el contenido HTML para los popups del mapa
  */
 import { cellToLatLng } from 'h3-js';
+import { iconSvg } from './icons.js';
 
 
 function getBuildingIcon(name = '', typeName = '') {
@@ -77,7 +78,7 @@ export function generateCellPopupContent(cell, config) {
   const ownerText = cell.player_name
     ? cell.owner_main_character_id
       ? `<button id="char-owner-btn-${h3_index}" data-char-id="${cell.owner_main_character_id}" class="popup-owner-name popup-owner-btn" style="border-bottom: 2px solid ${cell.player_color}">⚔️ ${cell.player_name}</button>`
-      : `<span class="popup-owner-name" style="color: #1a1612; border-bottom: 2px solid ${cell.player_color}">⚔️ ${cell.player_name}</span>`
+      : `<span class="popup-owner-name" style="color: #2a211a; border-bottom: 2px solid ${cell.player_color}">⚔️ ${cell.player_name}</span>`
     : '<span class="unclaimed-text">🌿 Sin reclamar</span>';
   popupContent += `<p class="popup-stat-row"><strong>Dueño:</strong> ${ownerText}</p>`;
 
@@ -107,7 +108,7 @@ export function generateCellPopupContent(cell, config) {
     const cultAbbr = _dom.val > 0 ? _dom.abbr : 'No';
 
     const foodVal = Math.round(parseFloat(cell.territory.food) || 0);
-    const foodColor = foodVal <= 0 ? ' style="color:#ff6b6b;font-weight:bold;"' : '';
+    const foodColor = foodVal <= 0 ? ' style="color:#e07a63;font-weight:bold;"' : '';
     popupContent += `<p class="popup-compact-row">👥 <span class="popup-stat-label">Población:</span> ${cell.territory.population}</p>`;
     popupContent += `<p class="popup-compact-row">😊 <span class="popup-stat-label">Felicidad:</span> ${cell.territory.happiness || 0}%</p>`;
     popupContent += `<p class="popup-compact-row">🏛️ <span class="popup-stat-label">Cultura:</span> ${cultAbbr}</p>`;
@@ -116,11 +117,11 @@ export function generateCellPopupContent(cell, config) {
     // REBELLION bar (only when comarca has resistance > 0)
     if (cell.rebellion && cell.rebellion.total > 0) {
       const pct   = cell.rebellion.total;
-      const color = pct >= 80 ? '#ef4444' : pct >= 60 ? '#f97316' : pct >= 30 ? '#eab308' : '#22c55e';
+      const color = pct >= 80 ? '#e07a63' : pct >= 60 ? '#f97316' : pct >= 30 ? '#eab308' : '#22c55e';
       popupContent += `
         <div style="display:flex;align-items:center;gap:6px;font-size:10px;margin-top:5px;">
-          <span style="color:#9ca3af;white-space:nowrap;">Rebelión</span>
-          <div style="flex:1;background:#374151;border-radius:3px;height:5px;overflow:hidden;">
+          <span style="color:#9b8f7d;white-space:nowrap;">Rebelión</span>
+          <div style="flex:1;background:#3a2e24;border-radius:3px;height:5px;overflow:hidden;">
             <div style="width:${pct}%;background:${color};height:100%;border-radius:3px;"></div>
           </div>
           <span style="color:${color};font-weight:bold;">${pct}</span>
@@ -140,7 +141,7 @@ export function generateCellPopupContent(cell, config) {
     } else {
       const cons = cell.fief_building.conservation ?? 100;
       const bIcon = cons === 0 ? '🏚️' : getBuildingIcon(cell.fief_building.name, cell.fief_building.type_name);
-      const consColor = cons >= 70 ? '#4caf50' : cons >= 40 ? '#ff9800' : '#f44336';
+      const consColor = cons >= 70 ? '#4f8f7f' : cons >= 40 ? '#ff9800' : '#f44336';
       const label = cons === 0 ? 'Ruinas' : `${cons}%`;
       popupContent += `<p class="popup-compact-row">${bIcon} <span style="color:${consColor}">${label}</span></p>`;
     }
@@ -228,8 +229,8 @@ export function generateCellPopupContent(cell, config) {
         <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
           <select id="worker-type-select-${h3_index}"
             style="flex:1;min-width:130px;padding:5px 8px;
-                   background:#1a1612;border:1px solid #c5a059;border-radius:4px;
-                   color:#e8d5b5;font-size:0.85em;cursor:pointer;">
+                   background:#2a211a;border:1px solid #b8863b;border-radius:4px;
+                   color:#e9dcc4;font-size:0.85em;cursor:pointer;">
             ${options}
           </select>
           <button id="buy-worker-btn-${h3_index}"
@@ -244,7 +245,7 @@ export function generateCellPopupContent(cell, config) {
     // Own fief, no building yet — hint that a Mercado would enable workers
     popupContent += `
       <div class="popup-worker-section">
-        <p style="font-size:0.75rem;color:#6b7280;margin:8px 0 0 0;">
+        <p style="font-size:0.75rem;color:#8a7e6c;margin:8px 0 0 0;">
           ⚒️ Construye un edificio económico (Foro, Factoría...) para poder contratar trabajadores aquí.
         </p>
       </div>`;
@@ -334,7 +335,7 @@ export function generateArmyPopup(armyData, config) {
     const nextDis = navIndex === navTotal - 1;
     popupContent += `<div style="display:flex;align-items:center;justify-content:space-between;padding:6px 10px;background:rgba(0,0,0,0.35);border-bottom:1px solid rgba(255,255,255,0.08);margin-bottom:6px;gap:8px;">`;
     popupContent += `<button onclick="event.stopPropagation();window.armyPopupNavigate(-1)" ${prevDis ? 'disabled' : ''} style="${prevDis ? btnDisStyle : btnStyle}">◀</button>`;
-    popupContent += `<span style="font-family:sans-serif;font-size:0.7rem;color:#94a3b8;letter-spacing:0.08em;text-transform:uppercase;flex:1;text-align:center;">${navIndex + 1} <span style="color:#475569;">de</span> ${navTotal}</span>`;
+    popupContent += `<span style="font-family:'Alegreya Sans', 'Segoe UI', sans-serif;font-size:0.7rem;color:#94a3b8;letter-spacing:0.08em;text-transform:uppercase;flex:1;text-align:center;">${navIndex + 1} <span style="color:#475569;">de</span> ${navTotal}</span>`;
     popupContent += `<button onclick="event.stopPropagation();window.armyPopupNavigate(1)" ${nextDis ? 'disabled' : ''} style="${nextDis ? btnDisStyle : btnStyle}">▶</button>`;
     popupContent += `</div>`;
   }
@@ -353,7 +354,7 @@ export function generateArmyPopup(armyData, config) {
     // HEADER
     popupContent += `<div class="army-header ${armyClass}">`;
     popupContent += `<h3 class="army-title">${isOwnArmy ? '🛡️ ' : '⚔️ '}${army.name || 'Ejército sin nombre'}</h3>`;
-    popupContent += `<p class="army-owner" style="border-bottom:2px solid ${army.player_color ?? '#ef4444'}">👤 ${army.player_name ?? 'Rebeldes'}</p>`;
+    popupContent += `<p class="army-owner" style="border-bottom:2px solid ${army.player_color ?? '#e07a63'}">👤 ${army.player_name ?? 'Rebeldes'}</p>`;
     popupContent += `</div>`;
 
     // LOCATION
@@ -373,16 +374,16 @@ export function generateArmyPopup(armyData, config) {
         if (army.commander) {
           const c = army.commander;
           const guardFill = Math.round((c.personal_guard / 25) * 100);
-          const guardColor = guardFill < 30 ? '#ff6b6b' : guardFill < 70 ? '#ffd93d' : '#c5a059';
+          const guardColor = guardFill < 30 ? '#e07a63' : guardFill < 70 ? '#ffd93d' : '#b8863b';
           popupContent += `<div class="army-troop-item army-troop-commander">`;
           popupContent += `<span class="troop-icon">
-            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="14" height="14" fill="#c5a059">
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="14" height="14" fill="#b8863b">
               <circle cx="12" cy="7" r="4"/>
               <path d="M12 13c-5 0-8 2.5-8 4v1h16v-1c0-1.5-3-4-8-4z"/>
             </svg>
           </span>`;
           popupContent += `<button id="char-army-btn-${army.army_id}" data-char-id="${c.id}" class="popup-char-link" style="flex:1;text-align:left;" title="Ver ficha del personaje">${c.full_title || c.name}</button>`;
-          popupContent += `<span class="troop-quantity" style="color:#c5a059;font-size:0.72rem;" title="Bono de combate al ejército">⚔️+${c.combat_buff_pct}%</span>`;
+          popupContent += `<span class="troop-quantity" style="color:#b8863b;font-size:0.72rem;" title="Bono de combate al ejército">⚔️+${c.combat_buff_pct}%</span>`;
           popupContent += `<div class="guard-bar-mini" title="Guardia ${c.personal_guard}/25">
             <div style="width:${guardFill}%;background:${guardColor};height:100%;border-radius:2px;"></div>
           </div>`;
@@ -418,7 +419,7 @@ export function generateArmyPopup(armyData, config) {
       // ── STATUS ───────────────────────────────────────────────────────────
       const minStamina = army.min_stamina !== undefined ? army.min_stamina : (army.rest_level || 100);
       const staminaPercentage = Math.max(0, Math.min(100, minStamina));
-      const staminaColor = staminaPercentage < 30 ? '#ff6b6b' : (staminaPercentage < 60 ? '#ffd93d' : '#4caf50');
+      const staminaColor = staminaPercentage < 30 ? '#e07a63' : (staminaPercentage < 60 ? '#ffd93d' : '#4f8f7f');
       const staminaLabel = (staminaPercentage <= 0 || army.has_force_rest) ? 'Exhausto' : (staminaPercentage < 30 ? 'Agotado' : (staminaPercentage < 60 ? 'Cansado' : 'Descansado'));
       const hasForceRest = army.has_force_rest || false;
       const isRecovering = army.recovering && Number(army.recovering) > 0;
@@ -452,9 +453,9 @@ export function generateArmyPopup(armyData, config) {
           popupContent += `<div class="army-troop-item">`;
           popupContent += `<span class="troop-icon">⛓️</span>`;
           popupContent += `<span class="troop-name" style="flex:1;">${cap.name}</span>`;
-          popupContent += `<span class="troop-quantity" style="color:#9ca3af;font-size:0.7rem;margin-right:4px;">${cap.player_name}</span>`;
+          popupContent += `<span class="troop-quantity" style="color:#9b8f7d;font-size:0.7rem;margin-right:4px;">${cap.player_name}</span>`;
           if (isOwnArmy && cap.age >= 16) {
-            popupContent += `<button id="captive-execute-${cap.id}" style="background:#7f1d1d;border:none;color:#fca5a5;border-radius:3px;padding:1px 5px;font-size:0.7rem;cursor:pointer;" title="Ejecutar">☠️</button>`;
+            popupContent += `<button id="captive-execute-${cap.id}" style="background:#6b2a20;border:none;color:#fca5a5;border-radius:3px;padding:1px 5px;font-size:0.7rem;cursor:pointer;" title="Ejecutar">☠️</button>`;
           }
           popupContent += `</div>`;
         }
@@ -470,36 +471,36 @@ export function generateArmyPopup(armyData, config) {
         let moveTitle = 'Mover';
         if (hasForceRest) moveTitle = '⛔ Unidades agotadas - Descanso forzado';
         else if (isRecovering) moveTitle = `Recuperándose: ${army.recovering} turno${Number(army.recovering) !== 1 ? 's' : ''}`;
-        popupContent += `<button id="army-move-${army.army_id}" class="${moveClass}" ${!canMove ? 'disabled' : ''} title="${moveTitle}">👣</button>`;
+        popupContent += `<button id="army-move-${army.army_id}" class="${moveClass}" ${!canMove ? 'disabled' : ''} title="${moveTitle}" aria-label="${moveTitle}">${iconSvg('move')}</button>`;
 
         const canStop = isMoving;
         const stopClass = canStop ? 'army-action-icon' : 'army-action-icon army-action-disabled';
-        popupContent += `<button id="army-stop-${army.army_id}" class="${stopClass}" ${!canStop ? 'disabled' : ''} title="Detener">🛑</button>`;
+        popupContent += `<button id="army-stop-${army.army_id}" class="${stopClass}" ${!canStop ? 'disabled' : ''} title="Detener" aria-label="Detener">${iconSvg('stop')}</button>`;
 
         const conquerBlocked = hasEnemiesInHex;
         const conquerClass = conquerBlocked ? 'army-action-icon army-action-disabled' : 'army-action-icon army-action-conquer';
         const conquerTitle = conquerBlocked ? 'Hay ejércitos enemigos en el hex — derrotalos primero' : 'Conquistar territorio';
-        popupContent += `<button id="army-conquer-${army.army_id}" class="${conquerClass}" ${conquerBlocked ? 'disabled' : ''} title="${conquerTitle}">⚔️</button>`;
-        popupContent += `<button id="army-split-${army.army_id}" class="army-action-icon" title="Separar">👥</button>`;
+        popupContent += `<button id="army-conquer-${army.army_id}" class="${conquerClass}" ${conquerBlocked ? 'disabled' : ''} title="${conquerTitle}" aria-label="${conquerTitle}">${iconSvg('attack')}</button>`;
+        popupContent += `<button id="army-split-${army.army_id}" class="army-action-icon" title="Separar" aria-label="Separar">${iconSvg('split')}</button>`;
       }
 
       const canMerge = total > 1;
       const mergeClass = canMerge ? 'army-action-icon' : 'army-action-icon army-action-disabled';
       const mergeTitle = isGarrison ? (canMerge ? 'Transferir tropas con ejército co-ubicado' : 'No hay ejércitos en esta casilla') : 'Unir';
-      popupContent += `<button id="army-merge-${army.army_id}" class="${mergeClass}" ${!canMerge ? 'disabled' : ''} title="${mergeTitle}">🔗</button>`;
+      popupContent += `<button id="army-merge-${army.army_id}" class="${mergeClass}" ${!canMerge ? 'disabled' : ''} title="${mergeTitle}" aria-label="${mergeTitle}">${iconSvg('merge')}</button>`;
 
-      popupContent += `<button id="army-supply-${army.army_id}" class="army-action-icon" title="Abastecer">🌾</button>`;
+      popupContent += `<button id="army-supply-${army.army_id}" class="army-action-icon" title="Abastecer" aria-label="Abastecer">${iconSvg('supply')}</button>`;
 
       // Botón comandante: si ya tiene → retirar; si no y hay personaje en hex → asignar
       if (army.commander) {
-        popupContent += `<button id="army-commander-${army.army_id}" class="army-action-icon" title="Retirar comandante">🚪</button>`;
+        popupContent += `<button id="army-commander-${army.army_id}" class="army-action-icon" title="Retirar comandante" aria-label="Retirar comandante">${iconSvg('leave')}</button>`;
       } else {
         const canAssign = !!characterAtHex;
         const cmdClass = canAssign ? 'army-action-icon' : 'army-action-icon army-action-disabled';
         const cmdTitle = canAssign
           ? `Asignar ${characterAtHex.name} como comandante`
           : 'No hay personaje disponible en este territorio';
-        popupContent += `<button id="army-commander-${army.army_id}" class="${cmdClass}" ${!canAssign ? 'disabled' : ''} title="${cmdTitle}">👑</button>`;
+        popupContent += `<button id="army-commander-${army.army_id}" class="${cmdClass}" ${!canAssign ? 'disabled' : ''} title="${cmdTitle}" aria-label="${cmdTitle}">${iconSvg('commander')}</button>`;
       }
 
       popupContent += '</div>';
@@ -508,12 +509,12 @@ export function generateArmyPopup(armyData, config) {
       const isMoving = army.destination && army.destination !== null;
       popupContent += `<div style="margin:10px 0;padding:10px 12px;background:rgba(180,0,0,0.12);border:1px solid rgba(220,50,50,0.3);border-radius:6px;">`;
       popupContent += `<p style="margin:0 0 7px;font-size:0.78rem;color:#e57373;font-weight:600;letter-spacing:0.5px;">🔒 INTELIGENCIA CLASIFICADA</p>`;
-      popupContent += `<div style="display:grid;gap:4px;font-size:0.8rem;color:#9ca3af;">`;
-      popupContent += `<div>⚔️ Composición: <span style="color:#6b7280;font-style:italic;">???</span></div>`;
-      popupContent += `<div>💪 Estado físico: <span style="color:#6b7280;font-style:italic;">???</span></div>`;
-      popupContent += `<div>🌾 Suministros: <span style="color:#6b7280;font-style:italic;">???</span></div>`;
+      popupContent += `<div style="display:grid;gap:4px;font-size:0.8rem;color:#9b8f7d;">`;
+      popupContent += `<div>⚔️ Composición: <span style="color:#8a7e6c;font-style:italic;">???</span></div>`;
+      popupContent += `<div>💪 Estado físico: <span style="color:#8a7e6c;font-style:italic;">???</span></div>`;
+      popupContent += `<div>🌾 Suministros: <span style="color:#8a7e6c;font-style:italic;">???</span></div>`;
       popupContent += `</div>`;
-      if (isMoving) popupContent += `<p style="margin:7px 0 0;font-size:0.78rem;color:#f87171;">🏃 En movimiento</p>`;
+      if (isMoving) popupContent += `<p style="margin:7px 0 0;font-size:0.78rem;color:#e07a63;">🏃 En movimiento</p>`;
       popupContent += `</div>`;
 
       // ── ACCIONES SOBRE EJÉRCITO ENEMIGO ───────────────────────────────────
@@ -527,7 +528,7 @@ export function generateArmyPopup(armyData, config) {
       const attackClass = attackEnabled
         ? 'army-action-icon army-action-conquer'
         : 'army-action-icon army-action-disabled';
-      popupContent += `<button id="army-attack-${army.army_id}" class="${attackClass}" ${!attackEnabled ? 'disabled' : ''} data-attacking-army="${attackingArmyId ?? ''}" title="${attackTitle}">⚔️</button>`;
+      popupContent += `<button id="army-attack-${army.army_id}" class="${attackClass}" ${!attackEnabled ? 'disabled' : ''} data-attacking-army="${attackingArmyId ?? ''}" title="${attackTitle}" aria-label="${attackTitle}">${iconSvg('attack')}</button>`;
 
       // Botón RECONOCIMIENTO CO-UBICADO
       const alreadyScouted = army.last_colocated_scout_turn != null && army.last_colocated_scout_turn === currentTurn;
@@ -540,9 +541,9 @@ export function generateArmyPopup(armyData, config) {
       const colocatedClass = colocatedEnabled
         ? 'army-action-icon army-action-scout'
         : 'army-action-icon army-action-disabled';
-      popupContent += `<button id="army-colocated-scout-${army.army_id}" class="${colocatedClass}" ${!colocatedEnabled ? 'disabled' : ''} data-attacking-army="${attackingArmyId ?? ''}" title="${colocatedTitle}">🔍</button>`;
+      popupContent += `<button id="army-colocated-scout-${army.army_id}" class="${colocatedClass}" ${!colocatedEnabled ? 'disabled' : ''} data-attacking-army="${attackingArmyId ?? ''}" title="${colocatedTitle}" aria-label="${colocatedTitle}">${iconSvg('scout')}</button>`;
 
-      popupContent += `<span style="font-size:0.72rem;color:#6b7280;margin-left:4px;">${attackEnabled ? attackTitle : colocatedEnabled ? colocatedTitle : 'Sin acciones disponibles'}</span>`;
+      popupContent += `<span style="font-size:0.72rem;color:#8a7e6c;margin-left:4px;">${attackEnabled ? attackTitle : colocatedEnabled ? colocatedTitle : 'Sin acciones disponibles'}</span>`;
       popupContent += `</div>`;
     }
 

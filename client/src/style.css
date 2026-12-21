@@ -1,7 +1,53 @@
 /* ============================================
-   FUENTES MEDIEVALES
+   FONTS: Cinzel (proper names only) + Alegreya Sans (everything else)
    ============================================ */
-@import url('https://fonts.googleapis.com/css2?family=Cinzel:wght@400;600;700&family=Inter:wght@400;500;600&family=Quattrocento:wght@400;700&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Cinzel:wght@400;600;700&family=Alegreya+Sans:wght@400;500;700&display=swap');
+
+/* ============================================
+   DESIGN TOKENS — "Tabula aenea"
+   Bronze tablets of Hispania: the metal, its green patina, the red minium in the letters.
+   Gold means money, bronze means "can be clicked", border colour means faction.
+   ============================================ */
+:root {
+  --umbra:          #2a211a;  /* panel ground */
+  --umbra-light:    #3a2e24;  /* raised surfaces, inputs, hover rows */
+  --umbra-deep:     #241c16;  /* app background, rail */
+  --umbra-line:     #5a4838;  /* borders */
+  --bone:           #e9dcc4;  /* main text */
+  --stone:          #9b8f7d;  /* secondary text */
+  --bronze:         #b8863b;  /* buttons, links, focus */
+  --bronze-light:   #d9a75a;  /* hover, bronze on map */
+  --verdigris:      #4f8f7f;  /* own / positive (fills, buttons) */
+  --verdigris-text: #7cc0ac;  /* own / positive (text, map strokes) */
+  --minium:         #b3392b;  /* enemy / danger (fills, buttons) */
+  --minium-text:    #e07a63;  /* enemy / danger (text) */
+  --minium-map:     #d0533e;  /* enemy (map strokes) */
+  --gold:           #e2b54a;  /* the gold resource only */
+
+  --font-display: 'Cinzel', 'Georgia', serif;
+  --font-text:    'Alegreya Sans', 'Segoe UI', sans-serif;
+  --rail-w:      72px;
+  --topbar-h:    52px;
+
+  /* Legacy names still used across components */
+  --color-bg-dark:     var(--umbra);
+  --color-accent-gold: var(--bronze);
+  --color-text-cream:  var(--bone);
+  --color-text-dim:    var(--stone);
+  --color-border:      var(--umbra-line);
+  --color-hover:       var(--bronze-light);
+  --font-serif:        var(--font-display);
+  --font-sans:         var(--font-text);
+}
+
+body {
+  font-variant-numeric: tabular-nums;
+}
+
+:focus-visible {
+  outline: 2px solid var(--bronze-light);
+  outline-offset: 2px;
+}
 
 /* ============================================
    RESET GLOBAL - ELIMINA TODO CONFLICTO
@@ -24,7 +70,7 @@ body,
   margin: 0 !important;
   padding: 0 !important;
   max-width: none !important;
-  background: #0a0908;
+  background: #241c16;
 }
 
 #app {
@@ -52,15 +98,15 @@ body,
   position: fixed;
   left: 0;
   top: 0;
-  width: 260px;
+  width: var(--rail-w);
   height: 100vh;
-  background: #110f0d;
-  border-right: 3px solid #c5a059;
+  background: var(--umbra-deep);
+  border-right: 1px solid var(--umbra-light);
   z-index: 1000;
   display: flex;
   flex-direction: column;
-  box-shadow: 10px 0 30px rgba(0, 0, 0, 0.9);
-  color: #e8d5b5;
+  box-shadow: 4px 0 16px rgba(20, 14, 9, 0.45);
+  color: #e9dcc4;
 }
 
 /* ============================================
@@ -69,16 +115,16 @@ body,
 #submenu-panel,
 #context-panel {
   position: fixed;
-  left: 260px;
-  top: 0;
-  width: calc(50vw - 260px);
-  height: 100vh;
+  left: var(--rail-w);
+  top: var(--topbar-h);
+  width: clamp(420px, 36vw, 680px);
+  height: calc(100vh - var(--topbar-h));
   background: #1c1814;
   border-right: 2px solid #4d3d2b;
   box-shadow: 10px 0 20px rgba(0, 0, 0, 0.5);
   z-index: 999;
   padding: 30px;
-  color: #e8d5b5;
+  color: #e9dcc4;
   overflow-y: auto;
   transform: translateX(-100%);
   transition: transform 0.3s ease;
@@ -104,7 +150,7 @@ h6,
 .fief-name,
 .message-subject {
   font-family: 'Cinzel', serif;
-  color: #e8d5b5;
+  color: #e9dcc4;
   letter-spacing: 0.5px;
 }
 
@@ -113,8 +159,8 @@ p,
 span,
 input,
 button {
-  font-family: 'Inter', sans-serif;
-  color: #e8d5b5;
+  font-family: 'Alegreya Sans', 'Segoe UI', sans-serif;
+  color: #e9dcc4;
 }
 
 /* ============================================
@@ -131,18 +177,18 @@ button {
 }
 
 ::-webkit-scrollbar-thumb {
-  background: rgba(197, 160, 89, 0.5);
+  background: rgba(184, 134, 59, 0.5);
   border-radius: 6px;
   border: 2px solid rgba(0, 0, 0, 0.3);
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(197, 160, 89, 0.7);
+  background: rgba(184, 134, 59, 0.7);
 }
 
 * {
   scrollbar-width: thin;
-  scrollbar-color: rgba(197, 160, 89, 0.5) rgba(0, 0, 0, 0.3);
+  scrollbar-color: rgba(184, 134, 59, 0.5) rgba(0, 0, 0, 0.3);
 }
 
 /* ============================================
@@ -168,33 +214,33 @@ button {
 /* Estilo medieval para controles de Leaflet */
 .leaflet-bar a,
 .leaflet-control-layers {
-  background-color: #1a1612 !important;
-  color: #c5a059 !important;
-  border: 1px solid #c5a059 !important;
+  background-color: #2a211a !important;
+  color: #b8863b !important;
+  border: 1px solid #b8863b !important;
 }
 
 .leaflet-bar a:hover {
   background-color: #2a2218 !important;
-  color: #d4b06a !important;
+  color: #d9a75a !important;
 }
 
 /* Estilo para el texto del control de capas */
 .leaflet-control-layers-toggle,
 .leaflet-control-layers-list {
-  background-color: #1a1612 !important;
-  color: #e8d5b5 !important;
+  background-color: #2a211a !important;
+  color: #e9dcc4 !important;
 }
 
 .leaflet-control-layers-expanded {
-  background-color: #1a1612 !important;
-  border: 2px solid #c5a059 !important;
+  background-color: #2a211a !important;
+  border: 2px solid #b8863b !important;
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.6);
 }
 
 /* Estilo para labels dentro del control de capas */
 .leaflet-control-layers label {
-  color: #e8d5b5 !important;
-  font-family: 'Inter', sans-serif;
+  color: #e9dcc4 !important;
+  font-family: 'Alegreya Sans', 'Segoe UI', sans-serif;
 }
 
 /* Separador del control de capas */
@@ -231,7 +277,7 @@ button {
   /* Crema opaco */
   color: #2c1e14 !important;
   /* Tono oscuro sólido */
-  border: 2px solid #c5a059 !important;
+  border: 2px solid #b8863b !important;
   /* Borde dorado más marcado */
   border-radius: 4px;
   padding: 0 !important;
@@ -241,7 +287,7 @@ button {
 
 .leaflet-popup-tip {
   background: #fdf5e6 !important;
-  border: 1px solid #c5a059;
+  border: 1px solid #b8863b;
 }
 
 .leaflet-popup-close-button {
@@ -256,7 +302,7 @@ button {
   margin: 0 !important;
   width: auto !important;
   min-width: 280px;
-  font-family: 'Quattrocento', serif !important;
+  font-family: 'Alegreya Sans', 'Segoe UI', sans-serif !important;
   color: #2c1e14 !important;
   line-height: 1.4;
 }
@@ -264,14 +310,14 @@ button {
 /* Título superior moderno/medieval */
 .popup-title {
   font-family: 'Cinzel', serif !important;
-  background: #1a1612;
-  color: #c5a059 !important;
+  background: #2a211a;
+  color: #b8863b !important;
   margin: 0 !important;
   padding: 12px 15px !important;
   font-size: 1.1rem !important;
   font-weight: bold !important;
   text-align: center;
-  border-bottom: 2px solid #c5a059;
+  border-bottom: 2px solid #b8863b;
   text-transform: uppercase;
   letter-spacing: 1px;
 }
@@ -324,12 +370,12 @@ button {
 }
 
 .popup-stat-row strong {
-  color: #1a1612 !important;
+  color: #2a211a !important;
   font-weight: bold !important;
 }
 
 .popup-stat-label {
-  color: #1a1612;
+  color: #2a211a;
   font-weight: 600;
 }
 
@@ -337,16 +383,16 @@ button {
 .popup-details-box {
   margin: 10px 15px !important;
   padding: 10px !important;
-  background: rgba(197, 160, 89, 0.15) !important;
+  background: rgba(184, 134, 59, 0.15) !important;
   /* Toque dorado muy suave */
-  border: 1px solid rgba(197, 160, 89, 0.3);
+  border: 1px solid rgba(184, 134, 59, 0.3);
   border-radius: 4px;
 }
 
 .popup-details-title {
   margin: 0 0 8px 0 !important;
   font-weight: bold !important;
-  color: #1a1612 !important;
+  color: #2a211a !important;
   font-family: 'Cinzel', serif;
   font-size: 13px !important;
   border-bottom: 1px solid rgba(0, 0, 0, 0.1);
@@ -381,20 +427,20 @@ button {
   align-items: center;
   font-weight: 600 !important;
   /* Más grueso para legibilidad */
-  color: #1a1612 !important;
+  color: #2a211a !important;
   /* Tono oscuro sólido */
 }
 
 /* Gold resource styling */
 .resource-gold {
-  color: #ffd700 !important;
+  color: #e2b54a !important;
   font-weight: 700 !important;
-  text-shadow: 0 0 2px rgba(255, 215, 0, 0.5);
+  text-shadow: 0 0 2px rgba(226, 181, 74, 0.5);
 }
 
 /* Gold text in tables */
 .text-gold {
-  color: #ffd700 !important;
+  color: #e2b54a !important;
   font-weight: 700 !important;
 }
 
@@ -408,8 +454,8 @@ button {
 .exploration-status-box {
   margin-top: 12px;
   padding: 10px;
-  background: rgba(197, 160, 89, 0.1);
-  border: 1px solid #c5a059;
+  background: rgba(184, 134, 59, 0.1);
+  border: 1px solid #b8863b;
   border-radius: 4px;
 }
 
@@ -560,7 +606,7 @@ button {
   font-size: 13px !important;
   text-align: center;
   border: none;
-  border-top: 1px solid #c5a059;
+  border-top: 1px solid #b8863b;
   cursor: pointer;
   transition: all 0.2s ease;
 }
@@ -575,13 +621,13 @@ button {
 }
 
 .btn-manage {
-  background: #1a1612 !important;
-  color: #c5a059 !important;
+  background: #2a211a !important;
+  color: #b8863b !important;
 }
 
 .btn-manage:hover:not(:disabled) {
   background: #2a2218 !important;
-  color: #d4b06a !important;
+  color: #d9a75a !important;
 }
 
 .btn-explore {
@@ -624,7 +670,7 @@ button {
   padding: 0;
   font: inherit;
   cursor: pointer;
-  color: #1a1612;
+  color: #2a211a;
 }
 
 .unclaimed-text {
@@ -690,7 +736,7 @@ button {
 }
 
 .btn-destroy-bridge {
-  background: linear-gradient(135deg, #7f1d1d, #b91c1c) !important;
+  background: linear-gradient(135deg, #6b2a20, #b91c1c) !important;
   color: #fecaca !important;
   margin-top: 6px !important;
 }
@@ -702,10 +748,10 @@ button {
 /* Division boundary tooltip */
 .leaflet-division-tooltip {
   background: rgba(20, 10, 5, 0.92) !important;
-  border: 1px solid rgba(139, 26, 26, 0.6) !important;
+  border: 1px solid var(--umbra-line) !important;
   border-radius: 6px !important;
-  color: #e8d5b5 !important;
-  font-family: serif !important;
+  color: #e9dcc4 !important;
+  font-family: 'Alegreya Sans', 'Segoe UI', sans-serif !important;
   font-size: 0.82rem !important;
   padding: 5px 10px !important;
   box-shadow: 0 3px 10px rgba(0,0,0,0.5) !important;
@@ -717,7 +763,7 @@ button {
 
 .btn-fueros {
   background: linear-gradient(135deg, #3a2a0a 0%, #8a6020 100%) !important;
-  color: #e8d5b5 !important;
+  color: #e9dcc4 !important;
   margin-top: 6px !important;
 }
 
@@ -733,15 +779,15 @@ button {
 }
 
 .popup-building-progress {
-  background: rgba(197, 160, 89, 0.12) !important;
-  border: 1px solid rgba(197, 160, 89, 0.35) !important;
-  color: #c5a059 !important;
+  background: rgba(184, 134, 59, 0.12) !important;
+  border: 1px solid rgba(184, 134, 59, 0.35) !important;
+  color: #b8863b !important;
 }
 
 .popup-building-done {
-  background: rgba(76, 175, 80, 0.12) !important;
-  border: 1px solid rgba(76, 175, 80, 0.35) !important;
-  color: #81c784 !important;
+  background: rgba(79, 143, 127, 0.12) !important;
+  border: 1px solid rgba(79, 143, 127, 0.35) !important;
+  color: #7cc0ac !important;
 }
 
 /* ================================================ */
@@ -750,8 +796,8 @@ button {
 
 .army-inspector {
   padding: 0;
-  font-family: 'Quattrocento', serif;
-  color: #1a1612;
+  font-family: 'Alegreya Sans', 'Segoe UI', sans-serif;
+  color: #2a211a;
   max-width: 240px;
   font-size: 0.85rem;
 }
@@ -759,7 +805,7 @@ button {
 /* Army Header */
 .army-header {
   padding: 8px 12px;
-  border-bottom: 2px solid #c5a059;
+  border-bottom: 2px solid #b8863b;
   margin-bottom: 6px;
 }
 
@@ -778,7 +824,7 @@ button {
   font-size: 0.95rem;
   font-weight: bold;
   margin: 0 0 4px 0;
-  color: #1a1612;
+  color: #2a211a;
   text-transform: uppercase;
   letter-spacing: 0.5px;
 }
@@ -822,7 +868,7 @@ button {
 /* Troops Section */
 .army-troops-section {
   padding: 8px 12px;
-  background: rgba(197, 160, 89, 0.05);
+  background: rgba(184, 134, 59, 0.05);
   border-bottom: 1px solid rgba(93, 78, 55, 0.15);
 }
 
@@ -840,13 +886,13 @@ button {
   padding: 3px 6px;
   background: rgba(255, 255, 255, 0.4);
   border-radius: 3px;
-  border-left: 2px solid #c5a059;
+  border-left: 2px solid #b8863b;
 }
 
 .army-troop-commander {
-  background: rgba(197, 160, 89, 0.15);
-  border-left: 2px solid #c5a059;
-  border-bottom: 1px solid rgba(197, 160, 89, 0.3);
+  background: rgba(184, 134, 59, 0.15);
+  border-left: 2px solid #b8863b;
+  border-bottom: 1px solid rgba(184, 134, 59, 0.3);
   margin-bottom: 3px;
 }
 
@@ -871,7 +917,7 @@ button {
 
 .troop-quantity {
   font-weight: bold;
-  color: #1a1612;
+  color: #2a211a;
   font-family: 'Courier New', monospace;
   font-size: 0.75rem;
 }
@@ -879,7 +925,7 @@ button {
 .army-troop-total {
   margin-top: 6px;
   padding-top: 6px;
-  border-top: 2px solid #c5a059;
+  border-top: 2px solid #b8863b;
   text-align: right;
   font-size: 0.8rem;
 }
@@ -916,7 +962,7 @@ button {
 /* Combined Status Section - COMPACT */
 .army-status-compact {
   padding: 6px 12px;
-  background: rgba(197, 160, 89, 0.05);
+  background: rgba(184, 134, 59, 0.05);
   border-bottom: 1px solid rgba(93, 78, 55, 0.15);
 }
 
@@ -972,7 +1018,7 @@ button {
   margin: 4px 0 0 0;
   padding: 4px 8px;
   background: linear-gradient(135deg, rgba(255, 107, 107, 0.2), rgba(244, 67, 54, 0.15));
-  border-left: 3px solid #ff6b6b;
+  border-left: 3px solid #e07a63;
   border-radius: 3px;
   font-size: 0.65rem;
   font-weight: 700;
@@ -985,7 +1031,7 @@ button {
 /* Army Separator */
 .army-separator {
   border: none;
-  border-top: 2px dashed #c5a059;
+  border-top: 2px dashed #b8863b;
   margin: 15px 10px;
   opacity: 0.5;
 }
@@ -1005,58 +1051,49 @@ button {
   display: flex;
   gap: 4px;
   padding: 6px 12px;
-  background: linear-gradient(135deg, rgba(197, 160, 89, 0.08), rgba(197, 160, 89, 0.03));
-  border-top: 2px solid rgba(197, 160, 89, 0.3);
+  background: linear-gradient(135deg, rgba(184, 134, 59, 0.08), rgba(184, 134, 59, 0.03));
+  border-top: 2px solid rgba(184, 134, 59, 0.3);
   justify-content: space-between;
 }
 
 /* Compact Icon-Only Action Buttons */
+/* Single-stroke SVG icons (utils/icons.js) take the button's text colour */
 .army-action-icon {
-  width: 32px;
-  height: 32px;
+  width: 34px;
+  height: 34px;
   padding: 0;
-  background: linear-gradient(135deg, #f4e4bc, #e8d5b5);
-  border: 2px solid #c5a059;
-  border-radius: 4px;
+  background: #efe3c8;
+  border: 1px solid var(--bronze);
+  border-radius: 6px;
+  color: #5a3d1e;               /* dark bronze: readable on the parchment popup */
   cursor: pointer;
-  transition: all 0.2s ease;
-  font-size: 1rem;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
   display: flex;
   align-items: center;
   justify-content: center;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.15);
 }
 
 .army-action-icon:hover:not(:disabled) {
-  background: linear-gradient(135deg, #ffd700, #f4e4bc);
-  border-color: #8B6914;
-  box-shadow: 0 2px 6px rgba(139, 105, 20, 0.3);
-  transform: translateY(-1px);
-}
-
-.army-action-icon:active:not(:disabled) {
-  transform: translateY(0);
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.2);
+  background: #e4cf9f;
+  border-color: #8a5a1f;
 }
 
 .army-action-icon.army-action-disabled {
-  opacity: 0.3;
+  opacity: 0.35;
   cursor: not-allowed;
-  background: rgba(200, 200, 200, 0.3);
-  border-color: #999;
+  background: transparent;
+  border-color: #8a7e6c;
 }
 
 .army-action-icon.army-action-conquer {
-  background: linear-gradient(135deg, #8B0000, #cc3333);
-  border-color: #ff4444;
-  color: #fff;
+  background: var(--minium);
+  border-color: var(--minium);
+  color: #fbeee9;
 }
 
 .army-action-icon.army-action-conquer:hover:not(:disabled) {
-  background: linear-gradient(135deg, #cc0000, #ff4444);
-  border-color: #ff6666;
-  transform: translateY(-1px);
-  box-shadow: 0 3px 8px rgba(200, 0, 0, 0.5);
+  background: #c94a3a;
+  border-color: #c94a3a;
 }
 
 /* ─── Cerrar popup button ─────────────────────────────────────────────── */
