@@ -72,8 +72,8 @@ class ArmySimulationService {
 
       await client.query(
         `UPDATE troops
-         SET stamina = $1,
-             force_rest = CASE WHEN $2 <= 0 THEN TRUE ELSE force_rest END
+         SET stamina = $1::numeric,
+             force_rest = CASE WHEN $2::numeric <= 0 THEN TRUE ELSE force_rest END
          WHERE troop_id = $3`,
         [newStamina, newStamina, troop.troop_id]
       );
