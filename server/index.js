@@ -88,7 +88,14 @@ app.get('/tiles/meta', (req, res) => {
     Logger.engine(`[tiles/meta] entries=${JSON.stringify(entries)}`);
     const zooms = entries.map(d => parseInt(d)).filter(n => !isNaN(n)).sort((a, b) => a - b);
     if (!zooms.length) return res.json({ minZoom: null, maxZoom: null });
-    res.json({ minZoom: zooms[0], maxZoom: zooms[zooms.length - 1] });
+    // gen_tiles.py writes meta.json with the image format; older tile sets are PNG
+    let format = 'png';
+    const metaPath = path.join(tilesDir, 'meta.json');
+    if (fs.existsSync(metaPath)) {
+      const fileMeta = JSON.parse(fs.readFileSync(metaPath, 'utf8'));
+      if (['png', 'webp'].includes(fileMeta.format)) format = fileMeta.format;
+    }
+    res.json({ minZoom: zooms[0], maxZoom: zooms[zooms.length - 1], format });
   } catch (err) {
     Logger.error(err, { endpoint: '/tiles/meta', method: 'GET' });
     res.status(500).json({ minZoom: null, maxZoom: null, error: err.message });

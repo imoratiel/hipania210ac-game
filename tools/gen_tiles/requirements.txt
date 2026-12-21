@@ -1,5 +1,7 @@
-# Requiere Python 3.11 o 3.12 (3.14 no tiene wheels precompilados aún)
-h3==3.7.7
-Pillow==10.4.0
-psycopg2-binary==2.9.10
-python-dotenv==1.1.0
+# Python 3.11 o superior. Versiones mínimas: con versiones fijas pip intenta compilar
+# h3 desde el código fuente en Pythons recientes y falla.
+h3>=4.1
+numpy>=1.26
+Pillow>=10.4
+psycopg2-binary>=2.9.10
+python-dotenv>=1.0

@@ -2467,7 +2467,7 @@ const initMap = async () => {
   try {
     const meta = await fetch(`${apiBase}/tiles/meta`).then(r => r.json());
     if (meta.minZoom !== null) {
-      L.tileLayer(`${apiBase}/tiles/{z}/{x}/{y}.png`, {
+      L.tileLayer(`${apiBase}/tiles/{z}/{x}/{y}.${meta.format || 'png'}`, {
         attribution: 'Hispania 210aC',
         minNativeZoom: meta.minZoom,
         maxNativeZoom: meta.maxZoom,
