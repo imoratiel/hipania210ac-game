@@ -196,7 +196,7 @@ onUnmounted(() => document.removeEventListener('keydown', handleEsc));
   max-width: 460px;
   border-radius: 12px;
   overflow: hidden;
-  font-family: 'Georgia', serif;
+  font-family: 'Alegreya Sans', 'Segoe UI', sans-serif;
   box-shadow: 0 0 60px rgba(0,0,0,0.9), 0 0 0 1px rgba(255,255,255,0.06);
   background: #0d0d14;
 }
@@ -240,17 +240,17 @@ onUnmounted(() => document.removeEventListener('keydown', handleEsc));
   margin: 0 0 6px;
   line-height: 1;
 }
-.bsm-title-victory { color: #4ade80; text-shadow: 0 0 20px rgba(74,222,128,0.7), 0 0 40px rgba(74,222,128,0.3); }
-.bsm-title-defeat  { color: #f87171; text-shadow: 0 0 20px rgba(248,113,113,0.7), 0 0 40px rgba(248,113,113,0.3); }
-.bsm-title-draw    { color: #fbbf24; text-shadow: 0 0 20px rgba(251,191,36,0.7),  0 0 40px rgba(251,191,36,0.3); }
+.bsm-title-victory { color: #7cc0ac; text-shadow: 0 0 20px rgba(74,222,128,0.7), 0 0 40px rgba(74,222,128,0.3); }
+.bsm-title-defeat  { color: #e07a63; text-shadow: 0 0 20px rgba(224, 122, 99,0.7), 0 0 40px rgba(224, 122, 99,0.3); }
+.bsm-title-draw    { color: #e2b54a; text-shadow: 0 0 20px rgba(226, 181, 74,0.7),  0 0 40px rgba(226, 181, 74,0.3); }
 
 .bsm-fief {
   margin: 0;
   font-size: 0.8rem;
   letter-spacing: 3px;
   text-transform: uppercase;
-  color: #6b7280;
-  font-family: sans-serif;
+  color: #8a7e6c;
+  font-family: 'Alegreya Sans', 'Segoe UI', sans-serif;
 }
 
 /* ── Divisor ──────────────────────────────────────────────────────────── */
@@ -261,7 +261,7 @@ onUnmounted(() => document.removeEventListener('keydown', handleEsc));
   padding: 0 20px;
   margin: 4px 0 0;
   color: #4b5563;
-  font-family: sans-serif;
+  font-family: 'Alegreya Sans', 'Segoe UI', sans-serif;
   font-size: 0.65rem;
   letter-spacing: 2px;
   text-transform: uppercase;
@@ -279,7 +279,7 @@ onUnmounted(() => document.removeEventListener('keydown', handleEsc));
 .bsm-table {
   width: 100%;
   border-collapse: collapse;
-  font-family: sans-serif;
+  font-family: 'Alegreya Sans', 'Segoe UI', sans-serif;
   font-size: 0.85rem;
 }
 .bsm-th-unit, .bsm-th-num {
@@ -307,18 +307,18 @@ onUnmounted(() => document.removeEventListener('keydown', handleEsc));
 .bsm-table tbody tr:last-child { border-bottom: none; }
 
 /* Fila sin bajas — gris apagado */
-.bsm-row-zero .bsm-td-unit { color: #374151; }
+.bsm-row-zero .bsm-td-unit { color: #3a2e24; }
 
 /* Colores de bajas */
-.bsm-red    { color: #f87171; }
+.bsm-red    { color: #e07a63; }
 .bsm-orange { color: #fb923c; }
-.bsm-zero   { color: #374151; }
+.bsm-zero   { color: #3a2e24; }
 
 /* Fila total */
 .bsm-tfoot td {
   padding: 8px 8px;
   border-top: 1px solid #2d2d4a;
-  font-family: sans-serif;
+  font-family: 'Alegreya Sans', 'Segoe UI', sans-serif;
   font-size: 0.7rem;
   letter-spacing: 1.5px;
   text-transform: uppercase;
@@ -337,10 +337,10 @@ onUnmounted(() => document.removeEventListener('keydown', handleEsc));
   background: rgba(255,255,255,0.03);
   border: 1px solid #1e1e38;
   border-radius: 8px;
-  font-family: sans-serif;
+  font-family: 'Alegreya Sans', 'Segoe UI', sans-serif;
 }
 .bsm-outcome-icon { font-size: 1.3rem; flex-shrink: 0; }
-.bsm-outcome-text { font-size: 0.9rem; color: #9ca3af; font-style: italic; }
+.bsm-outcome-text { font-size: 0.9rem; color: #9b8f7d; font-style: italic; }
 
 /* ── Experiencia ganada ───────────────────────────────────────────────── */
 .bsm-exp {
@@ -349,14 +349,14 @@ onUnmounted(() => document.removeEventListener('keydown', handleEsc));
   gap: 10px;
   margin: 0 20px 12px;
   padding: 10px 14px;
-  background: rgba(251,191,36,0.07);
-  border: 1px solid rgba(251,191,36,0.2);
+  background: rgba(226, 181, 74,0.07);
+  border: 1px solid rgba(226, 181, 74,0.2);
   border-radius: 8px;
-  font-family: sans-serif;
+  font-family: 'Alegreya Sans', 'Segoe UI', sans-serif;
 }
 .bsm-exp-icon { font-size: 1.1rem; flex-shrink: 0; }
 .bsm-exp-text { font-size: 0.88rem; color: #d1d5db; }
-.bsm-exp-text strong { color: #fbbf24; }
+.bsm-exp-text strong { color: #e2b54a; }
 
 /* ── Botón cerrar ─────────────────────────────────────────────────────── */
 .bsm-btn {
@@ -365,14 +365,14 @@ onUnmounted(() => document.removeEventListener('keydown', handleEsc));
   margin: 12px 20px 20px;
   padding: 11px;
   background: #111827;
-  border: 1px solid #374151;
+  border: 1px solid #3a2e24;
   border-radius: 6px;
-  color: #9ca3af;
+  color: #9b8f7d;
   font-size: 0.85rem;
   letter-spacing: 2px;
   text-transform: uppercase;
   cursor: pointer;
-  font-family: sans-serif;
+  font-family: 'Alegreya Sans', 'Segoe UI', sans-serif;
   transition: background 0.15s, color 0.15s;
 }
 .bsm-btn:hover { background: #1f2937; color: #e5e7eb; }

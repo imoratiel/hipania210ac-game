@@ -1069,8 +1069,8 @@ class KingdomService {
                 loot: lootResult,
                 message: isCapital && result !== 'defeat'
                     ? `🏚️ ¡Capital conquistada! Y sus ${cascadedFiefs.length} territorios asociados.`
-                    : result === 'victory' ? 'El feudo ahora es tuyo.'
-                    : result === 'draw'    ? 'El feudo cambia de manos por desgaste.'
+                    : result === 'victory' ? '¡Territorio conquistado!'
+                    : result === 'draw'    ? 'El territorio cambia de manos por desgaste.'
                     : armyDestroyed        ? '⚔️ ¡Tu ejército fue aniquilado por la resistencia!'
                                            : 'Tus tropas se retiran en derrota.'
             });
@@ -1133,6 +1133,130 @@ class KingdomService {
             await client.query('ROLLBACK').catch(() => {});
             Logger.error(error, { endpoint: `/fiefs/${req.params.h3_index}/upgrade-farm`, method: 'POST', userId: req.user?.player_id });
             res.status(500).json({ success: false, message: 'Error al mejorar la granja' });
+        } finally {
+            client.release();
+        }
+    }
+
+    /**
+     * GET /api/fiefs/farms/upgrade-all?from_level=&to_level=&terrain=
+     * Summary for the bulk land-upgrade form: fertile fiefs per terrain group and level.
+     * When from_level/to_level are given, also returns the quote for that selection.
+     */
+    async QuoteUpgradeAllFarms(req, res) {
+        const player_id = req.user.player_id;
+        try {
+            const groups = GAME_CONFIG.TERRAIN_GROUPS;
+            const maxLevel = infrastructure.FARM_MAX_LEVEL;
+            const summary = await KingdomModel.GetFarmLevelSummary(pool, player_id);
+
+            // levels[groupKey][level] = number of fertile fiefs at that level
+            const levels = { all: Array(maxLevel + 1).fill(0) };
+            for (const key of Object.keys(groups)) levels[key] = Array(maxLevel + 1).fill(0);
+            for (const row of summary) {
+                const lvl = Math.min(row.farm_level, maxLevel);
+                levels.all[lvl] += row.count;
+                for (const [key, g] of Object.entries(groups)) {
+                    if (g.ids.includes(row.terrain_type_id)) levels[key][lvl] += row.count;
+                }
+            }
+
+            const player = await KingdomModel.GetPlayerGold(pool, player_id);
+            const gold = Number(player?.gold ?? 0);
+            const response = {
+                success: true,
+                max_level: maxLevel,
+                terrains: [
+                    { key: 'all', label: 'Todos' },
+                    ...Object.entries(groups).map(([key, g]) => ({ key, label: g.label })),
+                ],
+                levels,
+                gold,
+                quote: null,
+            };
+
+            if (req.query.from_level !== undefined) {
+                const filter = infrastructure.parseFarmUpgradeFilter(req.query, groups);
+                if (filter.error) return res.status(400).json({ success: false, message: filter.error });
+                const candidates = await KingdomModel.GetFarmUpgradeCandidates(pool, player_id, filter.from, filter.terrainIds);
+                const plan = infrastructure.planFarmUpgradeRange(candidates, filter.from, filter.to, CONFIG);
+                response.quote = {
+                    from_level: filter.from,
+                    to_level: filter.to,
+                    terrain: filter.terrain,
+                    count: plan.count,
+                    unit_cost: plan.unit_cost,
+                    total_cost: plan.total_cost,
+                    affordable: plan.count > 0 && gold >= plan.total_cost,
+                };
+            }
+            res.json(response);
+        } catch (error) {
+            Logger.error(error, { endpoint: '/fiefs/farms/upgrade-all', method: 'GET', userId: player_id, query: req.query });
+            res.status(500).json({ success: false, message: 'Error al calcular el coste de mejora de terrenos' });
+        }
+    }
+
+    /**
+     * POST /api/fiefs/farms/upgrade-all
+     * Raises every fertile fief at from_level (optionally of a terrain group) to to_level.
+     * All or nothing: requires gold for all of them.
+     * Body: { from_level, to_level, terrain, expected_cost? } — rejected if the cost changed since the quote.
+     */
+    async UpgradeAllFarms(req, res) {
+        const player_id = req.user.player_id;
+        const expected_cost = req.body?.expected_cost;
+        const filter = infrastructure.parseFarmUpgradeFilter(req.body, GAME_CONFIG.TERRAIN_GROUPS);
+        if (filter.error) return res.status(400).json({ success: false, message: filter.error });
+
+        const client = await pool.connect();
+        try {
+            await client.query('BEGIN');
+
+            const player = await KingdomModel.GetPlayerGoldForUpdate(client, player_id);
+            const candidates = await KingdomModel.GetFarmUpgradeCandidates(
+                client, player_id, filter.from, filter.terrainIds, true
+            );
+            const plan = infrastructure.planFarmUpgradeRange(candidates, filter.from, filter.to, CONFIG);
+
+            if (plan.count === 0) {
+                await client.query('ROLLBACK');
+                return res.status(400).json({ success: false, message: 'No hay terrenos que cumplan esos criterios' });
+            }
+            if (expected_cost !== undefined && Number(expected_cost) !== plan.total_cost) {
+                await client.query('ROLLBACK');
+                return res.status(409).json({
+                    success: false,
+                    message: `El coste ha cambiado a ${plan.total_cost.toLocaleString('es-ES')} de oro. Revísalo y confirma de nuevo.`,
+                    total_cost: plan.total_cost,
+                    count: plan.count,
+                });
+            }
+            const gold = Number(player?.gold ?? 0);
+            if (gold < plan.total_cost) {
+                await client.query('ROLLBACK');
+                return res.status(400).json({
+                    success: false,
+                    message: `Oro insuficiente. Coste: ${plan.total_cost.toLocaleString('es-ES')}, disponible: ${Math.floor(gold).toLocaleString('es-ES')}`,
+                });
+            }
+
+            await KingdomModel.ApplyFarmUpgradeRange(client, player_id, plan.h3_indices, filter.to, plan.total_cost);
+            await client.query('COMMIT');
+
+            logGameEvent(`[GRANJA] Jugador ${player_id} mejoró ${plan.count} terrenos (${filter.terrain}) de nivel ${filter.from} a ${filter.to} por ${plan.total_cost} de oro`);
+            Logger.action(`Mejora masiva de terrenos (${filter.terrain}) nivel ${filter.from}→${filter.to}: ${plan.count} feudos, ${plan.total_cost} de oro`, player_id);
+            res.json({
+                success: true,
+                message: `${plan.count} terreno${plan.count !== 1 ? 's' : ''} mejorado${plan.count !== 1 ? 's' : ''} de nivel ${filter.from} a ${filter.to}`,
+                upgraded: plan.count,
+                gold_spent: plan.total_cost,
+                new_gold: gold - plan.total_cost,
+            });
+        } catch (error) {
+            await client.query('ROLLBACK').catch(() => {});
+            Logger.error(error, { endpoint: '/fiefs/farms/upgrade-all', method: 'POST', userId: player_id, payload: req.body });
+            res.status(500).json({ success: false, message: 'Error al mejorar los terrenos' });
         } finally {
             client.release();
         }

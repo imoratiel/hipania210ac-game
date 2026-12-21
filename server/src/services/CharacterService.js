@@ -466,10 +466,11 @@ class CharacterService {
 
             // Verificar propiedad del ejército
             const armyResult = await client.query(
-                'SELECT army_id FROM armies WHERE army_id = $1 AND player_id = $2',
+                'SELECT army_id, h3_index FROM armies WHERE army_id = $1 AND player_id = $2',
                 [armyId, playerId]
             );
-            if (!armyResult.rows[0]) {
+            const army = armyResult.rows[0];
+            if (!army) {
                 await client.query('ROLLBACK');
                 return res.status(404).json({ success: false, message: 'Ejército no encontrado' });
             }
@@ -492,13 +493,30 @@ class CharacterService {
                 return res.status(404).json({ success: false, message: 'Personaje no encontrado' });
             }
 
-            // No puede estar ya en otro ejército
-            if (character.army_id !== null && character.army_id !== armyId) {
+            if (character.is_captive || character.is_imprisoned) {
                 await client.query('ROLLBACK');
-                return res.status(400).json({
-                    success: false,
-                    message: 'El personaje ya está asignado a otro ejército'
-                });
+                return res.status(400).json({ success: false, message: 'Un personaje cautivo no puede liderar un ejército' });
+            }
+            if (character.transported_by) {
+                await client.query('ROLLBACK');
+                return res.status(400).json({ success: false, message: 'El personaje está embarcado en una flota' });
+            }
+            // Must stand on the same hex as the army; otherwise it would be hidden and teleported
+            if (character.h3_index !== army.h3_index) {
+                await client.query('ROLLBACK');
+                return res.status(400).json({ success: false, message: 'El personaje debe estar en el mismo territorio que el ejército' });
+            }
+
+            // No puede estar ya en otro ejército (salvo que ese ejército ya no exista)
+            if (character.army_id !== null && character.army_id !== armyId) {
+                const prev = await client.query('SELECT 1 FROM armies WHERE army_id = $1', [character.army_id]);
+                if (prev.rows.length > 0) {
+                    await client.query('ROLLBACK');
+                    return res.status(400).json({
+                        success: false,
+                        message: 'El personaje ya está asignado a otro ejército'
+                    });
+                }
             }
 
             await CharacterModel.assignToArmy(client, character_id, armyId);
@@ -891,10 +909,8 @@ class CharacterService {
             const { army_id: foundArmyId, troop_count, culture_id } = armyResult.rows[0];
 
             // 4. Turno actual para notificaciones
-            const turnResult = await client.query(
-                `SELECT value FROM game_config WHERE "group" = 'game' AND key = 'current_turn'`
-            );
-            const currentTurn = parseInt(turnResult.rows[0]?.value ?? '0');
+            const turnResult = await client.query('SELECT current_turn FROM world_state WHERE id = 1');
+            const currentTurn = turnResult.rows[0]?.current_turn ?? 0;
 
             // 5. Roll de muerte (3%)
             if (Math.random() < 0.03) {
@@ -1033,10 +1049,8 @@ class CharacterService {
                 return res.status(400).json({ success: false, message: 'No se puede ejecutar a un menor de edad.' });
             }
 
-            const turnResult = await client.query(
-                `SELECT value FROM game_config WHERE "group" = 'game' AND key = 'current_turn'`
-            );
-            const currentTurn = parseInt(turnResult.rows[0]?.value ?? '0');
+            const turnResult = await client.query('SELECT current_turn FROM world_state WHERE id = 1');
+            const currentTurn = turnResult.rows[0]?.current_turn ?? 0;
 
             await CharacterModel.killCharacter(client, char.id);
             // Cancelar solicitudes de rescate pendientes
@@ -1115,10 +1129,8 @@ class CharacterService {
                 [char.id, playerId, char.player_id, amount]
             );
 
-            const turnResult = await client.query(
-                `SELECT value FROM game_config WHERE "group" = 'game' AND key = 'current_turn'`
-            );
-            const currentTurn = parseInt(turnResult.rows[0]?.value ?? '0');
+            const turnResult = await client.query('SELECT current_turn FROM world_state WHERE id = 1');
+            const currentTurn = turnResult.rows[0]?.current_turn ?? 0;
 
             await NotificationService.createSystemNotification(
                 char.player_id, 'Captura',
@@ -1216,10 +1228,8 @@ class CharacterService {
                 return res.status(400).json({ success: false, message: `Oro insuficiente. Necesitas ${ransom.amount.toLocaleString('es-ES')} oro.` });
             }
 
-            const turnResult = await client.query(
-                `SELECT value FROM game_config WHERE "group" = 'game' AND key = 'current_turn'`
-            );
-            const currentTurn = parseInt(turnResult.rows[0]?.value ?? '0');
+            const turnResult = await client.query('SELECT current_turn FROM world_state WHERE id = 1');
+            const currentTurn = turnResult.rows[0]?.current_turn ?? 0;
 
             // Transferir oro
             await client.query(
@@ -1339,10 +1349,8 @@ class CharacterService {
                 return res.status(400).json({ success: false, message: 'Necesitas un edificio militar en este territorio para encarcelar al personaje.' });
             }
 
-            const turnResult = await client.query(
-                `SELECT value FROM game_config WHERE "group" = 'game' AND key = 'current_turn'`
-            );
-            const currentTurn = parseInt(turnResult.rows[0]?.value ?? '0');
+            const turnResult = await client.query('SELECT current_turn FROM world_state WHERE id = 1');
+            const currentTurn = turnResult.rows[0]?.current_turn ?? 0;
 
             await CharacterModel.setImprisoned(client, char.id, char.army_h3);
 

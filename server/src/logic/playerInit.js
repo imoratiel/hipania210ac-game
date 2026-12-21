@@ -8,7 +8,8 @@
  *  3. Claim capital + BFS-expanded territory (≤30 hexes, bounded by rivers/sea)
  *  4. Create starting army (Milicia x100, Arqueros x50, Caballería Ligera x50)
  *  5. Build completed Cuartel + Fortaleza in the capital
- *  6. Create starting character and assign to army
+ *  6. Create starting characters: leader commands the field army,
+ *     heir commands the capital garrison (20 basic archers)
  *  7. Create initial Señorío (political division) with all claimed hexes
  *  8. Set capital_h3, noble_rank and is_initialized = TRUE
  */
@@ -31,6 +32,7 @@ const CONFIG                 = require('../config/constants.js');
 
 const ISOLATION_RADIUS         = 10; // min hex distance preferred
 const ISOLATION_RADIUS_FALLBACK = [7, 5]; // fallbacks if map is dense
+const STARTING_GARRISON_ARCHERS = 20;    // basic archers (ARCHER_1) garrisoned in the capital
 
 /**
  * Inserts territory_details for a hex during player init.
@@ -286,8 +288,19 @@ async function initializePlayer(player_id, { forceCultureId = null, randomBonus 
         }
 
         // ── 6. Create starting army ──────────────────────────────────────────
+        // Deployed on an own fief next to the capital (not on the capital itself), so it does
+        // not stack with the capital marker. Rivers are avoided; falls back to the capital.
+        const isLand = (hex) => {
+            const t = hexInfo.get(hex)?.terrain_type_id;
+            return t !== undefined && t !== RIVER_TERRAIN_ID && t !== SEA_TERRAIN_ID;
+        };
+        const ownBonus = new Set(bonusHexes);
+        const candidate = (radius) =>
+            h3.gridDisk(capitalHex, radius).find(h => h !== capitalHex && ownBonus.has(h) && isLand(h));
+        const armyHex = candidate(1) ?? candidate(2) ?? bonusHexes.find(isLand) ?? capitalHex;
+
         const armyResult = await ArmyModel.CreateArmy(
-            client, NameGenerator.generate(cultureId), player_id, capitalHex, false
+            client, NameGenerator.generate(cultureId), player_id, armyHex, false
         );
         const armyId = armyResult.rows[0].army_id;
 
@@ -295,6 +308,24 @@ async function initializePlayer(player_id, { forceCultureId = null, randomBonus 
             await ArmyModel.AddTroops(client, armyId, troop.unit_type_id, troop.quantity);
         }
         await ArmyModel.refreshDetectionRange(client, armyId);
+
+        // ── 6b. Capital garrison: basic archers (ARCHER_1) of the player's culture ──
+        let garrisonId = null;
+        const archerResult = await client.query(
+            `SELECT unit_type_id FROM unit_types
+             WHERE unit_class = 'ARCHER_1' AND ($1::int IS NULL OR culture_id = $1)
+             ORDER BY unit_type_id LIMIT 1`,
+            [cultureId ?? null]
+        );
+        const basicArcherId = archerResult.rows[0]?.unit_type_id;
+        if (basicArcherId) {
+            const garrisonResult = await ArmyModel.CreateArmy(client, 'Guarnición', player_id, capitalHex, true);
+            garrisonId = garrisonResult.rows[0].army_id;
+            await ArmyModel.AddTroops(client, garrisonId, basicArcherId, STARTING_GARRISON_ARCHERS);
+            await ArmyModel.refreshDetectionRange(client, garrisonId);
+        } else {
+            Logger.action(`[Init] No ARCHER_1 unit for culture ${cultureId} — capital garrison skipped`, player_id);
+        }
 
         // ── 7. Place completed level-2 military building in capital ──────────
         // Uses the cultural level-2 military building (type=military, has prerequisite).
@@ -329,7 +360,7 @@ async function initializePlayer(player_id, { forceCultureId = null, randomBonus 
             personal_guard:    25,
             is_main_character: true,
             is_heir:           false,
-            h3_index:          capitalHex,
+            h3_index:          armyHex, // commands the starting army, so it starts with it
             birth_turn:        currentTurn - leaderAge * 365,
             xp:                0,
             gender,
@@ -353,6 +384,8 @@ async function initializePlayer(player_id, { forceCultureId = null, randomBonus 
             xp:                  0,
             gender,
         });
+        // The heir commands the capital garrison, so it starts already joined to it
+        if (garrisonId) await CharacterModel.assignToArmy(client, heir.id, garrisonId);
 
         // Niño (hijo del líder, aún no puede actuar)
         const childGender = Math.random() < 0.5 ? 'M' : 'F';

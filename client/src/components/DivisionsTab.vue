@@ -147,8 +147,8 @@ onMounted(fetchDivisions);
 .dt-spinner {
   width: 36px;
   height: 36px;
-  border: 3px solid rgba(197,160,89,0.2);
-  border-top-color: #c5a059;
+  border: 3px solid rgba(184, 134, 59,0.2);
+  border-top-color: #b8863b;
   border-radius: 50%;
   animation: dt-spin 0.8s linear infinite;
 }
@@ -158,7 +158,7 @@ onMounted(fetchDivisions);
 /* Error */
 .dt-error {
   text-align: center;
-  color: #f87171;
+  color: #e07a63;
   padding: 24px;
 }
 
@@ -167,8 +167,8 @@ onMounted(fetchDivisions);
   display: flex;
   align-items: center;
   gap: 16px;
-  background: rgba(197,160,89,0.08);
-  border: 1px solid rgba(197,160,89,0.3);
+  background: rgba(184, 134, 59,0.08);
+  border: 1px solid rgba(184, 134, 59,0.3);
   border-radius: 10px;
   padding: 18px 20px;
 }
@@ -185,13 +185,13 @@ onMounted(fetchDivisions);
 .dt-noble-name {
   font-size: 1.1rem;
   font-weight: 700;
-  color: #e8d5b5;
+  color: #e9dcc4;
   margin: 0 0 4px;
 }
 
 .dt-noble-title {
   font-size: 0.83rem;
-  color: #c5a059;
+  color: #b8863b;
   margin: 0;
   font-style: italic;
 }
@@ -200,8 +200,8 @@ onMounted(fetchDivisions);
   display: flex;
   flex-direction: column;
   align-items: center;
-  background: rgba(197,160,89,0.15);
-  border: 1px solid rgba(197,160,89,0.4);
+  background: rgba(184, 134, 59,0.15);
+  border: 1px solid rgba(184, 134, 59,0.4);
   border-radius: 8px;
   padding: 8px 14px;
   flex-shrink: 0;
@@ -210,7 +210,7 @@ onMounted(fetchDivisions);
 .dt-fiefs-num {
   font-size: 1.5rem;
   font-weight: 700;
-  color: #e8d5b5;
+  color: #e9dcc4;
   line-height: 1;
 }
 
@@ -239,7 +239,7 @@ onMounted(fetchDivisions);
 
 .dt-promo-pct {
   font-weight: 700;
-  color: #c5a059;
+  color: #b8863b;
 }
 
 .dt-progress-track {
@@ -252,7 +252,7 @@ onMounted(fetchDivisions);
 
 .dt-progress-fill {
   height: 100%;
-  background: linear-gradient(90deg, #c5a059, #e8d5b5);
+  background: linear-gradient(90deg, #b8863b, #e9dcc4);
   border-radius: 4px;
   transition: width 0.6s ease;
 }
@@ -265,10 +265,10 @@ onMounted(fetchDivisions);
 
 .dt-max-rank {
   text-align: center;
-  color: #c5a059;
+  color: #b8863b;
   font-size: 0.9rem;
   padding: 10px;
-  background: rgba(197,160,89,0.07);
+  background: rgba(184, 134, 59,0.07);
   border-radius: 8px;
 }
 
@@ -279,7 +279,7 @@ onMounted(fetchDivisions);
   text-transform: uppercase;
   letter-spacing: 0.08em;
   color: #5a4a3a;
-  border-bottom: 1px solid rgba(197,160,89,0.15);
+  border-bottom: 1px solid rgba(184, 134, 59,0.15);
   padding-bottom: 8px;
 }
 
@@ -306,7 +306,7 @@ onMounted(fetchDivisions);
 
 .dt-div-card {
   background: rgba(255,255,255,0.04);
-  border: 1px solid rgba(197,160,89,0.2);
+  border: 1px solid rgba(184, 134, 59,0.2);
   border-radius: 8px;
   padding: 14px 16px;
   display: grid;
@@ -322,8 +322,8 @@ onMounted(fetchDivisions);
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.08em;
-  color: #c5a059;
-  background: rgba(197,160,89,0.15);
+  color: #b8863b;
+  background: rgba(184, 134, 59,0.15);
   border-radius: 4px;
   padding: 6px 4px;
 }
@@ -335,7 +335,7 @@ onMounted(fetchDivisions);
 .dt-div-name {
   font-size: 1rem;
   font-weight: 700;
-  color: #e8d5b5;
+  color: #e9dcc4;
   margin: 0 0 6px;
   white-space: nowrap;
   overflow: hidden;
@@ -381,12 +381,12 @@ onMounted(fetchDivisions);
 }
 
 .dt-btn-secondary {
-  background: rgba(197,160,89,0.12);
-  border: 1px solid rgba(197,160,89,0.35);
-  color: #c5a059;
+  background: rgba(184, 134, 59,0.12);
+  border: 1px solid rgba(184, 134, 59,0.35);
+  color: #b8863b;
 }
 
 .dt-btn-secondary:hover {
-  background: rgba(197,160,89,0.22);
+  background: rgba(184, 134, 59,0.22);
 }
 </style>

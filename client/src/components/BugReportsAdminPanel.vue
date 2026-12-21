@@ -237,14 +237,14 @@ onMounted(load);
 .bra-title {
   font-family: 'Cinzel', 'Georgia', serif;
   font-size: 0.95rem;
-  color: #c9a84c;
+  color: #b8863b;
   letter-spacing: 1px;
 }
 
 .bra-header-right { display: flex; align-items: center; gap: 14px; }
 
 .bra-count {
-  font-family: sans-serif;
+  font-family: 'Alegreya Sans', 'Segoe UI', sans-serif;
   font-size: 0.78rem;
   color: #5a4a30;
 }
@@ -254,7 +254,7 @@ onMounted(load);
   font-size: 1rem; cursor: pointer; padding: 4px 8px; border-radius: 4px;
   transition: color 0.15s;
 }
-.bra-close:hover { color: #c9a84c; }
+.bra-close:hover { color: #b8863b; }
 
 /* Filtros */
 .bra-filters {
@@ -272,7 +272,7 @@ onMounted(load);
 .bra-filter-group { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 
 .bra-filter-label {
-  font-family: sans-serif;
+  font-family: 'Alegreya Sans', 'Segoe UI', sans-serif;
   font-size: 0.72rem;
   color: #5a4a30;
   letter-spacing: 1px;
@@ -285,7 +285,7 @@ onMounted(load);
   border-radius: 20px;
   border: 1px solid;
   font-size: 0.75rem;
-  font-family: sans-serif;
+  font-family: 'Alegreya Sans', 'Segoe UI', sans-serif;
   cursor: pointer;
   opacity: 0.45;
   transition: opacity 0.15s;
@@ -295,12 +295,12 @@ onMounted(load);
 .bra-filter-btn:disabled { cursor: not-allowed; }
 
 .st-nuevo      { color: #60a5fa; border-color: #60a5fa44; }
-.st-pendiente  { color: #fbbf24; border-color: #fbbf2444; }
-.st-corregido  { color: #6fcf97; border-color: #6fcf9744; }
-.st-descartado { color: #9ca3af; border-color: #9ca3af44; }
+.st-pendiente  { color: #e2b54a; border-color: #fbbf2444; }
+.st-corregido  { color: #7cc0ac; border-color: #6fcf9744; }
+.st-descartado { color: #9b8f7d; border-color: #9ca3af44; }
 
 .st-nuevo.active      { background: rgba(96,165,250,0.1); }
-.st-pendiente.active  { background: rgba(251,191,36,0.1); }
+.st-pendiente.active  { background: rgba(226, 181, 74,0.1); }
 .st-corregido.active  { background: rgba(111,207,151,0.1); }
 .st-descartado.active { background: rgba(156,163,175,0.08); }
 
@@ -314,13 +314,13 @@ onMounted(load);
   cursor: pointer;
   transition: color 0.15s;
 }
-.bra-refresh-btn:hover { color: #c9a84c; }
+.bra-refresh-btn:hover { color: #b8863b; }
 
 /* Body */
 .bra-body { flex: 1; overflow-y: auto; display: flex; flex-direction: column; }
 .bra-loading, .bra-empty {
   flex: 1; display: flex; align-items: center; justify-content: center;
-  color: #5a4a30; font-family: 'Georgia', serif; font-size: 0.9rem;
+  color: #5a4a30; font-family: 'Alegreya Sans', 'Segoe UI', sans-serif; font-size: 0.9rem;
 }
 
 /* Table */
@@ -352,9 +352,9 @@ onMounted(load);
 
 .bra-table td { padding: 10px 14px; vertical-align: top; }
 
-.bra-date   { color: #5a4a30; font-family: sans-serif; font-size: 0.75rem; white-space: nowrap; }
-.bra-player { color: #c9a84c; font-family: 'Georgia', serif; white-space: nowrap; }
-.bra-msg    { color: #a09070; font-family: 'Georgia', serif; line-height: 1.5; }
+.bra-date   { color: #5a4a30; font-family: 'Alegreya Sans', 'Segoe UI', sans-serif; font-size: 0.75rem; white-space: nowrap; }
+.bra-player { color: #b8863b; font-family: 'Alegreya Sans', 'Segoe UI', sans-serif; white-space: nowrap; }
+.bra-msg    { color: #a09070; font-family: 'Alegreya Sans', 'Segoe UI', sans-serif; line-height: 1.5; }
 .bra-img-cell { text-align: center; font-size: 1rem; }
 .bra-has-img { opacity: 0.7; }
 
@@ -363,7 +363,7 @@ onMounted(load);
   padding: 2px 8px;
   border-radius: 20px;
   font-size: 0.7rem;
-  font-family: sans-serif;
+  font-family: 'Alegreya Sans', 'Segoe UI', sans-serif;
   border: 1px solid;
   white-space: nowrap;
 }
@@ -382,7 +382,7 @@ onMounted(load);
 .bra-pagination button {
   background: rgba(201,168,76,0.08);
   border: 1px solid rgba(201,168,76,0.2);
-  color: #c9a84c;
+  color: #b8863b;
   border-radius: 4px;
   padding: 4px 14px;
   font-size: 1rem;
@@ -391,7 +391,7 @@ onMounted(load);
 }
 .bra-pagination button:disabled { opacity: 0.3; cursor: not-allowed; }
 .bra-pagination button:not(:disabled):hover { background: rgba(201,168,76,0.18); }
-.bra-pagination span { font-family: sans-serif; font-size: 0.8rem; color: #7a6a40; }
+.bra-pagination span { font-family: 'Alegreya Sans', 'Segoe UI', sans-serif; font-size: 0.8rem; color: #7a6a40; }
 
 /* Detalle */
 .bra-detail {
@@ -406,7 +406,7 @@ onMounted(load);
 .bra-back {
   background: none;
   border: none;
-  color: #c9a84c;
+  color: #b8863b;
   font-family: 'Cinzel', serif;
   font-size: 0.8rem;
   cursor: pointer;
@@ -428,7 +428,7 @@ onMounted(load);
   border: 1px solid rgba(201,168,76,0.15);
   border-radius: 5px;
   padding: 16px;
-  font-family: 'Georgia', serif;
+  font-family: 'Alegreya Sans', 'Segoe UI', sans-serif;
   font-size: 0.92rem;
   color: #c8b87a;
   line-height: 1.7;

@@ -1,8 +1,10 @@
 const pool = require('../../db.js');
+const cache = require('../services/CacheService');
 
 class AdminModel {
     async ResetWorld() {
         await pool.query("UPDATE world_state SET current_turn = 0, game_date = '0210-01-01 BC' WHERE id = 1");
+        cache.delete('world_state');
     }
     async GetStats() {
         const world = (await pool.query('SELECT current_turn, game_date FROM world_state WHERE id = 1')).rows[0];

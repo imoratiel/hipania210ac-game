@@ -285,8 +285,8 @@ async function begin() {
     0 0 0 1px #4a3410,
     0 0 60px rgba(201, 168, 76, 0.15),
     inset 0 0 80px rgba(0, 0, 0, 0.6);
-  color: #e8d5b5;
-  font-family: 'Georgia', serif;
+  color: #e9dcc4;
+  font-family: 'Alegreya Sans', 'Segoe UI', sans-serif;
   animation: fadeIn 0.7s ease;
 }
 
@@ -305,7 +305,7 @@ async function begin() {
   font-size: 1.5rem;
   letter-spacing: 4px;
   text-transform: uppercase;
-  color: #c9a84c;
+  color: #b8863b;
   margin: 0 0 12px;
   font-weight: 700;
   text-shadow: 0 0 18px rgba(201, 168, 76, 0.4);
@@ -326,7 +326,7 @@ async function begin() {
 }
 
 .welcome-text em {
-  color: #e8d5b5;
+  color: #e9dcc4;
   font-style: italic;
 }
 
@@ -364,7 +364,7 @@ async function begin() {
   gap: 6px;
   width: 96px;
   color: #a89070;
-  font-family: 'Georgia', serif;
+  font-family: 'Alegreya Sans', 'Segoe UI', sans-serif;
 }
 
 .culture-btn:hover {
@@ -374,7 +374,7 @@ async function begin() {
 }
 
 .culture-btn.selected {
-  border-color: #c9a84c;
+  border-color: #b8863b;
   background: rgba(80, 55, 15, 0.55);
   box-shadow: 0 0 12px rgba(201, 168, 76, 0.2);
 }
@@ -400,11 +400,11 @@ async function begin() {
   letter-spacing: 1.5px;
   text-transform: uppercase;
   color: #a89070;
-  font-family: sans-serif;
+  font-family: 'Alegreya Sans', 'Segoe UI', sans-serif;
 }
 
 .culture-btn.selected .culture-name {
-  color: #c9a84c;
+  color: #b8863b;
 }
 
 /* ── Description ─────────────────────────────────────────────────────────── */
@@ -430,7 +430,7 @@ async function begin() {
 
 .culture-desc-title {
   font-size: 0.88rem;
-  color: #c9a84c;
+  color: #b8863b;
   letter-spacing: 1px;
   text-transform: uppercase;
 }
@@ -439,7 +439,7 @@ async function begin() {
   font-size: 0.82rem;
   line-height: 1.65;
   color: #a89878;
-  font-family: sans-serif;
+  font-family: 'Alegreya Sans', 'Segoe UI', sans-serif;
   margin: 0;
 }
 
@@ -469,7 +469,7 @@ async function begin() {
 .grant-item {
   font-size: 0.8rem;
   color: #a89070;
-  font-family: sans-serif;
+  font-family: 'Alegreya Sans', 'Segoe UI', sans-serif;
   display: flex;
   align-items: center;
   gap: 10px;
@@ -483,9 +483,9 @@ async function begin() {
 .bonus-tag {
   margin-left: auto;
   background: rgba(201, 168, 76, 0.2);
-  border: 1px solid #c9a84c;
+  border: 1px solid #b8863b;
   border-radius: 4px;
-  color: #c9a84c;
+  color: #b8863b;
   font-size: 0.72rem;
   font-weight: bold;
   padding: 1px 6px;
@@ -513,7 +513,7 @@ async function begin() {
 }
 .gender-btn.selected {
   background: rgba(139, 105, 20, 0.35);
-  border-color: #c9a84c;
+  border-color: #b8863b;
   color: #f0d080;
   font-weight: 600;
 }
@@ -529,8 +529,8 @@ async function begin() {
   background: rgba(0, 0, 0, 0.35);
   border: 1px solid #5a4820;
   border-radius: 6px;
-  color: #e8d5b5;
-  font-family: 'Georgia', serif;
+  color: #e9dcc4;
+  font-family: 'Alegreya Sans', 'Segoe UI', sans-serif;
   font-size: 0.95rem;
   padding: 9px 14px;
   outline: none;
@@ -543,20 +543,20 @@ async function begin() {
 }
 
 .linaje-input:focus {
-  border-color: #c9a84c;
+  border-color: #b8863b;
 }
 
 .linaje-hint {
   font-size: 0.76rem;
   color: #7a6240;
-  font-family: sans-serif;
+  font-family: 'Alegreya Sans', 'Segoe UI', sans-serif;
   margin: 0 0 4px;
 }
 
 .linaje-error {
   font-size: 0.76rem;
-  color: #f87171;
-  font-family: sans-serif;
+  color: #e07a63;
+  font-family: 'Alegreya Sans', 'Segoe UI', sans-serif;
   margin: 0 0 4px;
 }
 
@@ -565,7 +565,7 @@ async function begin() {
   margin: 0 0 14px;
   padding: 10px 12px;
   background: rgba(0, 0, 0, 0.25);
-  border: 1px solid rgba(197, 160, 89, 0.2);
+  border: 1px solid rgba(184, 134, 59, 0.2);
   border-radius: 5px;
 }
 
@@ -574,34 +574,34 @@ async function begin() {
   align-items: flex-start;
   gap: 10px;
   cursor: pointer;
-  font-family: sans-serif;
+  font-family: 'Alegreya Sans', 'Segoe UI', sans-serif;
   font-size: 0.78rem;
-  color: #a89875;
+  color: #9b8f7d;
   line-height: 1.5;
 }
 
 .legal-checkbox {
   flex-shrink: 0;
   margin-top: 2px;
-  accent-color: #c5a059;
+  accent-color: #b8863b;
   width: 15px;
   height: 15px;
   cursor: pointer;
 }
 
 .legal-checkbox-label a {
-  color: #c5a059;
+  color: #b8863b;
   text-decoration: underline;
   text-underline-offset: 2px;
 }
 
-.legal-checkbox-label a:hover { color: #e8d5b5; }
+.legal-checkbox-label a:hover { color: #e9dcc4; }
 
 /* ── Error / Button ──────────────────────────────────────────────────────── */
 .welcome-error {
-  color: #f87171;
+  color: #e07a63;
   font-size: 0.82rem;
-  font-family: sans-serif;
+  font-family: 'Alegreya Sans', 'Segoe UI', sans-serif;
   margin-bottom: 12px;
 }
 
@@ -609,11 +609,11 @@ async function begin() {
   width: 100%;
   padding: 13px 20px;
   background: linear-gradient(135deg, #3d2d10 0%, #2d1f0a 100%);
-  border: 1px solid #c9a84c;
+  border: 1px solid #b8863b;
   border-radius: 8px;
-  color: #fbbf24;
+  color: #e2b54a;
   font-size: 0.95rem;
-  font-family: 'Georgia', serif;
+  font-family: 'Alegreya Sans', 'Segoe UI', sans-serif;
   letter-spacing: 2px;
   cursor: pointer;
   transition: background 0.2s, box-shadow 0.2s;
@@ -643,7 +643,7 @@ async function begin() {
   display: inline-block;
   width: 16px;
   height: 16px;
-  border: 2px solid #c9a84c;
+  border: 2px solid #b8863b;
   border-top-color: transparent;
   border-radius: 50%;
   animation: spin 0.8s linear infinite;

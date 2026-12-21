@@ -21,16 +21,29 @@ class ArmySimulationService {
    * Método auxiliar interno para consumir stamina con un client específico
    * @private
    */
+  static async _hasStaminaMultColumn(client) {
+    // Cached once found; until migration 111 runs every unit falls back to multiplier 1
+    if (this._staminaMultAvailable) return true;
+    const r = await client.query(
+      `SELECT 1 FROM information_schema.columns
+       WHERE table_name = 'unit_types' AND column_name = 'stamina_cost_mult'`
+    );
+    this._staminaMultAvailable = r.rows.length > 0;
+    return this._staminaMultAvailable;
+  }
+
   // rawTerrainCost: movement_cost del terreno antes de multiplicar (1 = llanura, 3 = bosque, etc.)
-  // Caballería paga 50% de stamina en terreno abierto (rawTerrainCost <= 1)
+  // El descuento de cansancio de la caballería solo se aplica en terreno abierto (rawTerrainCost <= 1)
   static async _consumeStaminaWithClient(client, armyId, terrainMovementCost, rawTerrainCost = 1) {
     const cavalryFriendly = rawTerrainCost <= 1;
 
-    // Obtener todas las unidades del ejército junto con su clase
+    // Obtener todas las unidades del ejército con su clase y multiplicador de cansancio
+    const multExpr = (await this._hasStaminaMultColumn(client)) ? 'ut.stamina_cost_mult' : '1';
     const troopsResult = await client.query(
-      `SELECT t.troop_id, t.unit_type_id, t.quantity, t.stamina, t.force_rest, ut.unit_class
+      `SELECT t.troop_id, t.unit_type_id, t.quantity, t.stamina, t.force_rest, ut.unit_class,
+              COALESCE(${multExpr}, 1) AS stamina_cost_mult
        FROM troops t
-       JOIN unit_types ut ON t.unit_type_id = ut.unit_type_id
+       JOIN unit_types ut ON ut.unit_type_id = t.unit_type_id
        WHERE t.army_id = $1`,
       [armyId]
     );
@@ -45,24 +58,32 @@ class ArmySimulationService {
     }
 
     // Calcular stamina mínima antes del consumo
-    const minStaminaBefore = Math.min(...troopsResult.rows.map(t => t.stamina));
+    const minStaminaBefore = Math.min(...troopsResult.rows.map(t => parseFloat(t.stamina)));
+
+    // Each unit pays the base cost scaled by its own multiplier (stamina is numeric(5,2)).
+    // Cavalry only keeps its discount (mult < 1) on open terrain.
+    const unitMult = (t) => {
+      const mult = parseFloat(t.stamina_cost_mult) || 1;
+      const isCavalry = t.unit_class === 'CAVALRY_1' || t.unit_class === 'CAVALRY_2';
+      return (isCavalry && mult < 1 && !cavalryFriendly) ? 1 : mult;
+    };
+    const staminaAfter = (t) => {
+      const cost = terrainMovementCost * unitMult(t);
+      return Math.max(0, Math.round((parseFloat(t.stamina) - cost) * 100) / 100);
+    };
 
     let exhaustedCount = 0;
     let collapseCount = 0;
 
     // Actualizar stamina de cada unidad
     for (const troop of troopsResult.rows) {
-      const isCavalry = troop.unit_class === 'CAVALRY_1' || troop.unit_class === 'CAVALRY_2';
-      const effectiveCost = (isCavalry && cavalryFriendly)
-        ? terrainMovementCost * 0.5
-        : terrainMovementCost;
-      const newStamina = Math.max(0, troop.stamina - effectiveCost);
+      const newStamina = staminaAfter(troop);
       const willBeExhausted = newStamina <= 0;
 
       await client.query(
         `UPDATE troops
-         SET stamina = $1,
-             force_rest = CASE WHEN $2 <= 0 THEN TRUE ELSE force_rest END
+         SET stamina = $1::numeric,
+             force_rest = CASE WHEN $2::numeric <= 0 THEN TRUE ELSE force_rest END
          WHERE troop_id = $3`,
         [newStamina, newStamina, troop.troop_id]
       );
@@ -79,16 +100,12 @@ class ArmySimulationService {
       }
     }
 
-    // Calcular stamina mínima después del consumo (respetando el descuento de caballería)
-    const minStaminaAfter = Math.min(...troopsResult.rows.map(t => {
-      const isCav = t.unit_class === 'CAVALRY_1' || t.unit_class === 'CAVALRY_2';
-      const cost  = (isCav && cavalryFriendly) ? terrainMovementCost * 0.5 : terrainMovementCost;
-      return Math.max(0, t.stamina - cost);
-    }));
+    // Calcular stamina mínima después del consumo
+    const minStaminaAfter = Math.min(...troopsResult.rows.map(staminaAfter));
 
     // Log del consumo de stamina
     Logger.army(armyId, 'STAMINA_DECREASE',
-      `Consumo de ${terrainMovementCost} puntos${cavalryFriendly ? ' (caballería ×0.5 en terreno abierto)' : ''}. Stamina mínima: ${minStaminaBefore} → ${minStaminaAfter}`,
+      `Consumo base de ${terrainMovementCost} puntos (× multiplicador por unidad${cavalryFriendly ? '' : ', caballería sin descuento fuera de terreno abierto'}). Stamina mínima: ${minStaminaBefore} → ${minStaminaAfter}`,
       {
         cost: terrainMovementCost,
         min_stamina_before: minStaminaBefore,
@@ -999,6 +1016,9 @@ class ArmySimulationService {
          WHERE army_id = $3`,
         [closestNeighbor, newPM, armyId]
       );
+      // El comandante y los cautivos viajan con el ejército
+      await client.query('UPDATE characters SET h3_index = $1 WHERE army_id = $2', [closestNeighbor, armyId]);
+      await client.query('UPDATE characters SET h3_index = $1 WHERE captured_by_army_id = $2', [closestNeighbor, armyId]);
 
       await client.query('COMMIT');
 

@@ -80,63 +80,32 @@
       </button>
     </div>
 
-    <!-- Main Sidebar -->
+    <!-- Top bar (desktop): lineage, calendar, turn and treasury -->
+    <header class="top-bar">
+      <span v-if="currentUser" class="top-bar-lineage">
+        {{ currentUser.culture_id === 1 ? 'Gens' : 'Casa' }} {{ currentUser.display_name || currentUser.username }}
+      </span>
+      <span class="top-bar-item">{{ formattedDate }}</span>
+      <span class="top-bar-item season-badge" :class="gameSeason.isCampaign ? 'season-campaign' : 'season-winter'" :title="seasonTooltip">
+        {{ gameSeason.month }}, {{ gameSeason.isCampaign ? 'campaña' : 'invierno' }}
+      </span>
+      <span v-if="isTurnProcessing" class="top-bar-item turn-processing-banner">Calculando turno…</span>
+      <span v-else class="top-bar-item">
+        Turno {{ currentTurn }}<template v-if="turnCountdownLabel">, siguiente en
+          <span class="turn-countdown" title="Tiempo hasta el siguiente turno">{{ turnCountdownLabel }}</span></template>
+      </span>
+      <span class="top-bar-item harvest-text">{{ nextHarvestLabel }}</span>
+      <span class="top-bar-spacer"></span>
+      <span class="top-bar-item">Oro <strong class="top-bar-gold">{{ Number(playerGold).toLocaleString('es-ES') }}</strong></span>
+      <nav class="legal-links" aria-label="Información legal">
+        <a href="/legal/privacidad.html" target="_blank" rel="noopener">Privacidad</a>
+        <a href="/legal/terminos.html" target="_blank" rel="noopener">Términos</a>
+        <a href="/legal/aviso-legal.html" target="_blank" rel="noopener">Aviso legal</a>
+      </nav>
+    </header>
+
+    <!-- Main Sidebar: icon rail (labels stay as accessible names and tooltips) -->
     <aside id="main-sidebar" class="main-sidebar">
-      <!-- Sidebar Header -->
-      <div class="sidebar-header">
-        <div class="header-stat">
-          <span class="stat-icon gold-icon">💰</span>
-          <div class="stat-info">
-            <span class="stat-value">{{ Number(playerGold).toLocaleString('es-ES') }}</span>
-            <span class="stat-label">Oro</span>
-          </div>
-        </div>
-        <div class="header-date">
-          <div v-if="isTurnProcessing" class="turn-processing-banner">
-            ⏳ Calculando turno…
-          </div>
-          <div class="date-row">
-            <span class="date-icon">📅</span>
-            <span class="date-value">{{ formattedDate }}</span>
-          </div>
-          <div class="date-row">
-            <span class="date-icon">⚔️</span>
-            <span class="date-label">Turno {{ currentTurn }}</span>
-          </div>
-          <div class="date-row season-row">
-            <span class="date-icon">{{ gameSeason.isCampaign ? '⚔️' : '❄️' }}</span>
-            <span class="date-label season-badge" :class="gameSeason.isCampaign ? 'season-campaign' : 'season-winter'">
-              {{ gameSeason.month }}
-              <span class="season-sublabel">{{ gameSeason.isCampaign ? 'Campaña' : 'Invierno' }}</span>
-            </span>
-            <span class="season-tooltip">
-              <template v-if="gameSeason.isCampaign">
-                <strong>⚔️ Temporada de Campaña</strong>
-                <ul>
-                  <li>✅ Atacar ejércitos enemigos</li>
-                  <li>✅ Colonizar y conquistar territorios</li>
-                  <li>✅ Trabajadores activos con normalidad</li>
-                  <li>⚠️ Posibles rebeliones en comarcas descontentas</li>
-                </ul>
-              </template>
-              <template v-else>
-                <strong>❄️ Invierno</strong>
-                <ul>
-                  <li>❌ No se puede atacar</li>
-                  <li>❌ No hay rebeliones</li>
-                  <li>✅ Colonizar y construir con normalidad</li>
-                  <li>✅ Reclutamiento y movimiento de ejércitos</li>
-                  <li>✅ Trabajadores activos con normalidad</li>
-                </ul>
-              </template>
-            </span>
-          </div>
-          <div class="date-row harvest-row">
-            <span class="date-icon">🌾</span>
-            <span class="harvest-text">{{ nextHarvestLabel }}</span>
-          </div>
-        </div>
-      </div>
 
       <!-- Sidebar Navigation -->
       <nav class="sidebar-nav">
@@ -146,7 +115,7 @@
           @click="openOverlay('reino')"
           title="Imperium"
         >
-          <span class="nav-icon">🏰</span>
+          <span class="nav-icon" v-html="uiIcon('realm')"></span>
           <span class="nav-label">Imperium</span>
         </button>
         <button
@@ -155,7 +124,7 @@
           @click="openOverlay('characters')"
           title="Personajes y Dinastía"
         >
-          <span class="nav-icon">👑</span>
+          <span class="nav-icon" v-html="uiIcon('dynasty')"></span>
           <span class="nav-label">Dinastía</span>
         </button>
         <button
@@ -164,7 +133,7 @@
           @click="openOverlay('diplomacy')"
           title="Diplomacia"
         >
-          <span class="nav-icon">⚖️</span>
+          <span class="nav-icon" v-html="uiIcon('diplomacy')"></span>
           <span class="nav-label">Diplomacia</span>
           <span v-if="pendingRelationsCount > 0" class="nav-badge">{{ pendingRelationsCount }}</span>
         </button>
@@ -174,7 +143,7 @@
           @click="openOverlay('economy')"
           title="Economía"
         >
-          <span class="nav-icon">💰</span>
+          <span class="nav-icon" v-html="uiIcon('economy')"></span>
           <span class="nav-label">Economía</span>
         </button>
         <button
@@ -183,7 +152,7 @@
           @click="togglePanel('market')"
           title="Mercado"
         >
-          <span class="nav-icon">🏪</span>
+          <span class="nav-icon" v-html="uiIcon('market')"></span>
           <span class="nav-label">Mercado</span>
         </button>
         <button
@@ -192,7 +161,7 @@
           @click="openOverlay('troops')"
           title="Tropas"
         >
-          <span class="nav-icon">⚔️</span>
+          <span class="nav-icon" v-html="uiIcon('troops')"></span>
           <span class="nav-label">Tropas</span>
         </button>
         <button
@@ -201,7 +170,7 @@
           @click="openOverlay('naval')"
           title="Flotas Navales"
         >
-          <span class="nav-icon">⛵</span>
+          <span class="nav-icon" v-html="uiIcon('fleet')"></span>
           <span class="nav-label">Flotas</span>
         </button>
         <button
@@ -210,7 +179,7 @@
           @click="openOverlay('messages')"
           title="Mensajes"
         >
-          <span class="nav-icon">📜</span>
+          <span class="nav-icon" v-html="uiIcon('messages')"></span>
           <span class="nav-label">Mensajes</span>
           <span v-if="unreadCount > 0" class="nav-badge">{{ unreadCount }}</span>
         </button>
@@ -220,7 +189,7 @@
           @click="togglePanel('notifications')"
           title="Notificaciones"
         >
-          <span class="nav-icon">🔔</span>
+          <span class="nav-icon" v-html="uiIcon('bell')"></span>
           <span class="nav-label">Notificaciones</span>
           <span v-if="unreadNotifCount > 0" class="nav-badge">{{ unreadNotifCount }}</span>
         </button>
@@ -230,7 +199,7 @@
           @click="togglePanel('orders')"
           title="Órdenes pendientes"
         >
-          <span class="nav-icon">📋</span>
+          <span class="nav-icon" v-html="uiIcon('orders')"></span>
           <span class="nav-label">Órdenes</span>
         </button>
         <button
@@ -239,7 +208,7 @@
           @click="openOverlay('layers')"
           title="Mapa"
         >
-          <span class="nav-icon">🗺️</span>
+          <span class="nav-icon" v-html="uiIcon('map')"></span>
           <span class="nav-label">Mapa</span>
         </button>
         <button
@@ -248,7 +217,7 @@
           @click="showHelp = true"
           title="Ayuda"
         >
-          <span class="nav-icon">📖</span>
+          <span class="nav-icon" v-html="uiIcon('help')"></span>
           <span class="nav-label">Ayuda</span>
         </button>
       </nav>
@@ -274,41 +243,29 @@
             v-if="currentUser.role === 'admin'"
             class="footer-button admin-button"
             title="Panel de Administración"
+            aria-label="Panel de Administración"
             @click="openAdminPanel"
           >
-            <span class="footer-icon">⚙️</span>
+            <span class="footer-icon" v-html="uiIcon('settings')"></span>
           </button>
           <button
             class="footer-button changelog-button"
             :class="{ active: showChangelog }"
             title="Novedades"
+            aria-label="Novedades"
             @click="showChangelog = !showChangelog"
           >
-            <span class="footer-icon">📋</span>
-          </button>
-          <button
-            v-if="currentUser?.role === 'admin'"
-            class="footer-button"
-            @click="openAdminPanel"
-            title="Panel de administración"
-          >
-            <span class="footer-icon">🐛</span>
+            <span class="footer-icon" v-html="uiIcon('news')"></span>
           </button>
           <button
             class="footer-button logout-button"
             @click="handleLogout"
             title="Cerrar Sesión"
+            aria-label="Cerrar Sesión"
           >
-            <span class="footer-icon">🚪</span>
+            <span class="footer-icon" v-html="uiIcon('leave')"></span>
           </button>
         </div>
-      </div>
-      <div class="legal-links">
-        <a href="/legal/privacidad.html" target="_blank" rel="noopener">Privacidad</a>
-        <span class="legal-sep">·</span>
-        <a href="/legal/terminos.html" target="_blank" rel="noopener">Términos</a>
-        <span class="legal-sep">·</span>
-        <a href="/legal/aviso-legal.html" target="_blank" rel="noopener">Aviso Legal</a>
       </div>
     </aside>
 
@@ -1024,68 +981,16 @@
     <!-- Full-Screen Kingdom Overlay -->
     <div v-if="activeOverlay === 'reino'" class="game-overlay title-overlay">
       <div class="overlay-container">
-        <!-- Header -->
         <div class="overlay-header">
-          <h1 class="overlay-title">🏰 Gestión del Imperium</h1>
-          <button class="overlay-close" @click="closeOverlay" title="Cerrar">✕</button>
+          <div class="overlay-heading">
+            <h1 class="overlay-title">Imperium</h1>
+            <p class="overlay-subtitle">{{ fiefsTotalCount }} centuria{{ fiefsTotalCount !== 1 ? 's' : '' }}{{ (kingdomFilters.division || kingdomFilters.maxPopulation) ? ' cumplen los filtros' : ' en tu reino' }}</p>
+          </div>
+          <button class="overlay-close" @click="closeOverlay" title="Cerrar" aria-label="Cerrar">✕</button>
         </div>
 
-        <!-- Kingdom Content -->
         <div class="overlay-content kingdom-content">
-          <!-- Left Sidebar for Controls -->
-          <div class="kingdom-sidebar">
-            <div class="sidebar-section">
-              <h4 class="sidebar-subtitle">🛠️ Acciones</h4>
-              <div class="kingdom-actions-vertical">
-                <button
-                  class="kingdom-action-btn-sidebar"
-                  :class="{ active: activeKingdomTab === 'fiefs' }"
-                  @click="activeKingdomTab = 'fiefs'"
-                  title="Ver listado de territorios"
-                >
-                  🏰 Territorios
-                </button>
-              </div>
-            </div>
-
-            <div class="sidebar-section">
-              <h4 class="sidebar-subtitle">🔍 Filtros</h4>
-              <div class="kingdom-filters-vertical">
-                <div class="filter-group">
-                  <label>Comarca</label>
-                  <select
-                    v-model="kingdomFilters.division"
-                    class="kingdom-filter-input-sidebar"
-                  >
-                    <option value="">Todos</option>
-                    <option value="__none__">Sin comarca</option>
-                    <option
-                      v-for="div in myDivisions"
-                      :key="div.id"
-                      :value="div.name"
-                    >{{ div.name }}</option>
-                  </select>
-                </div>
-                <div class="filter-group">
-                  <label>Población Máxima</label>
-                  <input
-                    v-model.number="kingdomFilters.maxPopulation"
-                    type="number"
-                    placeholder="Ejem: 1000"
-                    class="kingdom-filter-input-sidebar"
-                  />
-                </div>
-              </div>
-            </div>
-
-            <div class="sidebar-section kingdom-summary">
-              <h4 class="sidebar-subtitle">📊 Resumen</h4>
-              <p>Total Celdas: <strong>{{ fiefsTotalCount }}</strong></p>
-              <p>Pob. Total: <strong>{{ formatNumber(myFiefs.reduce((acc, f) => acc + Number(f.population || 0), 0)) }}</strong></p>
-            </div>
-          </div>
-
-          <!-- Territories Table (Enhanced for Fullscreen) -->
+          <!-- Territories table; the filters go in its toolbar -->
           <div v-if="activeKingdomTab === 'fiefs'" class="kingdom-table-wrapper">
             <KingdomPanel
               :fiefs="filteredAndSortedFiefs"
@@ -1103,11 +1008,27 @@
               @openConstruction="openBuildModal"
               @openUpgrade="(data) => openUpgradeModal(data.h3_index, data.upgrade)"
               @upgradeFarm="handleUpgradeFarmFromTable"
+              @upgradeAllFarms="handleUpgradeAllFarms"
               @buyWorker="handleBuyWorkerFromTable"
               @change-page="handleFiefsPageChange"
               @change-limit="handleFiefsLimitChange"
               @sort-change="handleFiefsSortChange"
-            />
+            >
+              <template #filters>
+                <label class="kp-field">
+                  <span>Comarca</span>
+                  <select v-model="kingdomFilters.division">
+                    <option value="">Todas</option>
+                    <option value="__none__">Sin comarca</option>
+                    <option v-for="div in myDivisions" :key="div.id" :value="div.name">{{ div.name }}</option>
+                  </select>
+                </label>
+                <label class="kp-field">
+                  <span>Población máxima</span>
+                  <input v-model.number="kingdomFilters.maxPopulation" type="number" min="0" placeholder="Sin límite" />
+                </label>
+              </template>
+            </KingdomPanel>
           </div>
 
           <!-- Military Recruitment Tab -->
@@ -1562,11 +1483,13 @@
 <script setup>
 import { ref, computed, onMounted, onBeforeUnmount, watch, nextTick } from 'vue';
 import L from 'leaflet';
-import { cellToBoundary, cellToLatLng, gridDistance, gridPathCells, latLngToCell } from 'h3-js';
+import { cellToBoundary, cellToLatLng, cellsToMultiPolygon, gridDistance, gridPathCells, latLngToCell } from 'h3-js';
 import 'leaflet/dist/leaflet.css';
 
 // Import map utilities
-import { getHexagonStyles } from '@/utils/mapStyles.js';
+import { getHexagonStyles, getTerritoryOutlineStyle } from '@/utils/mapStyles.js';
+import { iconSvg } from '@/utils/icons.js';
+const uiIcon = iconSvg;
 import { generateCellPopupContent, generateArmyPopup } from '@/utils/PopupGenerator.js';
 import MapInteractionController from '@/utils/MapInteractionController.js';
 import RouteVisualizer from '@/utils/RouteVisualizer.js';
@@ -1630,30 +1553,32 @@ const formattedDate = ref('1 de marzo de 1039');
 const formattedDateShort = computed(() => formattedDate.value.split(', anno')[0]);
 const isTurnProcessing = ref(false);
 
-// Season / calendar
-const gameSeason = ref({ month: 'Enero', isCampaign: false, nextTransitionMinutes: 0, nextSeason: 'Campaña' });
+// Must match the server turn engine: dayOfYear = turn % 365, harvest on days 75 and 180
+const DAYS_PER_YEAR = 365;
+const SPRING_HARVEST_DAY = 75;
+const SUMMER_HARVEST_DAY = 180;
 
-// Day of year based on current turn (1-365)
-const dayOfYear = computed(() => {
-  return ((currentTurn.value - 1) % 365) + 1;
-});
+// Day of year based on current turn (0-364), same formula as turn_engine.js
+const dayOfYear = computed(() => currentTurn.value % DAYS_PER_YEAR);
+
+// Season (campaign / winter) from the server calendar
+const gameSeason = ref({ month: 'Enero', isCampaign: false, nextTransitionMinutes: 0, nextSeason: 'Campaña' });
+const seasonTooltip = computed(() => gameSeason.value.isCampaign
+  ? 'Temporada de campaña: se puede atacar, colonizar y conquistar. Posibles rebeliones en comarcas descontentas.'
+  : 'Invierno: no se puede atacar y no hay rebeliones. Se puede colonizar, construir, reclutar y mover ejércitos.');
 
 // Computed property for next harvest information
 const nextHarvestLabel = computed(() => {
   const day = dayOfYear.value;
+  const fmt = (n) => (n === 1 ? '1 día' : `${n} días`);
 
-  if (day <= 76) {
-    // Before spring harvest
-    const daysUntil = 76 - day;
-    return `Próxima cosecha: Primavera en ${daysUntil} días`;
-  } else if (day <= 184) {
-    // Before summer harvest
-    const daysUntil = 184 - day;
-    return `Próxima cosecha: Verano en ${daysUntil} días`;
+  if (day < SPRING_HARVEST_DAY) {
+    return `Próxima cosecha: Primavera en ${fmt(SPRING_HARVEST_DAY - day)}`;
+  } else if (day < SUMMER_HARVEST_DAY) {
+    return `Próxima cosecha: Verano en ${fmt(SUMMER_HARVEST_DAY - day)}`;
   } else {
     // After summer harvest, next is spring of next year
-    const daysUntil = 76 + 365 - day;
-    return `Próxima cosecha: Primavera en ${daysUntil} días`;
+    return `Próxima cosecha: Primavera en ${fmt(SPRING_HARVEST_DAY + DAYS_PER_YEAR - day)}`;
   }
 });
 
@@ -1735,6 +1660,48 @@ function clearRecipient() {
 const SYNC_INTERVAL = 30000; // Poll server every 30 seconds
 let syncIntervalId = null;
 let lastSyncTime = null;
+
+// Next-turn countdown: the server sends the remaining ms; it is converted to a local
+// deadline and ticked every second between syncs.
+const nextTurnDeadline = ref(null); // local epoch ms, null = unknown / paused / processing
+const countdownNow = ref(Date.now());
+let countdownTimerId = null;
+let lastCountdownSyncAt = 0;
+const COUNTDOWN_RESYNC_MS = 3000; // once the countdown hits 0, re-sync at most every 3s
+
+const updateTurnDeadline = (nextTurnInMs) => {
+  nextTurnDeadline.value = (typeof nextTurnInMs === 'number') ? Date.now() + nextTurnInMs : null;
+};
+
+const turnCountdownLabel = computed(() => {
+  if (nextTurnDeadline.value === null || isTurnProcessing.value) return null;
+  const totalSec = Math.max(0, Math.ceil((nextTurnDeadline.value - countdownNow.value) / 1000));
+  const mm = String(Math.floor(totalSec / 60)).padStart(2, '0');
+  const ss = String(totalSec % 60).padStart(2, '0');
+  return `${mm}:${ss}`;
+});
+
+const startTurnCountdown = () => {
+  if (countdownTimerId) clearInterval(countdownTimerId);
+  countdownTimerId = setInterval(() => {
+    countdownNow.value = Date.now();
+    // Countdown reached 0 (or the turn is being processed): ask the server so the new turn
+    // shows up without waiting for the 30s poll
+    const due = isTurnProcessing.value
+      || (nextTurnDeadline.value !== null && countdownNow.value >= nextTurnDeadline.value);
+    if (due && countdownNow.value - lastCountdownSyncAt >= COUNTDOWN_RESYNC_MS) {
+      lastCountdownSyncAt = countdownNow.value;
+      syncWithServer();
+    }
+  }, 1000);
+};
+
+const stopTurnCountdown = () => {
+  if (countdownTimerId) {
+    clearInterval(countdownTimerId);
+    countdownTimerId = null;
+  }
+};
 
 // Army popup pagination state
 let _pp_armies = [];
@@ -2509,7 +2476,7 @@ const initMap = async () => {
   try {
     const meta = await fetch(`${apiBase}/tiles/meta`).then(r => r.json());
     if (meta.minZoom !== null) {
-      L.tileLayer(`${apiBase}/tiles/{z}/{x}/{y}.png`, {
+      L.tileLayer(`${apiBase}/tiles/{z}/{x}/{y}.${meta.format || 'png'}`, {
         attribution: 'Hispania 210aC',
         minNativeZoom: meta.minZoom,
         maxNativeZoom: meta.maxZoom,
@@ -2871,7 +2838,7 @@ const renderConstructionMarkers = (constructions, currentPlayerId) => {
       const [lat, lng] = cellToLatLng(c.h3_index);
       const isOwn = c.player_id === currentPlayerId;
       const bg = isOwn ? '#f97316' : '#4b5563';
-      const border = isOwn ? '#c2410c' : '#374151';
+      const border = isOwn ? '#c2410c' : '#3a2e24';
       const pct = Math.round((c.progress_turns / c.total_turns) * 100);
 
       const icon = L.divIcon({
@@ -2891,16 +2858,16 @@ const renderConstructionMarkers = (constructions, currentPlayerId) => {
         pane: 'constructionPane',
       });
 
-      const progressBar = `<div style="background:#374151;border-radius:3px;height:6px;margin-top:6px;overflow:hidden;">
-        <div style="background:${isOwn ? '#f97316' : '#6b7280'};width:${pct}%;height:100%;border-radius:3px;"></div>
+      const progressBar = `<div style="background:#3a2e24;border-radius:3px;height:6px;margin-top:6px;overflow:hidden;">
+        <div style="background:${isOwn ? '#f97316' : '#8a7e6c'};width:${pct}%;height:100%;border-radius:3px;"></div>
       </div>`;
 
       const marker = L.marker([lat, lng], { icon, pane: 'constructionPane', interactive: true });
       marker.bindPopup(
-        `<div style="font-family:sans-serif;font-size:13px;min-width:160px;">
+        `<div style="font-family:'Alegreya Sans', 'Segoe UI', sans-serif;font-size:13px;min-width:160px;">
           <strong>🏗️ Puente en construcción</strong><br>
-          <span style="color:#6b7280;">👤 ${c.player_name}</span><br>
-          <span style="color:#6b7280;font-size:11px;">📍 ${c.h3_index}</span><br>
+          <span style="color:#8a7e6c;">👤 ${c.player_name}</span><br>
+          <span style="color:#8a7e6c;font-size:11px;">📍 ${c.h3_index}</span><br>
           <div style="margin-top:6px;">
             <span style="color:#d1d5db;">Progreso: ${c.progress_turns} / ${c.total_turns} turnos</span>
             ${progressBar}
@@ -2933,7 +2900,7 @@ const renderBridgeDestructionMarkers = (destructions, currentPlayerId) => {
     try {
       const [lat, lng] = cellToLatLng(d.h3_index);
       const isOwn = d.player_id === currentPlayerId;
-      const bg     = isOwn ? '#dc2626' : '#7f1d1d';
+      const bg     = isOwn ? '#dc2626' : '#6b2a20';
       const border = isOwn ? '#991b1b' : '#450a0a';
 
       const icon = L.divIcon({
@@ -2955,9 +2922,9 @@ const renderBridgeDestructionMarkers = (destructions, currentPlayerId) => {
 
       const marker = L.marker([lat, lng], { icon, pane: 'bridgeDestructionPane', interactive: true });
       marker.bindPopup(
-        `<div style="font-family:sans-serif;font-size:13px;min-width:160px;">
+        `<div style="font-family:'Alegreya Sans', 'Segoe UI', sans-serif;font-size:13px;min-width:160px;">
           <strong>💥 Puente en demolición</strong><br>
-          <span style="color:#6b7280;">👤 ${d.player_name}</span><br>
+          <span style="color:#8a7e6c;">👤 ${d.player_name}</span><br>
           <span style="color:#fca5a5;font-weight:600;margin-top:4px;display:block;">${d.turns_remaining} turnos restantes</span>
         </div>`,
         { maxWidth: 220 }
@@ -3008,10 +2975,10 @@ const renderBuildingDemolitionMarkers = (demolitions, currentPlayerId) => {
 
       const marker = L.marker([lat, lng], { icon, pane: 'buildingDemolitionPane', interactive: true });
       marker.bindPopup(
-        `<div style="font-family:sans-serif;font-size:13px;min-width:160px;">
+        `<div style="font-family:'Alegreya Sans', 'Segoe UI', sans-serif;font-size:13px;min-width:160px;">
           <strong>🔨 Edificio en demolición</strong><br>
-          <span style="color:#6b7280;">🏛️ ${d.building_name}</span><br>
-          <span style="color:#6b7280;">👤 ${d.player_name}</span><br>
+          <span style="color:#8a7e6c;">🏛️ ${d.building_name}</span><br>
+          <span style="color:#8a7e6c;">👤 ${d.player_name}</span><br>
           <span style="color:#fdba74;font-weight:600;margin-top:4px;display:block;">${d.turns_remaining} turnos restantes</span>
         </div>`,
         { maxWidth: 220 }
@@ -3101,7 +3068,7 @@ const renderWorkerMarkers = (workers, currentPlayerId) => {
           </div>
           <div class="char-popup-meta" style="margin-bottom:6px;">
             👤 ${data.player_name}<br>
-            <span style="font-size:0.75rem;color:#9ca3af;">📍 ${lat.toFixed(3)}, ${lng.toFixed(3)}${terrainMeta}</span>
+            <span style="font-size:0.75rem;color:#9b8f7d;">📍 ${lat.toFixed(3)}, ${lng.toFixed(3)}${terrainMeta}</span>
           </div>
           ${ownActions}
         </div>`,
@@ -3244,7 +3211,7 @@ const renderFiefIcons = (buildings) => {
       const [lat, lng] = cellToLatLng(bld.h3_index);
       const isWip = bld.is_under_construction;
       const icon = isWip ? '🏗️' : getBuildingIcon(bld.building_name, bld.type_name);
-      const border = isWip ? '#c5a059' : '#9e9e9e';
+      const border = isWip ? '#b8863b' : '#9e9e9e';
       const bg = isWip ? 'rgba(30,20,10,0.82)' : 'rgba(20,30,20,0.82)';
 
       const iconHtml = `<div style="
@@ -3615,8 +3582,8 @@ const renderArmyMarkers = (armies, currentPlayerId) => {
       let bg, border, shadow;
       if (hasEnemy) {
         // Conflict glow when own troops are also present; plain red otherwise
-        bg     = '#b71c1c';
-        border = '#ef5350';
+        bg     = '#8c2f23';
+        border = '#e07a63';
         shadow = isConflict
           ? '0 0 8px 2px rgba(255,23,68,0.8)'
           : '0 2px 5px rgba(0,0,0,0.5)';
@@ -3676,7 +3643,7 @@ const openCharPopup = (charId, isEnemy, latlng) => {
     const statusBadge = char.is_imprisoned
       ? `<span style="background:rgba(120,113,108,0.3);color:#a8a29e;border-radius:4px;padding:1px 5px;font-size:10px;">🔒 Encarcelado</span>`
       : char.is_captive
-        ? `<span style="background:rgba(239,68,68,0.15);color:#f87171;border-radius:4px;padding:1px 5px;font-size:10px;">⛓️ Cautivo</span>`
+        ? `<span style="background:rgba(239,68,68,0.15);color:#e07a63;border-radius:4px;padding:1px 5px;font-size:10px;">⛓️ Cautivo</span>`
         : '';
     const icon = char.is_main_character ? '👑' : char.is_imprisoned ? '🔒' : char.is_captive ? '⛓️' : '🧑';
     const guardInfo = char.personal_guard !== undefined ? `Guardia ${char.personal_guard}/25` : '';
@@ -3691,7 +3658,7 @@ const openCharPopup = (charId, isEnemy, latlng) => {
           <span class="char-popup-icon">${icon}</span>
           <div>
             <div class="char-popup-name">${char.name} ${statusBadge}</div>
-            <div class="char-popup-meta" style="color:#9ca3af">${meta}</div>
+            <div class="char-popup-meta" style="color:#9b8f7d">${meta}</div>
           </div>
         </div>
         ${captureBtn ? `<div class="char-popup-actions">${captureBtn}</div>` : ''}
@@ -3704,8 +3671,8 @@ const openCharPopup = (charId, isEnemy, latlng) => {
     const movingBadge = isMoving ? `<span class="char-popup-moving">&#8594; en marcha</span>` : '';
     const popupIcon   = isMain ? '👑' : char.is_heir ? '🤴' : char.age < 16 ? '🧒' : '⭐';
     const joinLeaveBtn = char.army_id
-      ? `<button id="char-leave-${char.id}" class="army-action-icon" title="Abandonar ejército">🚪</button>`
-      : `<button id="char-join-${char.id}" class="army-action-icon" title="Unirse al ejército del territorio">🔗</button>`;
+      ? `<button id="char-leave-${char.id}" class="army-action-icon" title="Abandonar ejército" aria-label="Abandonar ejército">${iconSvg('leave')}</button>`
+      : `<button id="char-join-${char.id}" class="army-action-icon" title="Unirse al ejército del territorio" aria-label="Unirse al ejército del territorio">${iconSvg('join')}</button>`;
     popupHtml = `
       <div class="char-popup">
         <div class="char-popup-header">
@@ -3716,8 +3683,8 @@ const openCharPopup = (charId, isEnemy, latlng) => {
           </div>
         </div>
         <div class="char-popup-actions">
-          <button id="char-move-${char.id}" class="army-action-icon" title="Establecer destino">📍</button>
-          <button id="char-stop-${char.id}" class="army-action-icon" title="${stopTitle}">🛑</button>
+          <button id="char-move-${char.id}" class="army-action-icon" title="Establecer destino" aria-label="Establecer destino">${iconSvg('move')}</button>
+          <button id="char-stop-${char.id}" class="army-action-icon" title="${stopTitle}" aria-label="${stopTitle}">${iconSvg('stop')}</button>
           ${joinLeaveBtn}
         </div>
       </div>`;
@@ -3792,7 +3759,7 @@ const openWorkerPopup = (h3Index, latlng) => {
       </div>
       <div class="char-popup-meta" style="margin-bottom:6px;">
         👤 ${workerData.player_name}<br>
-        <span style="font-size:0.75rem;color:#9ca3af;">📍 ${latlng[0].toFixed(3)}, ${latlng[1].toFixed(3)}${terrainMeta}</span>
+        <span style="font-size:0.75rem;color:#9b8f7d;">📍 ${latlng[0].toFixed(3)}, ${latlng[1].toFixed(3)}${terrainMeta}</span>
       </div>
       ${ownActions}
     </div>`;
@@ -3904,8 +3871,8 @@ const fetchWorldState = async () => {
       currentTurn.value = data.turn;
       gameDate.value = data.date;
       formattedDate.value = formatDate(gameDate.value);
-      dayOfYear.value = currentTurn.value % 365;
       isTurnProcessing.value = data.is_processing ?? false;
+      updateTurnDeadline(data.next_turn_in_ms);
       console.log(`✓ World state loaded: Turn ${currentTurn.value}, Day ${dayOfYear.value}/365, Date ${formattedDate.value}`);
     }
   } catch (err) {
@@ -3991,6 +3958,7 @@ const syncWithServer = async () => {
 
     if (response.success) {
       isTurnProcessing.value = response.is_processing ?? false;
+      updateTurnDeadline(response.next_turn_in_ms);
       const serverTurn = response.turn;
       const serverDate = response.date;
 
@@ -4003,7 +3971,6 @@ const syncWithServer = async () => {
         currentTurn.value = serverTurn;
         gameDate.value = serverDate;
         formattedDate.value = formatDate(serverDate);
-        dayOfYear.value = serverTurn % 365;
 
         console.log(`[Sync] ✓ Updated to Turn ${serverTurn}, Day ${dayOfYear.value}/365`);
 
@@ -4011,8 +3978,8 @@ const syncWithServer = async () => {
         showToast(`⏳ Comienza un nuevo día\n${formattedDate.value}`, 'info');
 
         // Check if it's a harvest day
-        if (dayOfYear.value === 75 || dayOfYear.value === 180) {
-          const harvestSeason = dayOfYear.value === 75 ? 'PRIMAVERA' : 'VERANO';
+        if (dayOfYear.value === SPRING_HARVEST_DAY || dayOfYear.value === SUMMER_HARVEST_DAY) {
+          const harvestSeason = dayOfYear.value === SPRING_HARVEST_DAY ? 'PRIMAVERA' : 'VERANO';
           showToast(`🌾 ¡Cosecha de ${harvestSeason} completada por el servidor!`, 'success');
           showHarvestBanner(harvestSeason);
         }
@@ -4060,6 +4027,7 @@ const startSync = () => {
 
   // Poll server at regular intervals
   syncIntervalId = setInterval(syncWithServer, SYNC_INTERVAL);
+  startTurnCountdown();
 };
 
 /**
@@ -4071,6 +4039,7 @@ const stopSync = () => {
     syncIntervalId = null;
     console.log('[Sync] Stopped server synchronization');
   }
+  stopTurnCountdown();
 };
 
 /**
@@ -4408,7 +4377,7 @@ const renderHexagons = (hexagons) => {
         isHighRes
       });
 
-      const { fillColor, fillOpacity, borderColor, borderWeight } = styles;
+      const { fillColor, fillOpacity, borderColor, borderWeight, borderOpacity } = styles;
       const isCapital = hex.is_capital === true;
 
       // Apply user's opacity slider on top of semantic opacity
@@ -4485,7 +4454,7 @@ const renderHexagons = (hexagons) => {
         fill: false,
         color: borderColor,
         weight: borderWeight,
-        opacity: 0.8,
+        opacity: borderOpacity ?? 0.8,
         interactive: false, // Click-through to fill
         className: isCapital ? 'capital-hexagon' : '' // Keep class for possible CSS overrides
       });
@@ -4497,15 +4466,12 @@ const renderHexagons = (hexagons) => {
       if (isCapital) {
         const [lat, lng] = cellToLatLng(hex.h3_index);
 
-        const crownHtml = `<div style="
-          background:#5c2e00;
-          border:2px solid #FFD700;
-          border-radius:50%;
-          width:30px;height:30px;
-          display:flex;align-items:center;justify-content:center;
-          font-size:16px;
-          box-shadow:0 0 10px 3px rgba(255,215,0,0.55),0 2px 6px rgba(0,0,0,0.7);
-          user-select:none;">👑</div>`;
+        // Capital: a small temple pediment, bone stroke over a dark under-stroke
+        const templePath = 'M3 20h18M5 20v-9M9.5 20v-9M14.5 20v-9M19 20v-9M2 11h20L12 4z';
+        const crownHtml = `<svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="display:block;user-select:none;">
+          <path d="${templePath}" stroke="#2a211a" stroke-width="4.5"></path>
+          <path d="${templePath}" stroke="${hex.player_id === playerId.value ? '#e9dcc4' : '#f0c9bd'}" stroke-width="1.8"></path>
+        </svg>`;
 
         const capitalIcon = L.divIcon({
           html: crownHtml,
@@ -4544,6 +4510,8 @@ const renderHexagons = (hexagons) => {
     }
   });
 
+  renderTerritoryOutlines(hexagons);
+
   console.log(`✓ Finished rendering ${hexagons.length} hexagons at resolution ${currentResolution.value}`);
 
   // Render building and settlement markers if zoom is sufficient
@@ -4553,6 +4521,33 @@ const renderHexagons = (hexagons) => {
   } else {
     clearSettlementMarkers();
     clearBuildingMarkers();
+  }
+};
+
+/**
+ * Draws one outer outline per realm (dark under-stroke + faction colour) instead of a border
+ * on every cell, so the inside of a territory shows the terrain and only its edge is marked.
+ * Uses the loaded cells only: the outline can follow the edge of the loaded area off-screen.
+ * @param {Array} hexagons - same array as renderHexagons
+ */
+const renderTerritoryOutlines = (hexagons) => {
+  const cellsByOwner = new Map();
+  for (const hex of hexagons) {
+    if (!hex.player_id) continue;
+    if (!cellsByOwner.has(hex.player_id)) cellsByOwner.set(hex.player_id, []);
+    cellsByOwner.get(hex.player_id).push(hex.h3_index);
+  }
+  for (const [ownerId, cells] of cellsByOwner) {
+    try {
+      const { color, under } = getTerritoryOutlineStyle(ownerId, playerId.value);
+      // [polygon][loop][[lat, lng]] — Leaflet accepts it directly as a multipolygon
+      const shape = cellsToMultiPolygon(cells, false);
+      const common = { pane: 'borderPane', fill: false, interactive: false, lineJoin: 'round', lineCap: 'round' };
+      L.polygon(shape, { ...common, color: under, weight: 6, opacity: 0.7 }).addTo(hexagonLayer);
+      L.polygon(shape, { ...common, color, weight: 2.5, opacity: 1 }).addTo(hexagonLayer);
+    } catch (err) {
+      console.error(`Error drawing territory outline for player ${ownerId}:`, err);
+    }
   }
 };
 
@@ -4570,7 +4565,7 @@ const getSettlementSVG = (type) => {
         <polygon points="16,3 10,10 22,10" fill="#CD853F" stroke="#5D2E0F" stroke-width="1"/>
         <rect x="13" y="16" width="3" height="4" fill="#4A4A4A"/>
         <rect x="17" y="16" width="2" height="3" fill="#4A4A4A"/>
-        <circle cx="16" cy="8" r="1.5" fill="#FFD700"/>
+        <circle cx="16" cy="8" r="1.5" fill="#e2b54a"/>
       </g>
     </svg>`,
     town: `<svg width="28" height="28" viewBox="0 0 28 28" xmlns="http://www.w3.org/2000/svg">
@@ -4588,7 +4583,7 @@ const getSettlementSVG = (type) => {
         <rect x="6" y="10" width="12" height="12" fill="#8B4513" stroke="#5D2E0F" stroke-width="1"/>
         <polygon points="12,3 4,10 20,10" fill="#A0522D" stroke="#5D2E0F" stroke-width="1"/>
         <rect x="10" y="14" width="4" height="8" fill="#4A4A4A"/>
-        <circle cx="9" cy="14" r="1" fill="#FFD700"/>
+        <circle cx="9" cy="14" r="1" fill="#e2b54a"/>
       </g>
     </svg>`,
     fort: `<svg width="32" height="32" viewBox="0 0 32 32" xmlns="http://www.w3.org/2000/svg">
@@ -4609,7 +4604,7 @@ const getSettlementSVG = (type) => {
         <rect x="12" y="14" width="4" height="6" fill="#4A4A4A"/>
         <rect x="13" y="5" width="2" height="7" fill="#8B7355"/>
         <line x1="11" y1="6" x2="17" y2="6" stroke="#8B7355" stroke-width="2"/>
-        <circle cx="14" cy="10" r="1.5" fill="#FFD700"/>
+        <circle cx="14" cy="10" r="1.5" fill="#e2b54a"/>
       </g>
     </svg>`
   };
@@ -4780,9 +4775,9 @@ const highlightDivisionFiefs = (h3Indices) => {
     try {
       const boundary = cellToBoundary(h3_index, true);
       L.polygon(boundary, {
-        fillColor:   '#c5a059',
+        fillColor:   '#b8863b',
         fillOpacity: 0.35,
-        color:       '#e8d5b5',
+        color:       '#e9dcc4',
         weight:      2,
         opacity:     0.8,
         interactive: false,
@@ -4815,18 +4810,20 @@ const fetchDivisionBoundaries = async () => {
       interactive: false,
       style: () => ({
         stroke: false,
-        fillColor: '#8B1A1A',
-        fillOpacity: 0.06,
+        fillColor: '#b8863b',
+        fillOpacity: 0.05,
       }),
     }).addTo(divisionBoundaryLayer);
 
     // Border layer — interactive only on the stroke line, no fill area to block clicks
     L.geoJSON(fc, {
       pane: 'divisionBorderPane',
+      // Señorío: dashed bronze line, inside the realm outline
       style: () => ({
-        color: '#8B1A1A',
-        weight: 3,
-        opacity: 0.88,
+        color: '#d9a75a',
+        weight: 2,
+        opacity: 0.95,
+        dashArray: '8 6',
         fill: false,
         lineJoin: 'round',
         lineCap: 'round',
@@ -4848,8 +4845,8 @@ const fetchDivisionBoundaries = async () => {
         });
 
         layer.bindPopup(
-          `<div style="font-family: serif; padding: 4px 2px;">
-            <strong style="color: #8B1A1A; font-size: 1rem;">⚜️ ${props.name}</strong><br>
+          `<div style="font-family: 'Alegreya Sans', 'Segoe UI', sans-serif; padding: 4px 2px;">
+            <strong style="color: #8a5a1f; font-size: 1rem;">${props.name}</strong><br>
             <small style="color: #666;">${props.territory_name} de otro senor</small>
           </div>`
         );
@@ -5750,8 +5747,13 @@ const handleCharacterStop = async (char) => {
 const handleCharacterJoin = async (char) => {
   try {
     const data = await mapApi.getArmiesAtHex(char.h3_index);
-    // El endpoint ya filtra por player_id del jugador autenticado
-    const ownArmy = data.armies?.[0];
+    // The endpoint already filters by the authenticated player. Garrisons never move, so
+    // prefer a field army without commander, then any field army, then the garrison.
+    const armies = data.armies ?? [];
+    const ownArmy =
+      armies.find(a => !a.is_garrison && !a.commander) ??
+      armies.find(a => !a.is_garrison) ??
+      armies[0];
     if (!ownArmy) {
       showToast('⚠️ No hay ejército propio en este territorio', 'warning');
       return;
@@ -5759,7 +5761,7 @@ const handleCharacterJoin = async (char) => {
     await mapApi.assignArmyCommander(ownArmy.army_id, char.id);
     map.closePopup();
     await fetchAndRenderCharacters();
-    showToast(`✅ ${char.name} se ha unido al ejército`, 'success');
+    showToast(`✅ ${char.name} se ha unido a ${ownArmy.name || 'el ejército'}`, 'success');
   } catch (err) {
     showToast(`❌ ${err?.response?.data?.message || 'Error al unirse al ejército'}`, 'error');
   }
@@ -5992,14 +5994,14 @@ const _generateCharacterItemHTML = (char, totalItems, globalIndex) => {
   const icon = char.is_main_character ? '👑' : (char.is_heir ? '🤴' : '⭐');
   const role = char.is_main_character ? 'Líder' : (char.is_heir ? 'Heredero' : 'Personaje');
   const healthPct = Math.round((char.health ?? 100));
-  const healthColor = healthPct > 66 ? '#4caf50' : healthPct > 33 ? '#ff9800' : '#f44336';
+  const healthColor = healthPct > 66 ? '#4f8f7f' : healthPct > 33 ? '#ff9800' : '#f44336';
 
   let html = '<div class="army-inspector">';
 
   // Nav bar
   html += `<div style="display:flex;align-items:center;justify-content:space-between;padding:5px 10px;background:rgba(0,0,0,0.45);border-bottom:1px solid #2d2d4a;margin-bottom:4px;">`;
   html += `<button onclick="event.stopPropagation();window.armyPopupNavigate(-1)" ${prevDis ? 'disabled' : ''} style="${prevDis ? btnDisStyle : btnStyle}">◀</button>`;
-  html += `<span style="font-family:sans-serif;font-size:0.72rem;color:#6b7280;letter-spacing:1.5px;text-transform:uppercase;">${icon} ${role} · ${globalIndex + 1}/${totalItems}</span>`;
+  html += `<span style="font-family:'Alegreya Sans', 'Segoe UI', sans-serif;font-size:0.72rem;color:#8a7e6c;letter-spacing:1.5px;text-transform:uppercase;">${icon} ${role} · ${globalIndex + 1}/${totalItems}</span>`;
   html += `<button onclick="event.stopPropagation();window.armyPopupNavigate(1)" ${nextDis ? 'disabled' : ''} style="${nextDis ? btnDisStyle : btnStyle}">▶</button>`;
   html += `</div>`;
 
@@ -6008,7 +6010,7 @@ const _generateCharacterItemHTML = (char, totalItems, globalIndex) => {
   html += `<div style="display:flex;align-items:center;gap:10px;margin-bottom:10px;">`;
   html += `<span style="font-size:2rem;">${icon}</span>`;
   html += `<div>`;
-  html += `<div style="font-size:1rem;font-weight:700;color:#e8d5a3;">${char.full_title || char.name}</div>`;
+  html += `<div style="font-size:1rem;font-weight:700;color:#e9dcc4;">${char.full_title || char.name}</div>`;
   html += `<div style="font-size:0.75rem;color:#8a7a60;margin-top:2px;">${role} · ${char.age} años</div>`;
   html += `</div>`;
   html += `</div>`;
@@ -6033,8 +6035,8 @@ const _generateCharacterItemHTML = (char, totalItems, globalIndex) => {
   const isMoving = !!char.destination;
   const actionBtnBase = 'padding:5px 10px;border:none;border-radius:4px;color:#fff;font-size:12px;font-weight:600;cursor:pointer;';
   html += `<div style="display:flex;gap:5px;flex-wrap:wrap;margin-top:4px;">`;
-  html += `<button id="char-pp-move-${char.id}" style="${actionBtnBase}background:#1e40af;">📍 Mover</button>`;
-  html += `<button id="char-pp-stop-${char.id}" ${isMoving ? '' : 'disabled'} style="${actionBtnBase}background:${isMoving ? '#7c3aed' : '#374151'};opacity:${isMoving ? 1 : 0.5};cursor:${isMoving ? 'pointer' : 'not-allowed'};">🛑 Detener</button>`;
+  html += `<button id="char-pp-move-${char.id}" style="${actionBtnBase}background:#1e40af;">👣 Mover</button>`;
+  html += `<button id="char-pp-stop-${char.id}" ${isMoving ? '' : 'disabled'} style="${actionBtnBase}background:${isMoving ? '#7c3aed' : '#3a2e24'};opacity:${isMoving ? 1 : 0.5};cursor:${isMoving ? 'pointer' : 'not-allowed'};">🛑 Detener</button>`;
   html += `<button id="char-pp-join-${char.id}" style="${actionBtnBase}background:#065f46;">🔗 Unirse</button>`;
   html += `</div>`;
 
@@ -6066,14 +6068,14 @@ const _generateFleetItemHTML = (fleet, totalItems, globalIndex) => {
   // Nav bar
   html += `<div style="display:flex;align-items:center;justify-content:space-between;padding:5px 10px;background:rgba(0,0,0,0.45);border-bottom:1px solid #2d2d4a;margin-bottom:4px;">`;
   html += `<button onclick="event.stopPropagation();window.armyPopupNavigate(-1)" ${prevDis ? 'disabled' : ''} style="${prevDis ? btnDisStyle : btnStyle}">◀</button>`;
-  html += `<span style="font-family:sans-serif;font-size:0.72rem;color:#6b7280;letter-spacing:1.5px;text-transform:uppercase;">⛵ Flota · ${globalIndex + 1}/${totalItems}</span>`;
+  html += `<span style="font-family:'Alegreya Sans', 'Segoe UI', sans-serif;font-size:0.72rem;color:#8a7e6c;letter-spacing:1.5px;text-transform:uppercase;">⛵ Flota · ${globalIndex + 1}/${totalItems}</span>`;
   html += `<button onclick="event.stopPropagation();window.armyPopupNavigate(1)" ${nextDis ? 'disabled' : ''} style="${nextDis ? btnDisStyle : btnStyle}">▶</button>`;
   html += `</div>`;
 
   // Fleet card
-  html += `<div style="padding:12px 14px;font-family:sans-serif;font-size:13px;">`;
+  html += `<div style="padding:12px 14px;font-family:'Alegreya Sans', 'Segoe UI', sans-serif;font-size:13px;">`;
   html += `<strong style="font-size:14px;">⛵ ${fleet.name}</strong><br>`;
-  html += `<div style="display:flex;gap:10px;font-size:11px;color:#6b7280;margin:4px 0 6px;">`;
+  html += `<div style="display:flex;gap:10px;font-size:11px;color:#8a7e6c;margin:4px 0 6px;">`;
   html += `<span>🚢 ${fleet.total_ships} barcos</span><span>📦 ${fleet.total_capacity} capacidad</span>`;
   html += `</div>`;
   if (hasDestination) {
@@ -6081,7 +6083,7 @@ const _generateFleetItemHTML = (fleet, totalItems, globalIndex) => {
   }
   html += `<div style="display:grid;grid-template-columns:1fr 1fr;gap:4px;margin-top:4px;">`;
   html += `<button id="fl-move-${fid}" style="${actionBtnBase}background:#1e40af;">➡️ Moverse</button>`;
-  html += `<button id="fl-stop-${fid}" ${hasDestination ? '' : 'disabled'} style="${actionBtnBase}background:${hasDestination ? '#7c3aed' : '#374151'};opacity:${hasDestination ? 1 : 0.45};cursor:${hasDestination ? 'pointer' : 'not-allowed'};">⏹ Detenerse</button>`;
+  html += `<button id="fl-stop-${fid}" ${hasDestination ? '' : 'disabled'} style="${actionBtnBase}background:${hasDestination ? '#7c3aed' : '#3a2e24'};opacity:${hasDestination ? 1 : 0.45};cursor:${hasDestination ? 'pointer' : 'not-allowed'};">⏹ Detenerse</button>`;
   html += `<button id="fl-embark-${fid}" style="${actionBtnBase}background:#065f46;">⚓ Embarcar</button>`;
   html += `<button id="fl-disembark-${fid}" style="${actionBtnBase}background:#7c2d12;">🏖️ Desembarcar</button>`;
   html += `</div>`;
@@ -6117,18 +6119,18 @@ const attachFleetListeners = (fleet) => {
   document.getElementById(`fl-embark-${fid}`)?.addEventListener('click', async () => {
     const panel = document.getElementById(`fl-panel-${fid}`);
     if (!panel) return;
-    panel.innerHTML = '<span style="color:#9ca3af;">Cargando...</span>';
+    panel.innerHTML = '<span style="color:#9b8f7d;">Cargando...</span>';
     try {
       const data = await mapApi.getEmbarkableArmies(fid);
       const armies  = data.armies               || [];
       const chars   = data.standalone_characters || [];
       const workers = data.standalone_workers    || [];
-      const rowStyle = 'display:flex;justify-content:space-between;align-items:center;padding:3px 0;border-bottom:1px solid #374151;';
+      const rowStyle = 'display:flex;justify-content:space-between;align-items:center;padding:3px 0;border-bottom:1px solid #3a2e24;';
       const btnGreen = 'padding:2px 8px;border:none;border-radius:3px;background:#065f46;color:#fff;font-size:11px;cursor:pointer;';
       let html = '';
 
       if (armies.length) {
-        html += `<div style="font-size:10px;color:#9ca3af;margin:4px 0 2px;">⚔️ Ejércitos</div>`;
+        html += `<div style="font-size:10px;color:#9b8f7d;margin:4px 0 2px;">⚔️ Ejércitos</div>`;
         html += armies.map(a => {
           const parts = [];
           if (a.troop_count > 0) parts.push(`⚔️ ${a.troop_count}`);
@@ -6140,7 +6142,7 @@ const attachFleetListeners = (fleet) => {
       }
 
       if (chars.length) {
-        html += `<div style="font-size:10px;color:#9ca3af;margin:4px 0 2px;">👑 Personajes sueltos</div>`;
+        html += `<div style="font-size:10px;color:#9b8f7d;margin:4px 0 2px;">👑 Personajes sueltos</div>`;
         html += chars.map(c =>
           `<div style="${rowStyle}"><span style="font-size:12px;">👑 ${c.name}</span>
             <button onclick="window.doFleetEmbarkChar(${fid},${c.id},'${c.name.replace(/'/g, "\\'")}',this)" style="${btnGreen}">Embarcar</button></div>`
@@ -6148,33 +6150,33 @@ const attachFleetListeners = (fleet) => {
       }
 
       if (workers.length) {
-        html += `<div style="font-size:10px;color:#9ca3af;margin:4px 0 2px;">⛏️ Constructores (${workers.length})</div>`;
+        html += `<div style="font-size:10px;color:#9b8f7d;margin:4px 0 2px;">⛏️ Constructores (${workers.length})</div>`;
         html += workers.map(w =>
           `<div style="${rowStyle}"><span style="font-size:12px;">⛏️ Constructor #${w.id}</span>
             <button onclick="window.doFleetEmbarkWorker(${fid},${w.id},this)" style="${btnGreen}">Embarcar</button></div>`
         ).join('');
       }
 
-      panel.innerHTML = html || '<span style="color:#6b7280;">Nada disponible para embarcar.</span>';
-    } catch { panel.innerHTML = '<span style="color:#ef4444;">Error al cargar.</span>'; }
+      panel.innerHTML = html || '<span style="color:#8a7e6c;">Nada disponible para embarcar.</span>';
+    } catch { panel.innerHTML = '<span style="color:#e07a63;">Error al cargar.</span>'; }
   });
 
   document.getElementById(`fl-disembark-${fid}`)?.addEventListener('click', async () => {
     const panel = document.getElementById(`fl-panel-${fid}`);
     if (!panel) return;
-    panel.innerHTML = '<span style="color:#9ca3af;">Cargando...</span>';
+    panel.innerHTML = '<span style="color:#9b8f7d;">Cargando...</span>';
     try {
       const data = await mapApi.getFleetDetail(fid);
       const cargo   = data.fleet?.cargo || {};
       const armies  = cargo.embarked_armies   || [];
       const chars   = cargo.standalone_chars  || [];
       const workers = cargo.standalone_workers || [];
-      const rowStyle = 'display:flex;justify-content:space-between;align-items:center;padding:3px 0;border-bottom:1px solid #374151;';
+      const rowStyle = 'display:flex;justify-content:space-between;align-items:center;padding:3px 0;border-bottom:1px solid #3a2e24;';
       const btnRed = 'padding:2px 8px;border:none;border-radius:3px;background:#7c2d12;color:#fff;font-size:11px;cursor:pointer;';
       let html = '';
 
       if (armies.length) {
-        html += `<div style="font-size:10px;color:#9ca3af;margin:4px 0 2px;">⚔️ Ejércitos</div>`;
+        html += `<div style="font-size:10px;color:#9b8f7d;margin:4px 0 2px;">⚔️ Ejércitos</div>`;
         html += armies.map(a => `<div style="${rowStyle}">
           <span>⚔️ ${a.name} (${a.troop_count})</span>
           <button onclick="window.doFleetDisembark(${a.army_id},'${a.name.replace(/'/g, "\\'")}',${fid},this)" style="${btnRed}">Desembarcar</button>
@@ -6182,7 +6184,7 @@ const attachFleetListeners = (fleet) => {
       }
 
       if (chars.length) {
-        html += `<div style="font-size:10px;color:#9ca3af;margin:4px 0 2px;">👑 Personajes</div>`;
+        html += `<div style="font-size:10px;color:#9b8f7d;margin:4px 0 2px;">👑 Personajes</div>`;
         html += chars.map(c => `<div style="${rowStyle}">
           <span>👑 ${c.name}</span>
           <button onclick="window.doFleetDisembarkChar(${c.id},'${c.name.replace(/'/g, "\\'")}',${fid},this)" style="${btnRed}">Desembarcar</button>
@@ -6190,15 +6192,15 @@ const attachFleetListeners = (fleet) => {
       }
 
       if (workers.length) {
-        html += `<div style="font-size:10px;color:#9ca3af;margin:4px 0 2px;">⛏️ Constructores</div>`;
+        html += `<div style="font-size:10px;color:#9b8f7d;margin:4px 0 2px;">⛏️ Constructores</div>`;
         html += workers.map(w => `<div style="${rowStyle}">
           <span>⛏️ ${w.type_name} #${w.id}</span>
           <button onclick="window.doFleetDisembarkWorker(${w.id},${fid},this)" style="${btnRed}">Desembarcar</button>
         </div>`).join('');
       }
 
-      panel.innerHTML = html || '<span style="color:#6b7280;">Nada embarcado.</span>';
-    } catch { panel.innerHTML = '<span style="color:#ef4444;">Error al cargar carga.</span>'; }
+      panel.innerHTML = html || '<span style="color:#8a7e6c;">Nada embarcado.</span>';
+    } catch { panel.innerHTML = '<span style="color:#e07a63;">Error al cargar carga.</span>'; }
   });
 };
 
@@ -7271,6 +7273,27 @@ const handleUpgradeFarmFromTable = async ({ h3_index, cost }) => {
 };
 
 /**
+ * Bulk land upgrade from the KingdomPanel form (level range + terrain group).
+ * `done` is called when finished so the panel can refresh its quote.
+ */
+const handleUpgradeAllFarms = async ({ from_level, to_level, terrain, expected_cost, done }) => {
+  try {
+    const data = await mapApi.upgradeAllFarms({ from_level, to_level, terrain, expected_cost });
+    if (data.success) {
+      showToast(`🌾 ${data.message} por ${data.gold_spent.toLocaleString('es-ES')} 💰`, 'success');
+      playerGold.value = Math.max(0, data.new_gold);
+      await updateFiefsUI();
+    } else {
+      showToast(`❌ ${data.message || 'Error al mejorar los terrenos'}`, 'error');
+    }
+  } catch (err) {
+    showToast(`❌ ${err?.response?.data?.message || 'Error al mejorar los terrenos'}`, 'error');
+  } finally {
+    done?.();
+  }
+};
+
+/**
  * Hire a worker from the KingdomPanel fiefs table.
  * @param {{ h3_index: string, worker_type_id: number, cost: number }} data
  */
@@ -7634,7 +7657,7 @@ const setupMapInteractionController = () => {
         const panel = btn?.closest('[id^="fl-panel-"]');
         if (panel) {
           const btnRed = 'padding:2px 8px;border:none;border-radius:3px;background:#7c2d12;color:#fff;font-size:11px;cursor:pointer;margin:2px;';
-          panel.innerHTML = `<div style="font-size:11px;color:#9ca3af;margin-bottom:4px;">Elige dónde desembarcar a ${charName}:</div>` +
+          panel.innerHTML = `<div style="font-size:11px;color:#9b8f7d;margin-bottom:4px;">Elige dónde desembarcar a ${charName}:</div>` +
             landing.landing_hexes.map(hx =>
               `<button onclick="window.doFleetDisembarkCharAt(${charId},'${charName.replace(/'/g, "\\'")}',${fleetId},'${hx.h3_index}','${hx.terrain_name}',this)" style="${btnRed}">${hx.terrain_name}</button>`
             ).join('');
@@ -7681,7 +7704,7 @@ const setupMapInteractionController = () => {
         const panel = btn?.closest('[id^="fl-panel-"]');
         if (panel) {
           const btnRed = 'padding:2px 8px;border:none;border-radius:3px;background:#7c2d12;color:#fff;font-size:11px;cursor:pointer;margin:2px;';
-          panel.innerHTML = `<div style="font-size:11px;color:#9ca3af;margin-bottom:4px;">Elige dónde desembarcar el constructor:</div>` +
+          panel.innerHTML = `<div style="font-size:11px;color:#9b8f7d;margin-bottom:4px;">Elige dónde desembarcar el constructor:</div>` +
             landing.landing_hexes.map(hx =>
               `<button onclick="window.doFleetDisembarkWorkerAt(${workerId},${fleetId},'${hx.h3_index}','${hx.terrain_name}',this)" style="${btnRed}">${hx.terrain_name}</button>`
             ).join('');
@@ -8003,20 +8026,7 @@ onBeforeUnmount(() => {
 </script>
 
 <style scoped>
-/* ============================================
-   MEDIEVAL VISUAL LANGUAGE - COLOR PALETTE
-   ============================================ */
-:root {
-  --color-bg-dark: #1a1612;        /* Negro carbón (fondo menús) */
-  --color-accent-gold: #c5a059;    /* Dorado envejecido (acentos) */
-  --color-text-cream: #e8d5b5;     /* Hueso/Crema (textos) */
-  --color-text-dim: #a89875;       /* Texto secundario */
-  --color-border: #3d3428;         /* Bordes sutiles */
-  --color-hover: #d4b06a;          /* Hover dorado */
-
-  --font-serif: 'Cinzel', 'Georgia', serif;
-  --font-sans: 'Inter', 'Segoe UI', sans-serif;
-}
+/* Design tokens live in src/style.css (:root). A :root block here would be scoped and never apply. */
 
 /* Scrollbar Styling */
 ::-webkit-scrollbar {
@@ -8030,18 +8040,18 @@ onBeforeUnmount(() => {
 }
 
 ::-webkit-scrollbar-thumb {
-  background: rgba(197, 160, 89, 0.5);
+  background: rgba(184, 134, 59, 0.5);
   border-radius: 5px;
   border: 2px solid rgba(0, 0, 0, 0.3);
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(197, 160, 89, 0.7);
+  background: rgba(184, 134, 59, 0.7);
 }
 
 * {
   scrollbar-width: thin;
-  scrollbar-color: rgba(197, 160, 89, 0.5) rgba(0, 0, 0, 0.3);
+  scrollbar-color: rgba(184, 134, 59, 0.5) rgba(0, 0, 0, 0.3);
 }
 
 /* Parchment/Manuscript Texture */
@@ -8053,7 +8063,7 @@ onBeforeUnmount(() => {
   box-shadow:
     inset 0 0 20px rgba(0, 0, 0, 0.6),
     0 0 15px rgba(0, 0, 0, 0.5),
-    inset 0 1px 0 rgba(197, 160, 89, 0.2);
+    inset 0 1px 0 rgba(184, 134, 59, 0.2);
   color: var(--color-text-cream);
 }
 
@@ -8076,7 +8086,7 @@ onBeforeUnmount(() => {
   left: -4px;
   right: -4px;
   bottom: -4px;
-  border: 1px solid rgba(197, 160, 89, 0.3);
+  border: 1px solid rgba(184, 134, 59, 0.3);
   pointer-events: none;
   border-radius: inherit;
 }
@@ -8101,345 +8111,241 @@ onBeforeUnmount(() => {
 
 /* 1. SIDEBAR IZQUIERDO: Asegurar que no se corte y tenga contraste */
 #main-sidebar,
+/* ── Icon rail (desktop navigation) ── */
 .main-sidebar {
   position: fixed;
   left: 0;
   top: 0;
-  width: 300px; /* Ancho amplio para legibilidad */
-  height: 100vh; /* Ocupa todo el alto */
-  background: #110f0d; /* Fondo oscuro medieval */
-  background-image:
-    url("data:image/svg+xml,%3Csvg width='100' height='100' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' /%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='100' height='100' filter='url(%23noise)' opacity='0.05'/%3E%3C/svg%3E");
-  border-right: 3px solid #c5a059; /* Borde dorado */
+  width: var(--rail-w);
+  height: 100vh;
+  background: var(--umbra-deep);
+  border-right: 1px solid var(--umbra-line);
   z-index: 1000;
   display: flex;
   flex-direction: column;
-  color: #e8d5b5; /* Letras color hueso (Alto contraste) */
-  box-shadow: 10px 0 30px rgba(0, 0, 0, 0.9);
-}
-
-/* Sidebar Header */
-.sidebar-header {
-  padding: 25px 20px;
-  border-bottom: 2px solid #c5a059;
-  display: flex;
-  flex-direction: column;
-  gap: 18px;
-  background: linear-gradient(135deg, rgba(26, 22, 18, 0.95) 0%, rgba(13, 11, 9, 0.95) 100%);
-  box-shadow:
-    inset 0 -1px 0 rgba(197, 160, 89, 0.3),
-    0 2px 10px rgba(0, 0, 0, 0.5);
-}
-
-.header-stat {
-  display: flex;
-  flex-direction: column;
   align-items: center;
-  gap: 6px;
-  padding: 10px;
-  background: rgba(0, 0, 0, 0.3);
-  border-radius: 6px;
-  border: 2px solid var(--color-accent-gold);
+  color: var(--bone);
 }
 
-.stat-icon {
-  font-size: 24px;
-  filter: sepia(1) saturate(2) hue-rotate(5deg);
-}
-
-.stat-info {
+/* ── Top bar: lineage, calendar, turn, treasury ── */
+.top-bar {
+  position: fixed;
+  top: 0;
+  left: var(--rail-w);
+  right: 0;
+  height: var(--topbar-h);
+  z-index: 1000;
   display: flex;
-  flex-direction: column;
   align-items: center;
-  gap: 2px;
+  gap: 22px;
+  padding: 0 20px;
+  background: var(--umbra-deep);
+  border-bottom: 1px solid var(--umbra-line);
+  color: var(--stone);
+  font-family: var(--font-text);
+  font-size: 0.9rem;
+  white-space: nowrap;
+  overflow: hidden;
 }
 
-.stat-value {
-  font-size: 28px;
-  font-weight: bold;
-  color: #c5a059;
-  font-family: 'Inter', sans-serif;
-  text-shadow: 0 0 10px rgba(197, 160, 89, 0.4);
+.top-bar-lineage {
+  font-family: var(--font-display);
+  font-size: 1rem;
+  font-weight: 600;
+  color: var(--bone);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 28ch;
 }
 
-.stat-label {
-  font-size: 11px;
-  color: #a89875;
-  text-transform: uppercase;
-  letter-spacing: 1px;
-  font-family: 'Cinzel', serif;
+.top-bar-item { color: var(--stone); }
+.top-bar-spacer { flex: 1; }
+
+.top-bar-gold {
+  color: var(--gold);
+  font-weight: 700;
+  font-size: 1.05rem;
 }
 
-.header-date {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding: 8px;
-  background: rgba(0, 0, 0, 0.2);
-  border-radius: 4px;
-  font-size: 11px;
+.turn-countdown {
+  font-variant-numeric: tabular-nums;
+  color: var(--bone);
+}
+
+.top-bar .harvest-text {
+  color: var(--stone);
+  font-size: 0.9rem;
+  font-family: var(--font-text);
+  font-weight: normal;
+  text-shadow: none;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .turn-processing-banner {
-  font-size: 0.72rem;
+  color: var(--gold);
   font-weight: 700;
-  color: #ffe066;
-  background: rgba(255, 224, 102, 0.12);
-  border: 1px solid rgba(255, 224, 102, 0.35);
-  border-radius: 3px;
-  padding: 3px 7px;
-  text-align: center;
   animation: pulse-turn 1.4s ease-in-out infinite;
 }
 @keyframes pulse-turn {
   0%, 100% { opacity: 1; }
   50%       { opacity: 0.45; }
 }
+@media (prefers-reduced-motion: reduce) {
+  .turn-processing-banner { animation: none; }
+}
 
-.date-row {
+.legal-links {
   display: flex;
-  align-items: center;
-  gap: 6px;
-  color: var(--color-text-cream);
+  gap: 10px;
+  padding-left: 14px;
+  border-left: 1px solid var(--umbra-line);
 }
-
-.date-icon {
-  font-size: 14px;
-  filter: sepia(1) saturate(2) hue-rotate(5deg);
-}
-
-.date-value,
-.date-label {
-  font-size: 11px;
-  font-family: var(--font-sans);
-  color: var(--color-text-cream);
-}
-
-.harvest-row {
-  border-top: 1px solid var(--color-border);
-  padding-top: 8px;
-  margin-top: 6px;
-}
-
-.season-badge {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-}
-.season-sublabel {
-  font-size: 9px;
-  font-family: var(--font-sans);
-  text-transform: uppercase;
-  letter-spacing: 0.6px;
-  padding: 1px 5px;
-  border-radius: 3px;
-}
-.season-campaign .season-sublabel {
-  color: #f4c430;
-  background: rgba(244,196,48,0.12);
-  border: 1px solid rgba(244,196,48,0.3);
-}
-.season-winter .season-sublabel {
-  color: #90caf9;
-  background: rgba(144,202,249,0.10);
-  border: 1px solid rgba(144,202,249,0.25);
-}
-.season-campaign { color: #f4e8a0; }
-.season-winter   { color: #b0c8e8; }
-
-.season-row {
-  position: relative;
-  cursor: default;
-}
-.season-tooltip {
-  display: none;
-  position: absolute;
-  left: 0;
-  top: calc(100% + 6px);
-  z-index: 9999;
-  background: #1a1408;
-  border: 1px solid #4a3a1a;
-  border-radius: 6px;
-  padding: 10px 12px;
-  width: 210px;
-  font-family: var(--font-sans);
+.legal-links a {
   font-size: 0.75rem;
-  color: #c8b87a;
-  box-shadow: 0 4px 16px rgba(0,0,0,0.6);
-  pointer-events: none;
+  color: #8a7e6c;
+  text-decoration: none;
 }
-.season-tooltip strong {
-  display: block;
-  font-size: 0.78rem;
-  color: #e8d48a;
-  margin-bottom: 6px;
+.legal-links a:hover { color: var(--bone); }
+
+/* Hide the long harvest line and legal links when the bar runs out of room */
+@media (max-width: 1280px) {
+  .top-bar .harvest-text { display: none; }
 }
-.season-tooltip ul {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-}
-.season-tooltip li {
-  font-size: 0.72rem;
-  color: #a89860;
-  line-height: 1.4;
-}
-.season-row:hover .season-tooltip {
-  display: block;
+@media (max-width: 1100px) {
+  .legal-links { display: none; }
 }
 
-/* Sidebar harvest text - specific selector to override banner style */
-.header-date .harvest-text {
-  font-size: 0.9rem;
-  font-family: 'Quattrocento', serif;
-  color: #c5a059;
-  line-height: 1.3;
-  text-shadow: none;
-  font-weight: normal;
-}
+/* Season badge in the top bar */
+.top-bar .season-badge { cursor: help; }
+.top-bar .season-campaign { color: var(--gold); }
+.top-bar .season-winter { color: #a9bfd6; }
 
-/* Sidebar Navigation */
+/* Navigation buttons: icon only, the label stays as accessible name */
 .sidebar-nav {
   flex: 1;
+  width: 100%;
   overflow-y: auto;
   overflow-x: hidden;
-  padding: 10px 0;
+  padding: calc(var(--topbar-h) + 8px) 0 8px;
   display: flex;
   flex-direction: column;
+  align-items: center;
   gap: 4px;
+  scrollbar-width: none;
 }
 
 .nav-button {
   position: relative;
   display: flex;
-  flex-direction: row; /* Horizontal con el nuevo ancho */
   align-items: center;
-  justify-content: flex-start;
-  gap: 15px;
-  padding: 18px 20px;
+  justify-content: center;
+  width: 48px;
+  height: 44px;
+  flex-shrink: 0;
+  padding: 0;
   background: transparent;
   border: none;
-  border-left: 3px solid transparent;
-  color: #e8d5b5;
+  border-radius: 6px;
+  color: var(--stone);
   cursor: pointer;
-  transition: all 0.3s ease;
-  font-family: 'Cinzel', serif;
-  width: 100%;
+  transition: background 0.15s ease, color 0.15s ease;
 }
 
 .nav-button:hover {
-  background: rgba(197, 160, 89, 0.15);
-  border-left-color: #c5a059;
-  color: #c5a059;
-  padding-left: 25px;
+  background: var(--umbra);
+  color: var(--bone);
 }
 
 .nav-button.active {
-  background: rgba(197, 160, 89, 0.2);
-  border-left-color: #c5a059;
-  color: #c5a059;
+  background: var(--umbra-light);
+  color: var(--bronze-light);
+}
+
+/* Bronze notch marks the open section */
+.nav-button.active::before {
+  content: '';
+  position: absolute;
+  left: -12px;
+  top: 10px;
+  bottom: 10px;
+  width: 3px;
+  border-radius: 0 2px 2px 0;
+  background: var(--bronze);
 }
 
 .nav-icon {
-  font-size: 24px;
-  filter: sepia(1) saturate(1.5) hue-rotate(5deg);
-  transition: filter 0.3s ease;
-  flex-shrink: 0;
+  display: inline-flex;
+  line-height: 0;
+}
+.nav-icon :deep(svg) {
+  width: 22px;
+  height: 22px;
 }
 
-.nav-button:hover .nav-icon,
-.nav-button.active .nav-icon {
-  filter: sepia(1) saturate(2) hue-rotate(10deg) drop-shadow(0 0 8px rgba(197, 160, 89, 0.6));
+.nav-label,
+.footer-user-text {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
 }
 
-.nav-label {
-  font-size: 14px;
-  text-transform: uppercase;
-  letter-spacing: 1px;
-  text-align: left;
-  line-height: 1.2;
-  font-weight: 600;
+@media (max-height: 760px) {
+  .nav-button { height: 38px; }
 }
 
 .nav-badge {
   position: absolute;
-  top: 8px;
-  right: 12px;
-  background: #e74c3c;
-  color: white;
+  top: 3px;
+  right: 2px;
+  min-width: 16px;
+  padding: 1px 4px;
+  border-radius: 8px;
+  background: var(--minium);
+  color: #fbeee9;
   font-size: 10px;
-  font-weight: bold;
-  padding: 2px 6px;
-  border-radius: 10px;
-  box-shadow: 0 2px 6px rgba(231, 76, 60, 0.5);
+  font-weight: 700;
+  line-height: 14px;
+  text-align: center;
+  box-shadow: 0 0 0 2px var(--umbra-deep);
 }
 
-/* Sidebar Footer */
-.legal-links {
-  display: flex;
-  justify-content: center;
-  gap: 4px;
-  padding: 6px 8px 4px;
-  flex-wrap: wrap;
-}
-
-.legal-links a {
-  font-size: 0.6rem;
-  color: #3a2e20;
-  text-decoration: none;
-  letter-spacing: 0.3px;
-  transition: color 0.2s;
-  font-family: var(--font-sans);
-}
-
-.legal-links a:hover { color: #6a5a40; }
-
-.legal-sep {
-  font-size: 0.6rem;
-  color: #2a2015;
-}
-
+/* Footer: avatar plus small actions, stacked */
 .sidebar-footer {
-  padding: 12px 12px 4px;
-  border-top: 2px solid var(--color-accent-gold);
+  width: 100%;
+  padding: 10px 0 12px;
+  border-top: 1px solid var(--umbra-line);
   display: flex;
   flex-direction: column;
+  align-items: center;
   gap: 8px;
-  background: linear-gradient(135deg, rgba(13, 11, 9, 0.95) 0%, rgba(26, 22, 18, 0.95) 100%);
-  box-shadow:
-    inset 0 1px 0 rgba(197, 160, 89, 0.3),
-    0 -2px 10px rgba(0, 0, 0, 0.5);
 }
 
 .footer-actions {
   display: flex;
-  flex-direction: row;
-  gap: 6px;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
 }
 
 .user-info-footer {
-  font-size: 10px;
-  color: var(--color-text-dim);
-  text-align: center;
-  padding: 4px 8px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2px;
   background: none;
   border: 1px solid transparent;
-  border-radius: 4px;
+  border-radius: 50%;
   cursor: pointer;
-  transition: border-color 0.2s, color 0.2s;
-  width: 100%;
+  transition: border-color 0.15s;
 }
 
 .user-info-footer:hover,
 .user-info-footer.active {
-  border-color: rgba(197, 160, 89, 0.4);
-  color: var(--color-accent-gold);
+  border-color: var(--bronze);
 }
 
 .username {
@@ -8462,7 +8368,7 @@ onBeforeUnmount(() => {
   display: block;
   font-size: 0.68rem;
   font-family: var(--font-sans);
-  color: var(--gold-light, #c5a059);
+  color: var(--gold-light, #b8863b);
   letter-spacing: 0.04em;
   text-transform: uppercase;
   opacity: 0.85;
@@ -8479,24 +8385,13 @@ onBeforeUnmount(() => {
 }
 
 /* ── Footer avatar ── */
-.user-info-footer {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
 .footer-avatar {
   width: 32px;
   height: 32px;
   border-radius: 50%;
   object-fit: cover;
-  border: 1px solid rgba(197,160,89,0.4);
+  border: 1px solid rgba(184, 134, 59,0.4);
   flex-shrink: 0;
-}
-.footer-user-text {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  min-width: 0;
 }
 
 /* ── Profile character card ── */
@@ -8506,7 +8401,7 @@ onBeforeUnmount(() => {
   align-items: center;
   gap: 10px;
   background: rgba(0,0,0,0.3);
-  border: 1px solid rgba(197,160,89,0.25);
+  border: 1px solid rgba(184, 134, 59,0.25);
   border-radius: 6px;
   padding: 14px 10px;
 }
@@ -8528,7 +8423,7 @@ onBeforeUnmount(() => {
   height: 160px;
   border-radius: 50%;
   object-fit: cover;
-  border: 3px solid rgba(197,160,89,0.5);
+  border: 3px solid rgba(184, 134, 59,0.5);
   display: block;
 }
 .prf-avatar-upload {
@@ -8555,9 +8450,9 @@ onBeforeUnmount(() => {
 .prf-upload-ok  { background: rgba(80,160,80,0.2);  color: #7ecf7e; border: 1px solid rgba(80,160,80,0.3); }
 .prf-upload-err { background: rgba(180,60,60,0.2);  color: #d98080; border: 1px solid rgba(180,60,60,0.3); }
 .prf-hero-info { flex: 1; min-width: 0; }
-.prf-name { font-size: 0.95rem; font-weight: 700; color: #e8d5b5; }
-.prf-rank { font-size: 0.72rem; color: #c5a059; font-style: italic; margin-top: 1px; }
-.prf-meta { font-size: 0.7rem; color: #a89875; margin-top: 2px; }
+.prf-name { font-size: 0.95rem; font-weight: 700; color: #e9dcc4; }
+.prf-rank { font-size: 0.72rem; color: #b8863b; font-style: italic; margin-top: 1px; }
+.prf-meta { font-size: 0.7rem; color: #9b8f7d; margin-top: 2px; }
 .prf-roles { display: flex; gap: 4px; flex-wrap: wrap; margin-top: 6px; }
 .prf-badge {
   font-size: 0.62rem;
@@ -8567,7 +8462,7 @@ onBeforeUnmount(() => {
   padding: 1px 5px;
   border-radius: 3px;
 }
-.prf-badge-leader { background: rgba(197,160,89,0.2); color: #c5a059; border: 1px solid rgba(197,160,89,0.4); }
+.prf-badge-leader { background: rgba(184, 134, 59,0.2); color: #b8863b; border: 1px solid rgba(184, 134, 59,0.4); }
 .prf-badge-captive { background: rgba(180,60,60,0.2); color: #d98080; border: 1px solid rgba(180,60,60,0.4); }
 
 .prf-stats {
@@ -8577,7 +8472,7 @@ onBeforeUnmount(() => {
 }
 .prf-stat {
   background: rgba(0,0,0,0.25);
-  border: 1px solid rgba(197,160,89,0.15);
+  border: 1px solid rgba(184, 134, 59,0.15);
   border-radius: 4px;
   padding: 5px 6px;
   display: flex;
@@ -8585,8 +8480,8 @@ onBeforeUnmount(() => {
   align-items: center;
   gap: 2px;
 }
-.prf-stat-label { font-size: 0.6rem; color: #a89875; text-transform: uppercase; letter-spacing: 0.5px; }
-.prf-stat-val   { font-size: 0.82rem; font-weight: 700; color: #e8d5b5; }
+.prf-stat-label { font-size: 0.6rem; color: #9b8f7d; text-transform: uppercase; letter-spacing: 0.5px; }
+.prf-stat-val   { font-size: 0.82rem; font-weight: 700; color: #e9dcc4; }
 .prf-stat-val--text { font-size: 0.72rem; font-weight: 600; text-align: center; line-height: 1.2; }
 .prf-health-green  { color: #6dbf67; }
 .prf-health-orange { color: #d4a44c; }
@@ -8595,10 +8490,10 @@ onBeforeUnmount(() => {
 .prf-section { display: flex; flex-direction: column; gap: 4px; }
 .prf-section-title {
   font-size: 0.65rem;
-  color: #a89875;
+  color: #9b8f7d;
   text-transform: uppercase;
   letter-spacing: 0.8px;
-  border-bottom: 1px solid rgba(197,160,89,0.15);
+  border-bottom: 1px solid rgba(184, 134, 59,0.15);
   padding-bottom: 3px;
 }
 .prf-list-item {
@@ -8606,38 +8501,38 @@ onBeforeUnmount(() => {
   justify-content: space-between;
   align-items: center;
   font-size: 0.78rem;
-  color: #e8d5b5;
+  color: #e9dcc4;
   padding: 2px 0;
 }
-.prf-list-sub { font-size: 0.7rem; color: #a89875; }
+.prf-list-sub { font-size: 0.7rem; color: #9b8f7d; }
 
 .prf-abilities { display: flex; flex-wrap: wrap; gap: 4px; }
 .prf-chip {
   font-size: 0.68rem;
   padding: 2px 7px;
-  background: rgba(197,160,89,0.12);
-  border: 1px solid rgba(197,160,89,0.3);
+  background: rgba(184, 134, 59,0.12);
+  border: 1px solid rgba(184, 134, 59,0.3);
   border-radius: 10px;
-  color: #c5a059;
+  color: #b8863b;
 }
 
 .profile-loading {
   font-size: 0.8rem;
-  color: #a89875;
+  color: #9b8f7d;
   text-align: center;
   padding: 20px 0;
 }
 
 .profile-info {
   background: rgba(0, 0, 0, 0.3);
-  border: 1px solid rgba(197, 160, 89, 0.2);
+  border: 1px solid rgba(184, 134, 59, 0.2);
   border-radius: 6px;
   padding: 12px 14px;
 }
 
 .profile-field-label {
   font-size: 0.72rem;
-  color: #a89875;
+  color: #9b8f7d;
   text-transform: uppercase;
   letter-spacing: 0.8px;
   margin-bottom: 4px;
@@ -8645,7 +8540,7 @@ onBeforeUnmount(() => {
 
 .profile-username {
   font-size: 0.95rem;
-  color: #e8d5b5;
+  color: #e9dcc4;
   font-family: monospace;
 }
 
@@ -8659,9 +8554,9 @@ onBeforeUnmount(() => {
   width: 100%;
   padding: 10px 12px;
   background: rgba(0, 0, 0, 0.4);
-  border: 1px solid rgba(197, 160, 89, 0.3);
+  border: 1px solid rgba(184, 134, 59, 0.3);
   border-radius: 6px;
-  color: #e8d5b5;
+  color: #e9dcc4;
   font-size: 0.95rem;
   font-family: var(--font-sans);
   transition: border-color 0.2s;
@@ -8669,27 +8564,27 @@ onBeforeUnmount(() => {
 
 .profile-input:focus {
   outline: none;
-  border-color: rgba(197, 160, 89, 0.7);
+  border-color: rgba(184, 134, 59, 0.7);
 }
 
 .profile-input--readonly {
   opacity: 0.6;
   cursor: default;
-  border-color: rgba(197, 160, 89, 0.15);
+  border-color: rgba(184, 134, 59, 0.15);
 }
 
 .profile-hint {
   font-size: 0.75rem;
-  color: #a89875;
+  color: #9b8f7d;
   line-height: 1.4;
 }
 
 .profile-save-button {
   padding: 10px 14px;
-  background: rgba(197, 160, 89, 0.15);
-  border: 1px solid rgba(197, 160, 89, 0.5);
+  background: rgba(184, 134, 59, 0.15);
+  border: 1px solid rgba(184, 134, 59, 0.5);
   border-radius: 6px;
-  color: #ffd700;
+  color: #e2b54a;
   font-size: 0.88rem;
   font-weight: 600;
   cursor: pointer;
@@ -8697,8 +8592,8 @@ onBeforeUnmount(() => {
 }
 
 .profile-save-button:hover:not(:disabled) {
-  background: rgba(197, 160, 89, 0.28);
-  border-color: rgba(197, 160, 89, 0.8);
+  background: rgba(184, 134, 59, 0.28);
+  border-color: rgba(184, 134, 59, 0.8);
 }
 
 .profile-save-button:disabled {
@@ -8710,31 +8605,30 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: center;
   justify-content: center;
-  flex: 1;
-  padding: 10px;
-  background: rgba(0, 0, 0, 0.3);
-  border: 1px solid var(--color-border);
-  border-radius: 4px;
-  color: var(--color-text-cream);
+  width: 40px;
+  height: 34px;
+  padding: 0;
+  background: transparent;
+  border: none;
+  border-radius: 6px;
+  color: #8a7e6c;
   cursor: pointer;
-  transition: all 0.3s ease;
-  text-decoration: none;
+  transition: background 0.15s ease, color 0.15s ease;
 }
 
-.footer-button:hover {
-  background: rgba(197, 160, 89, 0.2);
-  border-color: var(--color-accent-gold);
-  transform: translateY(-2px);
+.footer-button:hover,
+.footer-button.active {
+  background: var(--umbra);
+  color: var(--bone);
 }
 
 .footer-icon {
-  font-size: 20px;
-  filter: sepia(1) saturate(1.5) hue-rotate(5deg);
+  display: inline-flex;
+  line-height: 0;
 }
 
 .logout-button:hover {
-  background: rgba(231, 76, 60, 0.2);
-  border-color: #e74c3c;
+  color: var(--minium-text);
 }
 
 /* 2. SUBMENÚ: Gran tamaño y estilo pergamino oscuro */
@@ -8742,10 +8636,10 @@ onBeforeUnmount(() => {
 #context-panel,
 .context-panel {
   position: fixed;
-  left: 300px; /* Justo después del sidebar de 300px */
-  top: 0;
-  width: calc(50vw - 300px); /* Ocupa la mitad del espacio restante */
-  height: 100vh;
+  left: var(--rail-w);
+  top: var(--topbar-h);
+  width: clamp(420px, 36vw, 680px);
+  height: calc(100vh - var(--topbar-h));
   background: #1c1814; /* Marrón oscuro (estilo pergamino viejo) */
   background-image:
     url("data:image/svg+xml,%3Csvg width='100' height='100' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' /%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='100' height='100' filter='url(%23noise)' opacity='0.05'/%3E%3C/svg%3E");
@@ -8753,7 +8647,7 @@ onBeforeUnmount(() => {
   box-shadow: 10px 0 20px rgba(0, 0, 0, 0.5);
   z-index: 999;
   padding: 30px;
-  color: #e8d5b5; /* Texto crema legible */
+  color: #e9dcc4; /* Texto crema legible */
   overflow-y: auto;
   display: flex;
   flex-direction: column;
@@ -8768,13 +8662,13 @@ onBeforeUnmount(() => {
 .panel-header {
   padding: 20px;
   margin: -20px -20px 20px -20px; /* Extiende hasta los bordes */
-  border-bottom: 2px solid #c5a059;
+  border-bottom: 2px solid #b8863b;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  background: linear-gradient(135deg, #1a1612 0%, #0d0b09 100%);
+  background: linear-gradient(135deg, #2a211a 0%, #0d0b09 100%);
   box-shadow:
-    inset 0 -1px 0 rgba(197, 160, 89, 0.3),
+    inset 0 -1px 0 rgba(184, 134, 59, 0.3),
     0 2px 10px rgba(0, 0, 0, 0.5);
 }
 
@@ -8786,7 +8680,7 @@ onBeforeUnmount(() => {
   text-transform: uppercase;
   letter-spacing: 1.5px;
   text-shadow:
-    0 0 15px rgba(197, 160, 89, 0.6),
+    0 0 15px rgba(184, 134, 59, 0.6),
     0 2px 3px rgba(0, 0, 0, 0.9);
   font-weight: bold;
 }
@@ -8854,7 +8748,7 @@ onBeforeUnmount(() => {
   gap: 0;
   padding: 10px 16px;
   background: rgba(0,0,0,0.35);
-  border-bottom: 1px solid rgba(197,160,89,0.2);
+  border-bottom: 1px solid rgba(184, 134, 59,0.2);
 }
 .mkt-resource {
   display: flex;
@@ -8864,12 +8758,12 @@ onBeforeUnmount(() => {
   justify-content: center;
 }
 .mkt-res-icon  { font-size: 18px; }
-.mkt-res-value { font-size: 14px; font-weight: 700; color: #fbbf24; }
+.mkt-res-value { font-size: 14px; font-weight: 700; color: #e2b54a; }
 .mkt-res-label { font-size: 10px; color: #a89060; text-transform: uppercase; letter-spacing: 0.5px; }
 .mkt-res-divider {
   width: 1px;
   height: 28px;
-  background: rgba(197,160,89,0.25);
+  background: rgba(184, 134, 59,0.25);
   margin: 0 4px;
 }
 
@@ -8878,7 +8772,7 @@ onBeforeUnmount(() => {
   display: flex;
   gap: 0;
   padding: 10px 12px 0;
-  border-bottom: 1px solid rgba(197,160,89,0.15);
+  border-bottom: 1px solid rgba(184, 134, 59,0.15);
 }
 .mkt-tab {
   flex: 1;
@@ -8893,10 +8787,10 @@ onBeforeUnmount(() => {
   transition: color 0.15s, border-color 0.15s;
   letter-spacing: 0.3px;
 }
-.mkt-tab:hover { color: #c5a059; }
+.mkt-tab:hover { color: #b8863b; }
 .mkt-tab.active {
-  color: #fbbf24;
-  border-bottom-color: #c5a059;
+  color: #e2b54a;
+  border-bottom-color: #b8863b;
 }
 
 /* ── Content area ── */
@@ -8914,7 +8808,7 @@ onBeforeUnmount(() => {
   font-weight: 700;
   letter-spacing: 0.8px;
   text-transform: uppercase;
-  color: #c5a059;
+  color: #b8863b;
   display: flex;
   align-items: center;
   gap: 6px;
@@ -8926,8 +8820,8 @@ onBeforeUnmount(() => {
   justify-content: space-between;
 }
 .mkt-worker-badge {
-  background: rgba(197,160,89,0.2);
-  color: #c5a059;
+  background: rgba(184, 134, 59,0.2);
+  color: #b8863b;
   font-size: 10px;
   padding: 1px 6px;
   border-radius: 10px;
@@ -8937,7 +8831,7 @@ onBeforeUnmount(() => {
 /* ── Commodity card ── */
 .mkt-commodity-card {
   background: rgba(255,255,255,0.04);
-  border: 1px solid rgba(197,160,89,0.25);
+  border: 1px solid rgba(184, 134, 59,0.25);
   border-radius: 8px;
   padding: 12px;
   display: flex;
@@ -8956,9 +8850,9 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: center;
   justify-content: center;
-  background: rgba(197,160,89,0.12);
+  background: rgba(184, 134, 59,0.12);
   border-radius: 8px;
-  border: 1px solid rgba(197,160,89,0.25);
+  border: 1px solid rgba(184, 134, 59,0.25);
   flex-shrink: 0;
 }
 .mkt-commodity-meta {
@@ -8967,7 +8861,7 @@ onBeforeUnmount(() => {
   flex-direction: column;
   gap: 2px;
 }
-.mkt-commodity-name  { font-size: 14px; font-weight: 700; color: #e8d5b5; }
+.mkt-commodity-name  { font-size: 14px; font-weight: 700; color: #e9dcc4; }
 .mkt-commodity-stock { font-size: 11px; color: #7a6040; }
 
 .mkt-icon-btn {
@@ -8997,11 +8891,11 @@ onBeforeUnmount(() => {
   border-radius: 6px;
   gap: 2px;
 }
-.mkt-price-pill-buy  { background: rgba(248,113,113,0.1); border: 1px solid rgba(248,113,113,0.3); }
+.mkt-price-pill-buy  { background: rgba(224, 122, 99,0.1); border: 1px solid rgba(224, 122, 99,0.3); }
 .mkt-price-pill-sell { background: rgba(134,239,172,0.1); border: 1px solid rgba(134,239,172,0.3); }
 .mkt-price-pill-label { font-size: 10px; color: #7a6040; text-transform: uppercase; letter-spacing: 0.4px; }
-.mkt-price-pill-buy  .mkt-price-pill-value { color: #f87171; font-size: 13px; font-weight: 700; }
-.mkt-price-pill-sell .mkt-price-pill-value { color: #86efac; font-size: 13px; font-weight: 700; }
+.mkt-price-pill-buy  .mkt-price-pill-value { color: #e07a63; font-size: 13px; font-weight: 700; }
+.mkt-price-pill-sell .mkt-price-pill-value { color: #7cc0ac; font-size: 13px; font-weight: 700; }
 
 /* ── Quantity row ── */
 .mkt-qty-row {
@@ -9012,9 +8906,9 @@ onBeforeUnmount(() => {
 .mkt-qty-btn {
   width: 32px;
   height: 32px;
-  border: 1px solid rgba(197,160,89,0.4);
-  background: rgba(197,160,89,0.1);
-  color: #fbbf24;
+  border: 1px solid rgba(184, 134, 59,0.4);
+  background: rgba(184, 134, 59,0.1);
+  color: #e2b54a;
   border-radius: 6px;
   font-size: 18px;
   line-height: 1;
@@ -9025,20 +8919,20 @@ onBeforeUnmount(() => {
   align-items: center;
   justify-content: center;
 }
-.mkt-qty-btn:hover { background: rgba(197,160,89,0.22); }
+.mkt-qty-btn:hover { background: rgba(184, 134, 59,0.22); }
 .mkt-qty-input {
   flex: 1;
   padding: 6px 10px;
   background: rgba(0,0,0,0.4);
-  border: 1px solid rgba(197,160,89,0.35);
+  border: 1px solid rgba(184, 134, 59,0.35);
   border-radius: 6px;
-  color: #fbbf24;
+  color: #e2b54a;
   font-size: 14px;
   font-weight: 700;
   text-align: center;
   min-width: 0;
 }
-.mkt-qty-input:focus { outline: none; border-color: #c5a059; }
+.mkt-qty-input:focus { outline: none; border-color: #b8863b; }
 .mkt-qty-input::-webkit-inner-spin-button,
 .mkt-qty-input::-webkit-outer-spin-button { opacity: 0.4; }
 
@@ -9050,20 +8944,20 @@ onBeforeUnmount(() => {
   color: #7a6040;
   padding: 0 2px;
 }
-.mkt-totals strong { color: #fbbf24; }
+.mkt-totals strong { color: #e2b54a; }
 
 /* ── Select ── */
 .mkt-select {
   width: 100%;
   padding: 7px 10px;
   background: rgba(0,0,0,0.4);
-  border: 1px solid rgba(197,160,89,0.3);
+  border: 1px solid rgba(184, 134, 59,0.3);
   border-radius: 6px;
-  color: #e8d5b5;
+  color: #e9dcc4;
   font-size: 12px;
   cursor: pointer;
 }
-.mkt-select:focus { outline: none; border-color: #c5a059; }
+.mkt-select:focus { outline: none; border-color: #b8863b; }
 
 /* ── Action buttons ── */
 .mkt-action-row {
@@ -9096,7 +8990,7 @@ onBeforeUnmount(() => {
   gap: 10px;
   padding: 10px;
   background: rgba(255,255,255,0.04);
-  border: 1px solid rgba(197,160,89,0.2);
+  border: 1px solid rgba(184, 134, 59,0.2);
   border-radius: 8px;
 }
 .mkt-access-icon-wrap {
@@ -9106,7 +9000,7 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: center;
   justify-content: center;
-  background: rgba(197,160,89,0.1);
+  background: rgba(184, 134, 59,0.1);
   border-radius: 6px;
   flex-shrink: 0;
 }
@@ -9116,9 +9010,9 @@ onBeforeUnmount(() => {
   flex-direction: column;
   gap: 3px;
 }
-.mkt-access-name  { font-size: 13px; font-weight: 700; color: #e8d5b5; }
+.mkt-access-name  { font-size: 13px; font-weight: 700; color: #e9dcc4; }
 .mkt-access-desc  { font-size: 11px; color: #7a6040; line-height: 1.35; }
-.mkt-access-active-badge { font-size: 11px; color: #86efac; margin-top: 2px; }
+.mkt-access-active-badge { font-size: 11px; color: #7cc0ac; margin-top: 2px; }
 
 .mkt-access-action {
   display: flex;
@@ -9127,7 +9021,7 @@ onBeforeUnmount(() => {
   gap: 6px;
   flex-shrink: 0;
 }
-.mkt-access-cost { font-size: 11px; color: #fbbf24; font-weight: 600; white-space: nowrap; }
+.mkt-access-cost { font-size: 11px; color: #e2b54a; font-weight: 600; white-space: nowrap; }
 .mkt-unlock-btn {
   padding: 5px 10px;
   background: linear-gradient(135deg, #d97706, #b45309);
@@ -9149,16 +9043,16 @@ onBeforeUnmount(() => {
 .mkt-cancel-btn {
   padding: 5px 10px;
   background: transparent;
-  border: 1px solid rgba(248,113,113,0.5);
+  border: 1px solid rgba(224, 122, 99,0.5);
   border-radius: 5px;
-  color: #f87171;
+  color: #e07a63;
   font-size: 11px;
   font-weight: 700;
   cursor: pointer;
   transition: background 0.15s;
   white-space: nowrap;
 }
-.mkt-cancel-btn:hover:not(:disabled) { background: rgba(248,113,113,0.1); }
+.mkt-cancel-btn:hover:not(:disabled) { background: rgba(224, 122, 99,0.1); }
 .mkt-cancel-btn:disabled { opacity: 0.4; cursor: not-allowed; }
 
 /* ── Tipo trabajador grid ── */
@@ -9174,17 +9068,17 @@ onBeforeUnmount(() => {
   gap: 3px;
   padding: 8px 6px;
   background: rgba(0,0,0,0.3);
-  border: 1px solid rgba(197,160,89,0.25);
+  border: 1px solid rgba(184, 134, 59,0.25);
   border-radius: 7px;
-  color: #e8d5b5;
+  color: #e9dcc4;
   cursor: pointer;
   transition: background 0.15s, border-color 0.15s;
 }
-.mkt-wt-btn:hover { background: rgba(197,160,89,0.12); border-color: rgba(197,160,89,0.5); }
+.mkt-wt-btn:hover { background: rgba(184, 134, 59,0.12); border-color: rgba(184, 134, 59,0.5); }
 .mkt-wt-btn.active {
-  background: rgba(197,160,89,0.2);
-  border-color: #c5a059;
-  box-shadow: 0 0 0 1px rgba(197,160,89,0.3);
+  background: rgba(184, 134, 59,0.2);
+  border-color: #b8863b;
+  box-shadow: 0 0 0 1px rgba(184, 134, 59,0.3);
 }
 .mkt-wt-icon { font-size: 20px; }
 .mkt-wt-name { font-size: 11px; font-weight: 600; text-transform: capitalize; }
@@ -9202,7 +9096,7 @@ onBeforeUnmount(() => {
   gap: 0;
   padding: 8px 10px;
   background: rgba(255,255,255,0.04);
-  border: 1px solid rgba(197,160,89,0.18);
+  border: 1px solid rgba(184, 134, 59,0.18);
   border-radius: 7px;
   transition: border-color 0.2s, background 0.2s;
 }
@@ -9233,7 +9127,7 @@ onBeforeUnmount(() => {
   gap: 2px;
   min-width: 0;
 }
-.mkt-wc-name   { font-size: 12px; font-weight: 600; color: #e8d5b5; }
+.mkt-wc-name   { font-size: 12px; font-weight: 600; color: #e9dcc4; }
 .mkt-wc-loc    { font-size: 10px; color: #7a6040; }
 .mkt-wc-enroute { font-size: 10px; color: #34d399; }
 
@@ -9299,24 +9193,24 @@ onBeforeUnmount(() => {
   gap: 10px;
   padding: 8px 12px;
   background: rgba(255,255,255,0.04);
-  border: 1px solid rgba(197,160,89,0.25);
+  border: 1px solid rgba(184, 134, 59,0.25);
   border-radius: 8px;
   cursor: pointer;
   transition: background 0.15s, border-color 0.15s;
   text-align: left;
   width: 100%;
 }
-.mkt-loc-pill:hover:not(:disabled) { background: rgba(197,160,89,0.1); border-color: rgba(197,160,89,0.5); }
+.mkt-loc-pill:hover:not(:disabled) { background: rgba(184, 134, 59,0.1); border-color: rgba(184, 134, 59,0.5); }
 .mkt-loc-pill:disabled { opacity: 0.5; cursor: not-allowed; }
-.mkt-loc-pill--capital { border-color: rgba(251,191,36,0.4); }
-.mkt-loc-pill--capital:hover:not(:disabled) { background: rgba(251,191,36,0.08); border-color: rgba(251,191,36,0.6); }
-.mkt-loc-pill--damaged { border-color: rgba(248,113,113,0.3); }
+.mkt-loc-pill--capital { border-color: rgba(226, 181, 74,0.4); }
+.mkt-loc-pill--capital:hover:not(:disabled) { background: rgba(226, 181, 74,0.08); border-color: rgba(226, 181, 74,0.6); }
+.mkt-loc-pill--damaged { border-color: rgba(224, 122, 99,0.3); }
 .mkt-loc-pill--ruined  { border-color: rgba(107,114,128,0.4); opacity: 0.6; }
 .mkt-loc-icon { font-size: 18px; flex-shrink: 0; }
 .mkt-loc-info { flex: 1; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.mkt-loc-name { font-size: 13px; font-weight: 600; color: #e8d5b5; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mkt-loc-name { font-size: 13px; font-weight: 600; color: #e9dcc4; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .mkt-loc-cons { font-size: 10px; color: #7a6040; }
-.mkt-loc-cons--low { color: #f87171; }
+.mkt-loc-cons--low { color: #e07a63; }
 .mkt-loc-arrow { font-size: 16px; color: #7a6040; flex-shrink: 0; }
 
 /* ── Price bar (in sidebar Commerce tab) ── */
@@ -9327,11 +9221,11 @@ onBeforeUnmount(() => {
 }
 .mkt-reserve-chip {
   padding: 4px 8px;
-  background: rgba(251,191,36,0.1);
-  border: 1px solid rgba(251,191,36,0.25);
+  background: rgba(226, 181, 74,0.1);
+  border: 1px solid rgba(226, 181, 74,0.25);
   border-radius: 6px;
   font-size: 11px;
-  color: #fbbf24;
+  color: #e2b54a;
   white-space: nowrap;
   flex-shrink: 0;
 }
@@ -9355,8 +9249,8 @@ onBeforeUnmount(() => {
   line-height: 1.45;
   margin: 6px 0 0;
   padding: 6px 8px;
-  background: rgba(197,160,89,0.06);
-  border-left: 2px solid rgba(197,160,89,0.3);
+  background: rgba(184, 134, 59,0.06);
+  border-left: 2px solid rgba(184, 134, 59,0.3);
   border-radius: 0 4px 4px 0;
 }
 
@@ -9386,7 +9280,7 @@ onBeforeUnmount(() => {
 }
 .trade-panel {
   background: linear-gradient(180deg, #1c1208 0%, #160e05 100%);
-  border: 1px solid rgba(197,160,89,0.45);
+  border: 1px solid rgba(184, 134, 59,0.45);
   border-radius: 12px;
   width: 100%;
   max-width: 380px;
@@ -9403,17 +9297,17 @@ onBeforeUnmount(() => {
   gap: 10px;
   padding: 14px 16px;
   background: rgba(0,0,0,0.35);
-  border-bottom: 1px solid rgba(197,160,89,0.2);
+  border-bottom: 1px solid rgba(184, 134, 59,0.2);
 }
 .tp-header-icon { font-size: 22px; flex-shrink: 0; }
 .tp-header-info { flex: 1; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.tp-title  { font-size: 15px; font-weight: 700; color: #e8d5b5; }
+.tp-title  { font-size: 15px; font-weight: 700; color: #e9dcc4; }
 .tp-subtitle { font-size: 11px; color: #7a6040; }
 .tp-close {
   background: none; border: none; color: #7a6040; font-size: 16px;
   cursor: pointer; padding: 4px; border-radius: 4px; transition: color 0.15s; flex-shrink: 0;
 }
-.tp-close:hover { color: #fbbf24; }
+.tp-close:hover { color: #e2b54a; }
 
 /* Price row */
 .tp-price-row {
@@ -9424,15 +9318,15 @@ onBeforeUnmount(() => {
   flex: 1; display: flex; flex-direction: column; align-items: center;
   padding: 6px 8px; border-radius: 6px; gap: 2px;
 }
-.tp-price-pill--buy  { background: rgba(248,113,113,0.1); border: 1px solid rgba(248,113,113,0.3); }
+.tp-price-pill--buy  { background: rgba(224, 122, 99,0.1); border: 1px solid rgba(224, 122, 99,0.3); }
 .tp-price-pill--sell { background: rgba(134,239,172,0.1); border: 1px solid rgba(134,239,172,0.3); }
 .tp-price-label { font-size: 10px; color: #7a6040; text-transform: uppercase; letter-spacing: 0.4px; }
-.tp-price-pill--buy  .tp-price-value { color: #f87171; font-size: 13px; font-weight: 700; }
-.tp-price-pill--sell .tp-price-value { color: #86efac; font-size: 13px; font-weight: 700; }
+.tp-price-pill--buy  .tp-price-value { color: #e07a63; font-size: 13px; font-weight: 700; }
+.tp-price-pill--sell .tp-price-value { color: #7cc0ac; font-size: 13px; font-weight: 700; }
 .tp-reserve-chip {
-  padding: 4px 8px; background: rgba(251,191,36,0.1);
-  border: 1px solid rgba(251,191,36,0.25); border-radius: 6px;
-  font-size: 11px; color: #fbbf24; white-space: nowrap; flex-shrink: 0;
+  padding: 4px 8px; background: rgba(226, 181, 74,0.1);
+  border: 1px solid rgba(226, 181, 74,0.25); border-radius: 6px;
+  font-size: 11px; color: #e2b54a; white-space: nowrap; flex-shrink: 0;
 }
 .tp-loading { padding: 12px 16px; font-size: 12px; color: #7a6040; }
 
@@ -9441,25 +9335,25 @@ onBeforeUnmount(() => {
   display: flex; align-items: center; gap: 6px; padding: 0 16px;
 }
 .tp-qty-btn {
-  width: 34px; height: 34px; border: 1px solid rgba(197,160,89,0.4);
-  background: rgba(197,160,89,0.1); color: #fbbf24; border-radius: 6px;
+  width: 34px; height: 34px; border: 1px solid rgba(184, 134, 59,0.4);
+  background: rgba(184, 134, 59,0.1); color: #e2b54a; border-radius: 6px;
   font-size: 20px; cursor: pointer; transition: background 0.15s;
   display: flex; align-items: center; justify-content: center; flex-shrink: 0;
 }
-.tp-qty-btn:hover { background: rgba(197,160,89,0.22); }
+.tp-qty-btn:hover { background: rgba(184, 134, 59,0.22); }
 .tp-qty-input {
   flex: 1; padding: 7px 10px; background: rgba(0,0,0,0.4);
-  border: 1px solid rgba(197,160,89,0.35); border-radius: 6px;
-  color: #fbbf24; font-size: 15px; font-weight: 700; text-align: center; min-width: 0;
+  border: 1px solid rgba(184, 134, 59,0.35); border-radius: 6px;
+  color: #e2b54a; font-size: 15px; font-weight: 700; text-align: center; min-width: 0;
 }
-.tp-qty-input:focus { outline: none; border-color: #c5a059; }
+.tp-qty-input:focus { outline: none; border-color: #b8863b; }
 
 /* Totals */
 .tp-totals {
   display: flex; justify-content: space-between;
   font-size: 11px; color: #7a6040; padding: 6px 18px 0;
 }
-.tp-totals strong { color: #fbbf24; }
+.tp-totals strong { color: #e2b54a; }
 
 /* Action row */
 .tp-action-row {
@@ -9479,11 +9373,11 @@ onBeforeUnmount(() => {
 /* Workers section */
 .tp-workers-section {
   padding: 12px 16px;
-  border-top: 1px solid rgba(197,160,89,0.15);
+  border-top: 1px solid rgba(184, 134, 59,0.15);
 }
 .tp-section-label {
   font-size: 10px; font-weight: 700; letter-spacing: 0.8px;
-  text-transform: uppercase; color: #c5a059; margin-bottom: 8px;
+  text-transform: uppercase; color: #b8863b; margin-bottom: 8px;
 }
 .tp-workers-empty { font-size: 11px; color: #7a6040; text-align: center; padding: 6px 0; }
 .tp-workers-list  { display: flex; flex-direction: column; gap: 4px; }
@@ -9493,7 +9387,7 @@ onBeforeUnmount(() => {
   border-radius: 6px; font-size: 12px;
 }
 .tp-worker-icon   { font-size: 16px; flex-shrink: 0; }
-.tp-worker-name   { flex: 1; color: #e8d5b5; font-weight: 600; }
+.tp-worker-name   { flex: 1; color: #e9dcc4; font-weight: 600; }
 .tp-worker-enroute { font-size: 10px; color: #34d399; }
 .tp-worker-idle   { font-size: 10px; color: #7a6040; }
 
@@ -9503,9 +9397,9 @@ onBeforeUnmount(() => {
   line-height: 1.45;
   margin: 0;
   padding: 6px 16px 8px;
-  border-left: 2px solid rgba(197,160,89,0.3);
+  border-left: 2px solid rgba(184, 134, 59,0.3);
   margin: 0 16px 4px;
-  background: rgba(197,160,89,0.05);
+  background: rgba(184, 134, 59,0.05);
   border-radius: 0 4px 4px 0;
 }
 .tp-market-bonuses {
@@ -9538,7 +9432,7 @@ onBeforeUnmount(() => {
 /* Hire section */
 .tp-hire-section {
   padding: 12px 16px;
-  border-top: 1px solid rgba(197,160,89,0.15);
+  border-top: 1px solid rgba(184, 134, 59,0.15);
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -9555,14 +9449,14 @@ onBeforeUnmount(() => {
   gap: 2px;
   padding: 7px 6px;
   background: rgba(0,0,0,0.3);
-  border: 1px solid rgba(197,160,89,0.25);
+  border: 1px solid rgba(184, 134, 59,0.25);
   border-radius: 7px;
-  color: #e8d5b5;
+  color: #e9dcc4;
   cursor: pointer;
   transition: background 0.15s, border-color 0.15s;
 }
-.tp-wt-btn:hover { background: rgba(197,160,89,0.12); border-color: rgba(197,160,89,0.5); }
-.tp-wt-btn.active { background: rgba(197,160,89,0.2); border-color: #c5a059; }
+.tp-wt-btn:hover { background: rgba(184, 134, 59,0.12); border-color: rgba(184, 134, 59,0.5); }
+.tp-wt-btn.active { background: rgba(184, 134, 59,0.2); border-color: #b8863b; }
 .tp-wt-icon { font-size: 18px; }
 .tp-wt-name { font-size: 11px; font-weight: 600; }
 .tp-wt-cost { font-size: 10px; color: #7a6040; }
@@ -9615,7 +9509,7 @@ onBeforeUnmount(() => {
   padding-bottom: 8px;
   font-weight: 600;
   text-shadow:
-    0 0 10px rgba(197, 160, 89, 0.4),
+    0 0 10px rgba(184, 134, 59, 0.4),
     0 1px 2px rgba(0, 0, 0, 0.8);
 }
 
@@ -9645,7 +9539,7 @@ onBeforeUnmount(() => {
 }
 
 .legend-item:hover {
-  background: rgba(197, 160, 89, 0.1);
+  background: rgba(184, 134, 59, 0.1);
 }
 
 .legend-color-circle {
@@ -9654,7 +9548,7 @@ onBeforeUnmount(() => {
   border-radius: 50%;
   border: 2px solid var(--color-accent-gold);
   flex-shrink: 0;
-  box-shadow: 0 2px 6px rgba(197, 160, 89, 0.4);
+  box-shadow: 0 2px 6px rgba(184, 134, 59, 0.4);
 }
 
 .legend-info {
@@ -9667,14 +9561,14 @@ onBeforeUnmount(() => {
 .legend-name {
   font-size: 13px;
   color: var(--color-text-cream);
-  font-family: 'Inter', sans-serif;
+  font-family: 'Alegreya Sans', 'Segoe UI', sans-serif;
   font-weight: 600;
 }
 
 .legend-capacity {
   font-size: 11px;
   color: var(--color-text-dim);
-  font-family: 'Inter', sans-serif;
+  font-family: 'Alegreya Sans', 'Segoe UI', sans-serif;
 }
 
 /* Toggle Controls */
@@ -9695,7 +9589,7 @@ onBeforeUnmount(() => {
 }
 
 .toggle-label:hover {
-  background: rgba(197, 160, 89, 0.1);
+  background: rgba(184, 134, 59, 0.1);
 }
 
 .toggle-checkbox {
@@ -9770,13 +9664,13 @@ onBeforeUnmount(() => {
   border-radius: 50%;
   background: var(--color-accent-gold);
   cursor: pointer;
-  box-shadow: 0 2px 6px rgba(197, 160, 89, 0.5);
+  box-shadow: 0 2px 6px rgba(184, 134, 59, 0.5);
   transition: all 0.2s ease;
 }
 
 .opacity-slider::-webkit-slider-thumb:hover {
   transform: scale(1.2);
-  box-shadow: 0 3px 8px rgba(197, 160, 89, 0.7);
+  box-shadow: 0 3px 8px rgba(184, 134, 59, 0.7);
 }
 
 .opacity-slider::-moz-range-thumb {
@@ -9786,13 +9680,13 @@ onBeforeUnmount(() => {
   background: var(--color-accent-gold);
   cursor: pointer;
   border: none;
-  box-shadow: 0 2px 6px rgba(197, 160, 89, 0.5);
+  box-shadow: 0 2px 6px rgba(184, 134, 59, 0.5);
   transition: all 0.2s ease;
 }
 
 .opacity-slider::-moz-range-thumb:hover {
   transform: scale(1.2);
-  box-shadow: 0 3px 8px rgba(197, 160, 89, 0.7);
+  box-shadow: 0 3px 8px rgba(184, 134, 59, 0.7);
 }
 
 .slider-label {
@@ -9806,7 +9700,7 @@ onBeforeUnmount(() => {
   font-size: 13px;
   font-weight: bold;
   color: var(--color-accent-gold);
-  font-family: 'Inter', sans-serif;
+  font-family: 'Alegreya Sans', 'Segoe UI', sans-serif;
   min-width: 40px;
   text-align: right;
 }
@@ -9847,7 +9741,7 @@ onBeforeUnmount(() => {
   font-size: 13px;
   color: var(--color-accent-gold);
   font-weight: bold;
-  font-family: 'Inter', sans-serif;
+  font-family: 'Alegreya Sans', 'Segoe UI', sans-serif;
 }
 
 .telemetry-h3 {
@@ -9893,7 +9787,7 @@ onBeforeUnmount(() => {
 .search-input:focus {
   outline: none;
   border-color: var(--color-accent-gold);
-  box-shadow: 0 0 8px rgba(197, 160, 89, 0.3);
+  box-shadow: 0 0 8px rgba(184, 134, 59, 0.3);
 }
 
 .search-button {
@@ -9904,13 +9798,13 @@ onBeforeUnmount(() => {
   font-size: 16px;
   cursor: pointer;
   transition: all 0.3s ease;
-  box-shadow: 0 2px 8px rgba(197, 160, 89, 0.4);
+  box-shadow: 0 2px 8px rgba(184, 134, 59, 0.4);
 }
 
 .search-button:hover {
   background: var(--color-hover);
   transform: translateY(-2px);
-  box-shadow: 0 4px 12px rgba(197, 160, 89, 0.6);
+  box-shadow: 0 4px 12px rgba(184, 134, 59, 0.6);
 }
 
 .capital-button {
@@ -9929,9 +9823,9 @@ onBeforeUnmount(() => {
 }
 
 .capital-button:hover {
-  background: rgba(197, 160, 89, 0.2);
+  background: rgba(184, 134, 59, 0.2);
   transform: translateY(-2px);
-  box-shadow: 0 4px 12px rgba(197, 160, 89, 0.3);
+  box-shadow: 0 4px 12px rgba(184, 134, 59, 0.3);
 }
 
 /* Kingdom Panel - Fiefs List */
@@ -9967,10 +9861,10 @@ onBeforeUnmount(() => {
 }
 
 .fief-card:hover {
-  background: rgba(197, 160, 89, 0.15);
+  background: rgba(184, 134, 59, 0.15);
   border-color: var(--color-accent-gold);
   transform: translateY(-2px);
-  box-shadow: 0 4px 12px rgba(197, 160, 89, 0.3);
+  box-shadow: 0 4px 12px rgba(184, 134, 59, 0.3);
 }
 
 .fief-card.fief-low-food {
@@ -10029,7 +9923,7 @@ onBeforeUnmount(() => {
 }
 
 .fief-autonomy--ok {
-  color: #6fcf97;
+  color: #7cc0ac;
 }
 
 .fief-autonomy--low {
@@ -10075,7 +9969,7 @@ onBeforeUnmount(() => {
 .kingdom-action-btn {
   flex: 1;
   padding: 12px 20px;
-  background: rgba(197, 160, 89, 0.15);
+  background: rgba(184, 134, 59, 0.15);
   border: 2px solid var(--color-accent-gold);
   border-radius: 4px;
   color: var(--color-accent-gold);
@@ -10090,105 +9984,16 @@ onBeforeUnmount(() => {
 
 .kingdom-content {
   display: flex !important;
-  flex-direction: row !important;
+  flex-direction: column !important;
   padding: 0 !important;
   overflow: hidden !important;
-  height: calc(100% - 70px) !important;
-}
-
-.kingdom-sidebar {
-  width: 250px;
-  background: rgba(0, 0, 0, 0.4);
-  border-right: 2px solid var(--color-accent-gold);
-  padding: 20px;
-  display: flex;
-  flex-direction: column;
-  gap: 24px;
-  overflow-y: auto;
-}
-
-.sidebar-section {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-
-.sidebar-subtitle {
-  font-family: var(--font-serif);
-  color: var(--color-accent-gold);
-  font-size: 14px;
-  text-transform: uppercase;
-  letter-spacing: 1px;
-  border-bottom: 1px solid var(--color-border);
-  padding-bottom: 5px;
-}
-
-.kingdom-actions-vertical {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-
-.kingdom-action-btn-sidebar {
-  width: 100%;
-  padding: 12px;
-  background: rgba(197, 160, 89, 0.1);
-  border: 1px solid var(--color-accent-gold);
-  border-radius: 4px;
-  color: var(--color-accent-gold);
-  font-family: 'Cinzel', serif;
-  font-size: 13px;
-  cursor: pointer;
-  transition: all 0.3s ease;
-  text-align: left;
-}
-
-.kingdom-action-btn-sidebar:hover {
-  background: rgba(197, 160, 89, 0.2);
-  transform: translateX(5px);
-}
-
-.kingdom-filters-vertical {
-  display: flex;
-  flex-direction: column;
-  gap: 15px;
-}
-
-.filter-group {
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-}
-
-.filter-group label {
-  font-size: 12px;
-  color: var(--color-text-dim);
-}
-
-.kingdom-filter-input-sidebar {
-  padding: 10px;
-  background: rgba(0, 0, 0, 0.5);
-  border: 1px solid var(--color-border);
-  border-radius: 4px;
-  color: var(--color-text-cream);
-  font-size: 13px;
-}
-
-.kingdom-filter-input-sidebar:focus {
-  border-color: var(--color-accent-gold);
-  outline: none;
-}
-
-.kingdom-summary p {
-  font-size: 13px;
-  margin: 5px 0;
-  color: var(--color-text-cream);
+  min-height: 0;
 }
 
 .kingdom-table-wrapper {
   flex: 1;
   overflow-y: auto;
-  padding: 0;
+  padding: 0 2px 0 0;
   position: relative;
 }
 
@@ -10201,7 +10006,7 @@ onBeforeUnmount(() => {
 .kingdom-table thead th {
   position: sticky;
   top: 0;
-  background: #1a1612;
+  background: #2a211a;
   z-index: 10;
   padding: 12px 6px;
   border-bottom: 2px solid var(--color-accent-gold);
@@ -10218,12 +10023,12 @@ onBeforeUnmount(() => {
 }
 
 .kingdom-table th.th-abbr {
-  border-bottom: 1px dotted rgba(232, 213, 181, 0.5);
+  border-bottom: 1px dotted rgba(233, 220, 196, 0.5);
   cursor: help;
 }
 
 .kingdom-table th:hover {
-  background: rgba(197, 160, 89, 0.15);
+  background: rgba(184, 134, 59, 0.15);
 }
 
 .kingdom-row {
@@ -10233,14 +10038,14 @@ onBeforeUnmount(() => {
 }
 
 .kingdom-row:hover {
-  background: rgba(197, 160, 89, 0.1);
+  background: rgba(184, 134, 59, 0.1);
 }
 
 .kingdom-row td {
   padding: 10px 6px;
   font-size: 12px;
   color: var(--color-text-cream);
-  border-bottom: 1px solid rgba(197, 160, 89, 0.1);
+  border-bottom: 1px solid rgba(184, 134, 59, 0.1);
   white-space: nowrap;
 }
 
@@ -10255,13 +10060,13 @@ onBeforeUnmount(() => {
 }
 
 .kingdom-table-wrapper::-webkit-scrollbar-thumb {
-  background: linear-gradient(180deg, #c5a059 0%, #8B6914 100%);
+  background: linear-gradient(180deg, #b8863b 0%, #8B6914 100%);
   border-radius: 6px;
-  border: 2px solid #1a1612;
+  border: 2px solid #2a211a;
 }
 
 .kingdom-table-wrapper::-webkit-scrollbar-thumb:hover {
-  background: linear-gradient(180deg, #d4b06a 0%, #c5a059 100%);
+  background: linear-gradient(180deg, #d9a75a 0%, #b8863b 100%);
 }
 
 .kingdom-cell-name {
@@ -10399,17 +10204,17 @@ onBeforeUnmount(() => {
 }
 
 .message-card:hover {
-  background: rgba(197, 160, 89, 0.1);
+  background: rgba(184, 134, 59, 0.1);
   border-color: var(--color-accent-gold);
 }
 
 .message-card.message-unread {
   border-left: 4px solid var(--color-accent-gold);
-  background: rgba(197, 160, 89, 0.05);
+  background: rgba(184, 134, 59, 0.05);
 }
 
 .message-card.message-selected {
-  background: rgba(197, 160, 89, 0.2);
+  background: rgba(184, 134, 59, 0.2);
   border-color: var(--color-accent-gold);
 }
 
@@ -10525,13 +10330,13 @@ onBeforeUnmount(() => {
   transition: all 0.3s ease;
   text-transform: uppercase;
   letter-spacing: 0.5px;
-  box-shadow: 0 2px 8px rgba(197, 160, 89, 0.4);
+  box-shadow: 0 2px 8px rgba(184, 134, 59, 0.4);
 }
 
 .message-map-button:hover {
   background: var(--color-hover);
   transform: translateY(-2px);
-  box-shadow: 0 4px 12px rgba(197, 160, 89, 0.6);
+  box-shadow: 0 4px 12px rgba(184, 134, 59, 0.6);
 }
 
 .old-legend-items {
@@ -10763,7 +10568,7 @@ onBeforeUnmount(() => {
 
 .search-input:focus {
   outline: none;
-  border-color: #4CAF50;
+  border-color: #4f8f7f;
 }
 
 .search-input::placeholder {
@@ -10774,7 +10579,7 @@ onBeforeUnmount(() => {
 .search-button {
   padding: 4px 10px;
   height: 26px;
-  background: linear-gradient(135deg, #4CAF50 0%, #45a049 100%);
+  background: linear-gradient(135deg, #4f8f7f 0%, #45a049 100%);
   border: none;
   border-radius: 3px;
   color: white;
@@ -10800,7 +10605,7 @@ onBeforeUnmount(() => {
   width: 100%;
   padding: 6px 12px;
   height: 30px;
-  background: linear-gradient(135deg, #FFD700 0%, #FFC107 100%);
+  background: linear-gradient(135deg, #e2b54a 0%, #FFC107 100%);
   border: 2px solid #FF8F00;
   border-radius: 3px;
   color: #5D4E37;
@@ -10821,7 +10626,7 @@ onBeforeUnmount(() => {
 
 .capital-link:hover {
   transform: translateY(-2px);
-  box-shadow: 0 4px 12px rgba(255, 215, 0, 0.4);
+  box-shadow: 0 4px 12px rgba(226, 181, 74, 0.4);
   background: linear-gradient(135deg, #FFE44D 0%, #FFD54F 100%);
 }
 
@@ -10863,7 +10668,7 @@ onBeforeUnmount(() => {
 }
 
 .spinner {
-  border: 4px solid rgba(197, 160, 89, 0.2);
+  border: 4px solid rgba(184, 134, 59, 0.2);
   border-top: 4px solid var(--color-accent-gold);
   border-radius: 50%;
   width: 50px;
@@ -10933,7 +10738,7 @@ onBeforeUnmount(() => {
 
 :deep(.capital-icon-emoji) {
   font-size: 28px; /* Larger than regular buildings */
-  filter: drop-shadow(0 0 3px #ffd700) drop-shadow(0 2px 5px rgba(0, 0, 0, 0.6));
+  filter: drop-shadow(0 0 3px #e2b54a) drop-shadow(0 2px 5px rgba(0, 0, 0, 0.6));
   transition: transform 0.2s ease;
   animation: pulse-crown 2s ease-in-out infinite;
 }
@@ -10950,11 +10755,11 @@ onBeforeUnmount(() => {
 :deep(.capital-marker:hover .capital-icon-emoji) {
   transform: scale(1.4);
   cursor: pointer;
-  filter: drop-shadow(0 0 5px #ffd700) drop-shadow(0 3px 6px rgba(0, 0, 0, 0.8));
+  filter: drop-shadow(0 0 5px #e2b54a) drop-shadow(0 3px 6px rgba(0, 0, 0, 0.8));
 }
 
 :deep(.capital-tooltip) {
-  background: linear-gradient(135deg, #ffd700 0%, #ffed4e 100%) !important;
+  background: linear-gradient(135deg, #e2b54a 0%, #ffed4e 100%) !important;
   border: 2px solid #daa520 !important;
   box-shadow: 0 3px 6px rgba(0, 0, 0, 0.4) !important;
   padding: 6px 12px !important;
@@ -11077,7 +10882,8 @@ onBeforeUnmount(() => {
 
   /* Ocultar sidebar completo */
   #main-sidebar,
-  .main-sidebar {
+  .main-sidebar,
+  .top-bar {
     display: none !important;
   }
 
@@ -11095,8 +10901,8 @@ onBeforeUnmount(() => {
     left: 0;
     right: 0;
     height: 48px;
-    background: #110f0d;
-    border-bottom: 2px solid #c5a059;
+    background: #2a211a;
+    border-bottom: 2px solid #b8863b;
     z-index: 1100;
     padding: 0 10px;
     gap: 8px;
@@ -11112,8 +10918,8 @@ onBeforeUnmount(() => {
     width: 36px;
     height: 36px;
     padding: 6px;
-    background: rgba(197,160,89,0.1);
-    border: 1px solid #c5a059;
+    background: rgba(184, 134, 59,0.1);
+    border: 1px solid #b8863b;
     border-radius: 4px;
     cursor: pointer;
     flex-shrink: 0;
@@ -11122,7 +10928,7 @@ onBeforeUnmount(() => {
     display: block;
     width: 100%;
     height: 2px;
-    background: #c5a059;
+    background: #b8863b;
     border-radius: 2px;
     transition: transform 0.2s, opacity 0.2s;
   }
@@ -11141,20 +10947,20 @@ onBeforeUnmount(() => {
   }
   .mobile-date {
     font-size: 0.7rem;
-    color: #9ca3af;
+    color: #9b8f7d;
     line-height: 1;
   }
   .mobile-gold {
     font-size: 0.95rem;
     font-weight: bold;
-    color: #c5a059;
+    color: #b8863b;
     line-height: 1;
   }
 
   /* Right: house name */
   .mobile-topbar-right {
     font-size: 0.75rem;
-    color: #e8d5b5;
+    color: #e9dcc4;
     max-width: 110px;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -11181,8 +10987,8 @@ onBeforeUnmount(() => {
     left: 0;
     width: 280px;
     height: 100vh;
-    background: #110f0d;
-    border-right: 2px solid #c5a059;
+    background: #2a211a;
+    border-right: 2px solid #b8863b;
     z-index: 1200;
     transform: translateX(-100%);
     transition: transform 0.25s ease;
@@ -11197,16 +11003,16 @@ onBeforeUnmount(() => {
     align-items: center;
     justify-content: space-between;
     padding: 14px 16px;
-    border-bottom: 1px solid #c5a059;
+    border-bottom: 1px solid #b8863b;
     font-size: 1rem;
-    color: #c5a059;
+    color: #b8863b;
     font-weight: bold;
     flex-shrink: 0;
   }
   .mobile-drawer-close {
     background: none;
     border: none;
-    color: #9ca3af;
+    color: #9b8f7d;
     font-size: 1.1rem;
     cursor: pointer;
     padding: 4px 8px;
@@ -11226,7 +11032,7 @@ onBeforeUnmount(() => {
     padding: 13px 20px;
     background: none;
     border: none;
-    color: #e8d5b5;
+    color: #e9dcc4;
     font-size: 0.95rem;
     text-align: left;
     cursor: pointer;
@@ -11235,8 +11041,8 @@ onBeforeUnmount(() => {
   }
   .mobile-drawer-btn:active,
   .mobile-drawer-btn:hover {
-    background: rgba(197,160,89,0.12);
-    color: #c5a059;
+    background: rgba(184, 134, 59,0.12);
+    color: #b8863b;
   }
   .mobile-drawer-btn span:first-child {
     font-size: 1.2rem;
@@ -11264,7 +11070,7 @@ onBeforeUnmount(() => {
   }
 
   .mobile-drawer-logout {
-    color: #f87171;
+    color: #e07a63;
   }
   .mobile-drawer-logout:hover {
     background: rgba(185,28,28,0.15);
@@ -11320,40 +11126,10 @@ onBeforeUnmount(() => {
     overflow-y: visible !important;
   }
 
-  /* ── Kingdom/Imperium: sidebar lateral → pestañas arriba ─────── */
+  /* ── Kingdom/Imperium ─────── */
   .kingdom-content {
-    flex-direction: column !important;
     height: auto !important;
     overflow: visible !important;
-  }
-
-  .kingdom-sidebar {
-    width: 100% !important;
-    border-right: none !important;
-    border-bottom: 2px solid var(--color-accent-gold) !important;
-    flex-direction: row !important;
-    flex-wrap: wrap !important;
-    gap: 8px !important;
-    padding: 12px !important;
-    overflow-y: visible !important;
-  }
-
-  /* Ocultar el bloque de estadísticas en la sidebar en móvil */
-  .kingdom-sidebar .sidebar-section:not(:first-child) {
-    display: none !important;
-  }
-
-  .kingdom-sidebar .kingdom-actions-vertical {
-    flex-direction: row !important;
-    flex-wrap: wrap !important;
-    gap: 6px !important;
-  }
-
-  .kingdom-action-btn-sidebar {
-    flex: 1 1 auto !important;
-    min-width: 0 !important;
-    padding: 8px 10px !important;
-    font-size: 0.8rem !important;
   }
 
   .kingdom-main {
@@ -11465,7 +11241,7 @@ onBeforeUnmount(() => {
   border: 2px solid var(--color-accent-gold);
   border-radius: 6px;
   padding: 10px 18px;
-  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.6), inset 0 1px 0 rgba(197, 160, 89, 0.2);
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.6), inset 0 1px 0 rgba(184, 134, 59, 0.2);
   z-index: 1001;
   display: flex;
   align-items: center;
@@ -11483,7 +11259,7 @@ onBeforeUnmount(() => {
   font-size: 24px;
   font-weight: 700;
   color: var(--color-accent-gold);
-  text-shadow: 0 0 8px rgba(197, 160, 89, 0.4);
+  text-shadow: 0 0 8px rgba(184, 134, 59, 0.4);
   font-family: var(--font-sans);
 }
 
@@ -11504,7 +11280,7 @@ onBeforeUnmount(() => {
   border: 2px solid var(--color-accent-gold);
   border-radius: 6px;
   padding: 14px 18px;
-  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.6), inset 0 1px 0 rgba(197, 160, 89, 0.15);
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.6), inset 0 1px 0 rgba(184, 134, 59, 0.15);
   z-index: 1001;
   font-family: var(--font-serif);
   min-width: 220px;
@@ -11542,7 +11318,7 @@ onBeforeUnmount(() => {
   font-size: 13px;
   font-weight: 700;
   color: var(--color-text-cream);
-  text-shadow: 0 0 6px rgba(232, 213, 181, 0.3);
+  text-shadow: 0 0 6px rgba(233, 220, 196, 0.3);
   font-family: var(--font-sans);
 }
 
@@ -11550,7 +11326,7 @@ onBeforeUnmount(() => {
   font-size: 14px;
   font-weight: 700;
   color: var(--color-accent-gold);
-  text-shadow: 0 0 8px rgba(197, 160, 89, 0.4);
+  text-shadow: 0 0 8px rgba(184, 134, 59, 0.4);
   letter-spacing: 0.3px;
 }
 
@@ -11570,14 +11346,14 @@ onBeforeUnmount(() => {
   color: #c9a668;
   line-height: 1.4;
   text-shadow: 1px 1px 2px rgba(0, 0, 0, 0.5);
-  font-family: 'Georgia', serif;
+  font-family: 'Alegreya Sans', 'Segoe UI', sans-serif;
 }
 
 /* Server Sync Info */
 .server-time-info {
   padding: 8px 12px;
-  background: rgba(76, 175, 80, 0.1);
-  border: 1px solid rgba(76, 175, 80, 0.3);
+  background: rgba(79, 143, 127, 0.1);
+  border: 1px solid rgba(79, 143, 127, 0.3);
   border-radius: 4px;
   margin-top: 10px;
 }
@@ -11587,7 +11363,7 @@ onBeforeUnmount(() => {
   align-items: center;
   gap: 8px;
   font-size: 11px;
-  color: #4CAF50;
+  color: #4f8f7f;
 }
 
 .sync-icon {
@@ -11634,13 +11410,13 @@ onBeforeUnmount(() => {
 .fiefs-header h3 {
   margin: 0;
   font-size: 14px;
-  color: #f4e4bc;
+  color: #efe3c8;
   text-shadow: 1px 1px 2px rgba(0, 0, 0, 0.5);
 }
 
 .fiefs-count {
   background: #8B0000;
-  color: #f4e4bc;
+  color: #efe3c8;
   padding: 2px 8px;
   border-radius: 10px;
   font-size: 11px;
@@ -11681,7 +11457,7 @@ onBeforeUnmount(() => {
 .fief-name {
   font-size: 12px;
   font-weight: bold;
-  color: #f4e4bc;
+  color: #efe3c8;
   margin-bottom: 3px;
   white-space: nowrap;
   overflow: hidden;
@@ -11714,7 +11490,7 @@ onBeforeUnmount(() => {
 .fief-value {
   font-size: 11px;
   font-weight: bold;
-  color: #f4e4bc;
+  color: #efe3c8;
 }
 
 /* Food alert - red text when low */
@@ -11755,7 +11531,7 @@ onBeforeUnmount(() => {
   background: var(--color-bg-dark);
   border: 2px solid var(--color-accent-gold);
   border-radius: 6px;
-  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.6), inset 0 1px 0 rgba(197, 160, 89, 0.15);
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.6), inset 0 1px 0 rgba(184, 134, 59, 0.15);
   backdrop-filter: blur(10px);
   z-index: 999;
   display: flex;
@@ -11850,7 +11626,7 @@ onBeforeUnmount(() => {
 .message-subject {
   font-size: 12px;
   font-weight: bold;
-  color: #f4e4bc;
+  color: #efe3c8;
   margin-bottom: 4px;
 }
 
@@ -11979,7 +11755,7 @@ onBeforeUnmount(() => {
   padding: 4px 8px;
   background: rgba(0, 0, 0, 0.2);
   border-radius: 4px;
-  font-family: 'Georgia', serif;
+  font-family: 'Alegreya Sans', 'Segoe UI', sans-serif;
 }
 
 /* Message Detail Panel */
@@ -12058,7 +11834,7 @@ onBeforeUnmount(() => {
 
 .message-detail-subject {
   font-size: 18px;
-  color: #f4e4bc;
+  color: #efe3c8;
   margin: 0 0 15px 0;
   font-weight: bold;
 }
@@ -12137,7 +11913,7 @@ onBeforeUnmount(() => {
   top: 50%;
   left: 50%;
   transform: translate(-50%, -50%) scale(0.5);
-  background: linear-gradient(135deg, #FFD700 0%, #FFA500 100%);
+  background: linear-gradient(135deg, #e2b54a 0%, #FFA500 100%);
   border: 4px solid #8B4513;
   border-radius: 12px;
   padding: 30px 40px;
@@ -12197,7 +11973,7 @@ onBeforeUnmount(() => {
   box-shadow:
     0 8px 30px rgba(0, 0, 0, 0.8),
     inset 0 0 20px rgba(0, 0, 0, 0.5),
-    inset 0 1px 0 rgba(197, 160, 89, 0.2);
+    inset 0 1px 0 rgba(184, 134, 59, 0.2);
   z-index: 1100;
   overflow: hidden;
 }
@@ -12291,13 +12067,13 @@ onBeforeUnmount(() => {
   background: var(--color-accent-gold);
   color: var(--color-bg-dark);
   border-color: var(--color-accent-gold);
-  box-shadow: 0 4px 12px rgba(197, 160, 89, 0.4);
+  box-shadow: 0 4px 12px rgba(184, 134, 59, 0.4);
 }
 
 .colonize-button:hover:not(:disabled) {
   background: var(--color-hover);
   transform: translateY(-2px);
-  box-shadow: 0 6px 16px rgba(197, 160, 89, 0.6);
+  box-shadow: 0 6px 16px rgba(184, 134, 59, 0.6);
   box-shadow: 0 4px 8px rgba(0, 0, 0, 0.3);
 }
 
@@ -12405,7 +12181,7 @@ onBeforeUnmount(() => {
 
 .build-modal {
   background: #1c1814;
-  border: 2px solid #c5a059;
+  border: 2px solid #b8863b;
   border-radius: 10px;
   padding: 24px;
   width: 600px;
@@ -12425,7 +12201,7 @@ onBeforeUnmount(() => {
 }
 
 .build-modal-title {
-  color: #ffd700;
+  color: #e2b54a;
   font-size: 1.3rem;
   margin: 0;
 }
@@ -12433,7 +12209,7 @@ onBeforeUnmount(() => {
 .build-modal-close {
   background: none;
   border: 1px solid #5d4e37;
-  color: #e8d5b5;
+  color: #e9dcc4;
   font-size: 1rem;
   padding: 4px 10px;
   border-radius: 4px;
@@ -12442,19 +12218,19 @@ onBeforeUnmount(() => {
 }
 
 .build-modal-close:hover {
-  background: rgba(197, 160, 89, 0.2);
-  border-color: #c5a059;
+  background: rgba(184, 134, 59, 0.2);
+  border-color: #b8863b;
 }
 
 .build-modal-subtitle {
-  color: #a89875;
+  color: #9b8f7d;
   font-size: 0.78rem;
   margin: 0 0 18px;
   font-family: monospace;
 }
 
 .build-modal-h3 {
-  color: #e8d5b5;
+  color: #e9dcc4;
 }
 
 .build-cards-grid {
@@ -12475,8 +12251,8 @@ onBeforeUnmount(() => {
 }
 
 .build-card:hover:not(.build-card-disabled) {
-  border-color: #c5a059;
-  background: rgba(197, 160, 89, 0.08);
+  border-color: #b8863b;
+  background: rgba(184, 134, 59, 0.08);
 }
 
 .build-card-disabled {
@@ -12494,13 +12270,13 @@ onBeforeUnmount(() => {
 }
 
 .build-card-name {
-  color: #ffd700;
+  color: #e2b54a;
   font-size: 1rem;
   margin: 0 0 2px;
 }
 
 .build-card-type {
-  color: #a89875;
+  color: #9b8f7d;
   font-size: 0.72rem;
   margin: 0 0 4px;
   text-transform: uppercase;
@@ -12521,7 +12297,7 @@ onBeforeUnmount(() => {
 }
 
 .build-stat {
-  color: #e8d5b5;
+  color: #e9dcc4;
   font-size: 0.82rem;
   background: rgba(0, 0, 0, 0.3);
   border-radius: 4px;
@@ -12529,11 +12305,11 @@ onBeforeUnmount(() => {
 }
 
 .build-stat-food {
-  color: #4caf50;
+  color: #4f8f7f;
 }
 
 .build-card-btn {
-  background: linear-gradient(135deg, #8b6914, #c5a059);
+  background: linear-gradient(135deg, #8b6914, #b8863b);
   border: none;
   color: #1c1814;
   font-family: 'Cinzel', serif;
@@ -12548,7 +12324,7 @@ onBeforeUnmount(() => {
 }
 
 .build-card-btn:hover:not(:disabled) {
-  background: linear-gradient(135deg, #c5a059, #ffd700);
+  background: linear-gradient(135deg, #b8863b, #e2b54a);
   transform: translateY(-1px);
 }
 
@@ -12586,7 +12362,7 @@ onBeforeUnmount(() => {
 .build-confirm-name {
   font-size: 1.05rem;
   font-weight: 700;
-  color: #e8d5a3;
+  color: #e9dcc4;
   margin: 0 0 12px;
 }
 .build-confirm-stats {
@@ -12594,7 +12370,7 @@ onBeforeUnmount(() => {
   gap: 16px;
   justify-content: center;
   font-size: 0.88rem;
-  color: #c5a059;
+  color: #b8863b;
   margin-bottom: 18px;
 }
 .build-confirm-actions {
@@ -12616,7 +12392,7 @@ onBeforeUnmount(() => {
   padding: 7px 18px;
   border: none;
   border-radius: 6px;
-  background: #c5a059;
+  background: #b8863b;
   color: #1a1208;
   font-size: 0.85rem;
   font-weight: 700;
@@ -12652,7 +12428,7 @@ onBeforeUnmount(() => {
 .bridge-confirm-name {
   font-size: 1.05rem;
   font-weight: 700;
-  color: #e8d5a3;
+  color: #e9dcc4;
   margin: 0 0 12px;
 }
 .bridge-confirm-stats {
@@ -12661,7 +12437,7 @@ onBeforeUnmount(() => {
   gap: 6px;
   align-items: center;
   font-size: 0.88rem;
-  color: #c5a059;
+  color: #b8863b;
   margin-bottom: 18px;
 }
 .bridge-confirm-actions {
@@ -12672,7 +12448,7 @@ onBeforeUnmount(() => {
 
 .build-empty {
   text-align: center;
-  color: #a89875;
+  color: #9b8f7d;
   font-style: italic;
   padding: 30px;
 }
@@ -12755,15 +12531,15 @@ onBeforeUnmount(() => {
 
 .toast-success {
   background: rgba(26, 22, 18, 0.98);
-  border-color: #c5a059;
-  color: #e8d5b5;
-  box-shadow: 0 4px 15px rgba(197, 160, 89, 0.4);
+  border-color: #b8863b;
+  color: #e9dcc4;
+  box-shadow: 0 4px 15px rgba(184, 134, 59, 0.4);
 }
 
 .toast-error {
   background: rgba(26, 22, 18, 0.98);
   border-color: #c0392b;
-  color: #ff6b6b;
+  color: #e07a63;
   box-shadow: 0 4px 15px rgba(192, 57, 43, 0.4);
 }
 
@@ -12783,7 +12559,7 @@ onBeforeUnmount(() => {
 
 /* Cell Details Popup - Enhanced Styling */
 :deep(.cell-details-popup .leaflet-popup-content-wrapper) {
-  background: linear-gradient(135deg, #f4e4bc 0%, #e8d4a8 100%);
+  background: linear-gradient(135deg, #efe3c8 0%, #e8d4a8 100%);
   border: 3px solid #5d4e37;
   border-radius: 8px;
   box-shadow: 0 8px 25px rgba(0, 0, 0, 0.4);
@@ -12804,14 +12580,14 @@ onBeforeUnmount(() => {
 
 /* Capital Badge - Highlighted banner in popup */
 .capital-badge {
-  background: linear-gradient(45deg, #ffd700, #ff8c00);
+  background: linear-gradient(45deg, #e2b54a, #ff8c00);
   color: #000;
   text-align: center;
   font-weight: bold;
   padding: 6px 4px;
   border-radius: 4px;
   margin-bottom: 8px;
-  box-shadow: 0 0 8px rgba(255, 215, 0, 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.4);
+  box-shadow: 0 0 8px rgba(226, 181, 74, 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.4);
   font-size: 11px;
   letter-spacing: 1px;
   text-shadow: 0 1px 2px rgba(0, 0, 0, 0.2);
@@ -12820,10 +12596,10 @@ onBeforeUnmount(() => {
 
 @keyframes pulse-gold {
   0%, 100% {
-    box-shadow: 0 0 8px rgba(255, 215, 0, 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.4);
+    box-shadow: 0 0 8px rgba(226, 181, 74, 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.4);
   }
   50% {
-    box-shadow: 0 0 15px rgba(255, 215, 0, 0.9), inset 0 1px 0 rgba(255, 255, 255, 0.4);
+    box-shadow: 0 0 15px rgba(226, 181, 74, 0.9), inset 0 1px 0 rgba(255, 255, 255, 0.4);
   }
 }
 
@@ -12868,7 +12644,7 @@ onBeforeUnmount(() => {
   align-items: center;
   text-align: center;
   line-height: 30px;
-  filter: drop-shadow(0 0 3px gold) drop-shadow(0 0 6px rgba(255, 215, 0, 0.8));
+  filter: drop-shadow(0 0 3px gold) drop-shadow(0 0 6px rgba(226, 181, 74, 0.8));
   pointer-events: none;
   z-index: 10000 !important;
 }
@@ -12878,8 +12654,8 @@ onBeforeUnmount(() => {
    ============================================ */
 .game-overlay {
   position: fixed;
-  top: 0;
-  left: 300px; /* After sidebar */
+  top: var(--topbar-h);
+  left: var(--rail-w);
   right: 0;
   bottom: 0;
   background: linear-gradient(135deg,
@@ -12894,49 +12670,60 @@ onBeforeUnmount(() => {
 .overlay-container {
   width: 100%;
   height: 100%;
+  box-sizing: border-box;
   display: flex;
   flex-direction: column;
-  padding: 30px;
+  padding: 24px 28px 20px;
 }
 
 .overlay-header {
   display: flex;
   justify-content: space-between;
-  align-items: center;
-  margin-bottom: 30px;
-  padding-bottom: 20px;
-  border-bottom: 2px solid var(--color-accent-gold);
+  align-items: flex-start;
+  gap: 16px;
+  margin-bottom: 20px;
+}
+
+.overlay-heading {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.overlay-subtitle {
+  margin: 0;
+  font-size: 0.95rem;
+  color: var(--stone);
 }
 
 .overlay-title {
-  font-family: 'Cinzel', serif;
-  font-size: 2.5em;
-  color: var(--color-accent-gold);
-  text-shadow: 0 0 15px rgba(197, 160, 89, 0.4);
+  font-family: var(--font-display);
+  font-size: 1.65rem;
+  font-weight: 700;
+  line-height: 1.2;
+  color: var(--bone);
   margin: 0;
 }
 
 .overlay-close {
-  background: transparent;
-  border: 2px solid var(--color-accent-gold);
-  color: var(--color-accent-gold);
-  font-size: 28px;
-  width: 50px;
-  height: 50px;
-  border-radius: 50%;
-  cursor: pointer;
-  transition: all 0.3s;
+  flex-shrink: 0;
+  width: 40px;
+  height: 40px;
   display: flex;
   align-items: center;
   justify-content: center;
-  font-weight: bold;
+  border: 1px solid var(--umbra-line);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--stone);
+  font-size: 18px;
+  cursor: pointer;
+  transition: border-color 0.15s, color 0.15s;
 }
 
 .overlay-close:hover {
-  background: var(--color-accent-gold);
-  color: var(--color-bg-dark);
-  transform: rotate(90deg);
-  box-shadow: 0 4px 15px rgba(197, 160, 89, 0.6);
+  border-color: var(--bronze);
+  color: var(--bone);
 }
 
 .overlay-content {
@@ -12958,7 +12745,7 @@ onBeforeUnmount(() => {
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  box-shadow: inset 0 1px 0 rgba(197, 160, 89, 0.2);
+  box-shadow: inset 0 1px 0 rgba(184, 134, 59, 0.2);
 }
 
 .column-title {
@@ -12987,7 +12774,7 @@ onBeforeUnmount(() => {
   border: none;
   border-bottom: 3px solid transparent;
   color: var(--color-text-dim);
-  font-family: 'Inter', sans-serif;
+  font-family: 'Alegreya Sans', 'Segoe UI', sans-serif;
   font-size: 0.95em;
   font-weight: 600;
   cursor: pointer;
@@ -13002,10 +12789,10 @@ onBeforeUnmount(() => {
 }
 
 .tab-button.active {
-  background: rgba(197, 160, 89, 0.15);
+  background: rgba(184, 134, 59, 0.15);
   border-bottom-color: var(--color-accent-gold);
   color: var(--color-accent-gold);
-  box-shadow: 0 2px 8px rgba(197, 160, 89, 0.3);
+  box-shadow: 0 2px 8px rgba(184, 134, 59, 0.3);
 }
 
 /* Messages List */
@@ -13027,13 +12814,13 @@ onBeforeUnmount(() => {
 }
 
 .message-item:hover {
-  background: rgba(197, 160, 89, 0.1);
+  background: rgba(184, 134, 59, 0.1);
   border-left-color: var(--color-accent-gold);
   transform: translateX(3px);
 }
 
 .message-item.message-selected {
-  background: rgba(197, 160, 89, 0.2);
+  background: rgba(184, 134, 59, 0.2);
   border-left-color: var(--color-accent-gold);
   border-color: var(--color-accent-gold);
 }
@@ -13044,7 +12831,7 @@ onBeforeUnmount(() => {
 }
 
 .message-item.message-unread.message-selected {
-  background: rgba(197, 160, 89, 0.2);
+  background: rgba(184, 134, 59, 0.2);
   border-left-color: var(--color-accent-gold);
 }
 
@@ -13174,18 +12961,18 @@ onBeforeUnmount(() => {
 
 .thread-message:hover {
   background: rgba(0, 0, 0, 0.4);
-  border-left-color: #c5a059;
+  border-left-color: #b8863b;
 }
 
 .thread-message-current {
-  background: rgba(197, 160, 89, 0.15);
-  border-left-color: #c5a059;
-  box-shadow: 0 0 10px rgba(197, 160, 89, 0.2);
+  background: rgba(184, 134, 59, 0.15);
+  border-left-color: #b8863b;
+  box-shadow: 0 0 10px rgba(184, 134, 59, 0.2);
 }
 
 .thread-message-expanded {
-  background: rgba(197, 160, 89, 0.1);
-  border-left-color: #c5a059;
+  background: rgba(184, 134, 59, 0.1);
+  border-left-color: #b8863b;
 }
 
 .thread-message-header {
@@ -13214,7 +13001,7 @@ onBeforeUnmount(() => {
 
 .thread-message-body {
   font-size: 0.9em;
-  color: #a89875;
+  color: #9b8f7d;
   line-height: 1.4;
 }
 
@@ -13248,7 +13035,7 @@ onBeforeUnmount(() => {
   border-radius: 4px;
   color: var(--color-text-cream);
   font-size: 1em;
-  font-family: 'Inter', sans-serif;
+  font-family: 'Alegreya Sans', 'Segoe UI', sans-serif;
   transition: all 0.3s;
 }
 
@@ -13257,7 +13044,7 @@ onBeforeUnmount(() => {
   outline: none;
   border-color: var(--color-accent-gold);
   background: rgba(0, 0, 0, 0.5);
-  box-shadow: 0 0 10px rgba(197, 160, 89, 0.3);
+  box-shadow: 0 0 10px rgba(184, 134, 59, 0.3);
 }
 
 .form-group textarea {
@@ -13317,7 +13104,7 @@ onBeforeUnmount(() => {
   background: none;
   border: none;
   border-bottom: 1px solid #2a1e0e;
-  color: #e8d5a3;
+  color: #e9dcc4;
   cursor: pointer;
   text-align: left;
   gap: 8px;
@@ -13325,7 +13112,7 @@ onBeforeUnmount(() => {
 }
 .recipient-option:last-child { border-bottom: none; }
 .recipient-option:hover { background: rgba(201,168,76,0.1); }
-.recipient-rank { font-size: 0.75rem; color: #c9a84c; opacity: 0.8; }
+.recipient-rank { font-size: 0.75rem; color: #b8863b; opacity: 0.8; }
 .recipient-name { font-size: 0.9rem; }
 .recipient-hint {
   display: block;
@@ -13339,7 +13126,7 @@ onBeforeUnmount(() => {
   padding: 12px 24px;
   background: var(--color-accent-gold);
   color: var(--color-bg-dark);
-  border: 2px solid rgba(197, 160, 89, 0.3);
+  border: 2px solid rgba(184, 134, 59, 0.3);
   border-radius: 6px;
   font-family: 'Cinzel', serif;
   font-size: 1em;
@@ -13348,14 +13135,14 @@ onBeforeUnmount(() => {
   letter-spacing: 1px;
   cursor: pointer;
   transition: all 0.3s;
-  box-shadow: 0 4px 12px rgba(197, 160, 89, 0.4);
+  box-shadow: 0 4px 12px rgba(184, 134, 59, 0.4);
 }
 
 .btn-primary:hover,
 .btn-send:hover {
-  background: #d4b06a;
+  background: #d9a75a;
   transform: translateY(-2px);
-  box-shadow: 0 6px 16px rgba(197, 160, 89, 0.6);
+  box-shadow: 0 6px 16px rgba(184, 134, 59, 0.6);
 }
 
 .btn-primary:active,
@@ -13438,14 +13225,14 @@ onBeforeUnmount(() => {
   text-align: center;
   margin-bottom: 30px;
   padding-bottom: 20px;
-  border-bottom: 2px solid rgba(255, 215, 0, 0.3);
+  border-bottom: 2px solid rgba(226, 181, 74, 0.3);
 }
 
 .recruitment-header h3 {
   font-size: 2rem;
   margin: 0 0 10px 0;
-  color: #ffd700;
-  text-shadow: 0 0 10px rgba(255, 215, 0, 0.5);
+  color: #e2b54a;
+  text-shadow: 0 0 10px rgba(226, 181, 74, 0.5);
 }
 
 .recruitment-subtitle {
@@ -13461,22 +13248,22 @@ onBeforeUnmount(() => {
 
 .recruitment-section {
   background: rgba(0, 0, 0, 0.3);
-  border: 1px solid rgba(255, 215, 0, 0.2);
+  border: 1px solid rgba(226, 181, 74, 0.2);
   border-radius: 8px;
   padding: 20px;
   margin-bottom: 20px;
 }
 
 .recruitment-section h4 {
-  color: #ffd700;
+  color: #e2b54a;
   margin: 0 0 15px 0;
   font-size: 1.3rem;
-  border-bottom: 1px solid rgba(255, 215, 0, 0.2);
+  border-bottom: 1px solid rgba(226, 181, 74, 0.2);
   padding-bottom: 10px;
 }
 
 .recruitment-section h5 {
-  color: #ffd700;
+  color: #e2b54a;
   margin: 15px 0 10px 0;
   font-size: 1rem;
 }
@@ -13485,7 +13272,7 @@ onBeforeUnmount(() => {
   width: 100%;
   padding: 12px;
   background: rgba(0, 0, 0, 0.5);
-  border: 1px solid rgba(255, 215, 0, 0.3);
+  border: 1px solid rgba(226, 181, 74, 0.3);
   border-radius: 4px;
   color: #fff;
   font-size: 1rem;
@@ -13494,13 +13281,13 @@ onBeforeUnmount(() => {
 }
 
 .recruitment-select:hover {
-  border-color: rgba(255, 215, 0, 0.6);
+  border-color: rgba(226, 181, 74, 0.6);
 }
 
 .recruitment-select:focus {
   outline: none;
-  border-color: #ffd700;
-  box-shadow: 0 0 10px rgba(255, 215, 0, 0.3);
+  border-color: #e2b54a;
+  box-shadow: 0 0 10px rgba(226, 181, 74, 0.3);
 }
 
 .fief-resources {
@@ -13543,15 +13330,15 @@ onBeforeUnmount(() => {
 }
 
 .unit-card:hover {
-  border-color: rgba(255, 215, 0, 0.4);
+  border-color: rgba(226, 181, 74, 0.4);
   transform: translateY(-2px);
-  box-shadow: 0 4px 12px rgba(255, 215, 0, 0.2);
+  box-shadow: 0 4px 12px rgba(226, 181, 74, 0.2);
 }
 
 .unit-card.selected {
-  border-color: #ffd700;
-  background: rgba(255, 215, 0, 0.1);
-  box-shadow: 0 0 20px rgba(255, 215, 0, 0.3);
+  border-color: #e2b54a;
+  background: rgba(226, 181, 74, 0.1);
+  box-shadow: 0 0 20px rgba(226, 181, 74, 0.3);
 }
 
 .unit-card-header {
@@ -13563,7 +13350,7 @@ onBeforeUnmount(() => {
 
 .unit-card-header h5 {
   margin: 0;
-  color: #ffd700;
+  color: #e2b54a;
   font-size: 1.2rem;
 }
 
@@ -13587,7 +13374,7 @@ onBeforeUnmount(() => {
 }
 
 .unit-requirements strong {
-  color: #ffd700;
+  color: #e2b54a;
   font-size: 0.9rem;
   display: block;
   margin-bottom: 8px;
@@ -13611,7 +13398,7 @@ onBeforeUnmount(() => {
 .req-item.req-insufficient {
   background: rgba(100, 0, 0, 0.3);
   border-color: rgba(255, 0, 0, 0.5);
-  color: #ff6b6b;
+  color: #e07a63;
 }
 
 .unit-upkeep {
@@ -13626,8 +13413,8 @@ onBeforeUnmount(() => {
 }
 
 .recruitment-form {
-  background: rgba(255, 215, 0, 0.05);
-  border-color: rgba(255, 215, 0, 0.4);
+  background: rgba(226, 181, 74, 0.05);
+  border-color: rgba(226, 181, 74, 0.4);
 }
 
 .form-grid {
@@ -13643,7 +13430,7 @@ onBeforeUnmount(() => {
 }
 
 .form-group label {
-  color: #ffd700;
+  color: #e2b54a;
   font-weight: 600;
   margin-bottom: 8px;
 }
@@ -13651,7 +13438,7 @@ onBeforeUnmount(() => {
 .recruitment-input {
   padding: 10px;
   background: rgba(0, 0, 0, 0.5);
-  border: 1px solid rgba(255, 215, 0, 0.3);
+  border: 1px solid rgba(226, 181, 74, 0.3);
   border-radius: 4px;
   color: #fff;
   font-size: 1rem;
@@ -13660,8 +13447,8 @@ onBeforeUnmount(() => {
 
 .recruitment-input:focus {
   outline: none;
-  border-color: #ffd700;
-  box-shadow: 0 0 10px rgba(255, 215, 0, 0.3);
+  border-color: #e2b54a;
+  box-shadow: 0 0 10px rgba(226, 181, 74, 0.3);
 }
 
 .total-cost {
@@ -13693,7 +13480,7 @@ onBeforeUnmount(() => {
 .cost-item.cost-insufficient {
   background: rgba(100, 0, 0, 0.3);
   border-color: rgba(255, 0, 0, 0.5);
-  color: #ff6b6b;
+  color: #e07a63;
 }
 
 .recruitment-message {
@@ -13707,19 +13494,19 @@ onBeforeUnmount(() => {
 .recruitment-message.success {
   background: rgba(0, 100, 0, 0.3);
   border: 1px solid rgba(0, 255, 0, 0.5);
-  color: #4caf50;
+  color: #4f8f7f;
 }
 
 .recruitment-message.error {
   background: rgba(100, 0, 0, 0.3);
   border: 1px solid rgba(255, 0, 0, 0.5);
-  color: #ff6b6b;
+  color: #e07a63;
 }
 
 .btn-recruit {
   width: 100%;
   padding: 15px;
-  background: linear-gradient(135deg, #c9b037 0%, #ffd700 100%);
+  background: linear-gradient(135deg, #c9b037 0%, #e2b54a 100%);
   border: none;
   border-radius: 8px;
   color: #000;
@@ -13727,12 +13514,12 @@ onBeforeUnmount(() => {
   font-weight: 700;
   cursor: pointer;
   transition: all 0.2s ease;
-  box-shadow: 0 4px 15px rgba(255, 215, 0, 0.3);
+  box-shadow: 0 4px 15px rgba(226, 181, 74, 0.3);
 }
 
 .btn-recruit:hover:not(:disabled) {
   transform: translateY(-2px);
-  box-shadow: 0 6px 20px rgba(255, 215, 0, 0.5);
+  box-shadow: 0 6px 20px rgba(226, 181, 74, 0.5);
 }
 
 .btn-recruit:active:not(:disabled) {
@@ -13751,11 +13538,6 @@ onBeforeUnmount(() => {
   font-style: italic;
 }
 
-.kingdom-action-btn-sidebar.active {
-  background: rgba(255, 215, 0, 0.2);
-  border-color: #ffd700;
-  color: #ffd700;
-}
 
 /* Rediseño Tabla Reino y Reclutamiento */
 .dimmed-dash {
@@ -13778,7 +13560,7 @@ onBeforeUnmount(() => {
   padding: 12px;
   background: rgba(0, 0, 0, 0.4);
   border-radius: 6px;
-  border: 1px solid rgba(255, 215, 0, 0.3);
+  border: 1px solid rgba(226, 181, 74, 0.3);
 }
 
 .resource-pill {
@@ -13788,7 +13570,7 @@ onBeforeUnmount(() => {
   border-radius: 20px;
   font-size: 0.95rem;
   font-weight: 600;
-  color: #e8d5b5;
+  color: #e9dcc4;
   box-shadow: 0 2px 4px rgba(0, 0, 0, 0.3);
 }
 
@@ -13810,7 +13592,7 @@ onBeforeUnmount(() => {
   margin-top: 12px;
   padding: 4px;
   font-size: 0.8rem;
-  color: #ff6b6b;
+  color: #e07a63;
   text-align: center;
   font-style: italic;
   background: rgba(255, 0, 0, 0.1);
@@ -13819,8 +13601,8 @@ onBeforeUnmount(() => {
 
 .btn-back-to-fiefs {
   background: transparent;
-  border: 1px solid #ffd700;
-  color: #ffd700;
+  border: 1px solid #e2b54a;
+  color: #e2b54a;
   padding: 10px 20px;
   border-radius: 6px;
   cursor: pointer;
@@ -13833,24 +13615,24 @@ onBeforeUnmount(() => {
 }
 
 .btn-back-to-fiefs:hover {
-  background: rgba(255, 215, 0, 0.15);
+  background: rgba(226, 181, 74, 0.15);
   transform: translateX(-5px);
 }
 
 .btn-recruit-micro {
-  background: rgba(255, 215, 0, 0.1) !important;
-  color: #ffd700 !important;
-  border-color: rgba(255, 215, 0, 0.3) !important;
+  background: rgba(226, 181, 74, 0.1) !important;
+  color: #e2b54a !important;
+  border-color: rgba(226, 181, 74, 0.3) !important;
 }
 
 .btn-recruit-micro:hover {
-  background: rgba(255, 215, 0, 0.2) !important;
-  border-color: #ffd700 !important;
+  background: rgba(226, 181, 74, 0.2) !important;
+  border-color: #e2b54a !important;
 }
 
 .current-fief-mini {
   padding: 15px !important;
-  border-color: rgba(255, 215, 0, 0.4) !important;
+  border-color: rgba(226, 181, 74, 0.4) !important;
 }
 
 /* ============================================
@@ -13863,14 +13645,14 @@ onBeforeUnmount(() => {
   flex-direction: column;
   align-items: center;
   gap: 1px;
-  color: #c5a059;
+  color: #b8863b;
   filter: drop-shadow(0 1px 3px rgba(0,0,0,0.8));
   cursor: default;
 }
 
 :deep(.char-map-marker svg) {
   background: #1a1008;
-  border: 2px solid #c5a059;
+  border: 2px solid #b8863b;
   border-radius: 50%;
   padding: 2px;
   width: 22px;
@@ -13880,9 +13662,9 @@ onBeforeUnmount(() => {
 }
 
 :deep(.char-map-marker--main svg) {
-  border-color: #ffd700;
-  color: #ffd700;
-  box-shadow: 0 0 8px 2px rgba(255,215,0,0.5);
+  border-color: #e2b54a;
+  color: #e2b54a;
+  box-shadow: 0 0 8px 2px rgba(226, 181, 74,0.5);
 }
 
 :deep(.char-map-marker--enemy) {
@@ -13906,8 +13688,8 @@ onBeforeUnmount(() => {
 
 :deep(.char-map-tooltip) {
   background: rgba(20, 12, 4, 0.92);
-  border: 1px solid rgba(197,160,89,0.5);
-  color: #e8d5a3;
+  border: 1px solid rgba(184, 134, 59,0.5);
+  color: #e9dcc4;
   border-radius: 5px;
   font-size: 12px;
   padding: 4px 8px;
@@ -13915,9 +13697,9 @@ onBeforeUnmount(() => {
 
 :deep(.char-leaflet-popup .leaflet-popup-content-wrapper) {
   background: #1a1008;
-  border: 1px solid rgba(197,160,89,0.4);
+  border: 1px solid rgba(184, 134, 59,0.4);
   border-radius: 8px;
-  color: #e8d5a3;
+  color: #e9dcc4;
   box-shadow: 0 4px 16px rgba(0,0,0,0.6);
   padding: 0;
 }
@@ -13945,7 +13727,7 @@ onBeforeUnmount(() => {
 :deep(.char-popup-name) {
   font-size: 0.85rem;
   font-weight: 700;
-  color: #e8d5a3;
+  color: #e9dcc4;
   line-height: 1.3;
 }
 :deep(.char-popup-meta) {
@@ -13968,9 +13750,9 @@ onBeforeUnmount(() => {
 /* Worker popup — dark medieval wrapper */
 :deep(.worker-leaflet-popup .leaflet-popup-content-wrapper) {
   background: #1a1008;
-  border: 1px solid rgba(197,160,89,0.4);
+  border: 1px solid rgba(184, 134, 59,0.4);
   border-radius: 8px;
-  color: #e8d5a3;
+  color: #e9dcc4;
   box-shadow: 0 4px 16px rgba(0,0,0,0.6);
   padding: 0;
 }
@@ -13987,12 +13769,12 @@ onBeforeUnmount(() => {
   align-items: center;
   gap: 4px;
   padding: 4px 10px;
-  background: linear-gradient(135deg, #f4e4bc, #e8d5b5);
-  border: 2px solid #c5a059;
+  background: linear-gradient(135deg, #efe3c8, #e9dcc4);
+  border: 2px solid #b8863b;
   border-radius: 4px;
   font-size: 0.76rem;
   font-weight: 700;
-  color: #1a1612;
+  color: #2a211a;
   cursor: pointer;
   font-family: 'Cinzel', serif;
   transition: background 0.15s, border-color 0.15s, transform 0.1s;
@@ -14000,7 +13782,7 @@ onBeforeUnmount(() => {
   white-space: nowrap;
 }
 :deep(.worker-popup-btn:hover) {
-  background: linear-gradient(135deg, #ffd700, #f4e4bc);
+  background: linear-gradient(135deg, #e2b54a, #efe3c8);
   border-color: #8B6914;
   transform: translateY(-1px);
 }
@@ -14029,8 +13811,8 @@ onBeforeUnmount(() => {
 /* H3 Search Widget */
 .h3-search-widget {
   position: fixed;
-  top: 12px;
-  left: 312px; /* 300px sidebar + 12px gap */
+  top: calc(var(--topbar-h) + 12px);
+  left: calc(var(--rail-w) + 12px);
   z-index: 1000;
   display: flex;
   gap: 4px;
@@ -14055,8 +13837,8 @@ onBeforeUnmount(() => {
 
 .bug-report-map-btn {
   position: fixed;
-  top: 50px;
-  left: 312px;
+  top: calc(var(--topbar-h) + 50px);
+  left: calc(var(--rail-w) + 12px);
   z-index: 1000;
   display: flex;
   align-items: center;
@@ -14083,7 +13865,7 @@ onBeforeUnmount(() => {
 .bug-btn-label {
   font-size: 13px;
   color: #d4a070;
-  font-family: sans-serif;
+  font-family: 'Alegreya Sans', 'Segoe UI', sans-serif;
   font-weight: 600;
   letter-spacing: 0.3px;
   white-space: nowrap;
@@ -14180,14 +13962,14 @@ onBeforeUnmount(() => {
   padding: 0 2px;
   cursor: pointer;
   font-size: 0.9em;
-  color: #c5a059;
+  color: #b8863b;
   border-radius: 3px;
   transition: background 0.12s, color 0.12s;
   vertical-align: middle;
   line-height: 1;
 }
 .popup-char-link:hover {
-  background: rgba(197, 160, 89, 0.15);
-  color: #f4e4bc;
+  background: rgba(184, 134, 59, 0.15);
+  color: #efe3c8;
 }
 </style>

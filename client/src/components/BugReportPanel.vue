@@ -197,7 +197,7 @@ async function submit() {
 .bug-title {
   font-family: 'Cinzel', 'Georgia', serif;
   font-size: 0.95rem;
-  color: #c9a84c;
+  color: #b8863b;
   letter-spacing: 1px;
 }
 
@@ -211,7 +211,7 @@ async function submit() {
   border-radius: 4px;
   transition: color 0.15s;
 }
-.bug-close:hover { color: #c9a84c; }
+.bug-close:hover { color: #b8863b; }
 
 .bug-body {
   padding: 24px 28px;
@@ -221,7 +221,7 @@ async function submit() {
 }
 
 .bug-intro {
-  font-family: 'Georgia', serif;
+  font-family: 'Alegreya Sans', 'Segoe UI', sans-serif;
   font-size: 0.88rem;
   color: #8a7a58;
   line-height: 1.6;
@@ -243,7 +243,7 @@ async function submit() {
   text-transform: uppercase;
 }
 
-.required { color: #f87171; }
+.required { color: #e07a63; }
 .optional  { color: #5a4a30; font-style: italic; text-transform: none; letter-spacing: 0; font-size: 0.78rem; }
 
 .bug-textarea {
@@ -251,7 +251,7 @@ async function submit() {
   border: 1px solid rgba(201,168,76,0.2);
   border-radius: 5px;
   color: #d4c4a0;
-  font-family: 'Georgia', serif;
+  font-family: 'Alegreya Sans', 'Segoe UI', sans-serif;
   font-size: 0.92rem;
   line-height: 1.6;
   padding: 12px 14px;
@@ -266,7 +266,7 @@ async function submit() {
   font-size: 0.7rem;
   color: #5a4a30;
   text-align: right;
-  font-family: sans-serif;
+  font-family: 'Alegreya Sans', 'Segoe UI', sans-serif;
 }
 
 /* Dropzone */
@@ -290,8 +290,8 @@ async function submit() {
 .bug-dropzone.has-file { border-style: solid; padding: 8px; }
 
 .dropzone-icon { font-size: 1.5rem; }
-.dropzone-text { font-size: 0.85rem; color: #a09070; font-family: 'Georgia', serif; }
-.dropzone-hint { font-size: 0.72rem; color: #5a4a30; font-family: sans-serif; }
+.dropzone-text { font-size: 0.85rem; color: #a09070; font-family: 'Alegreya Sans', 'Segoe UI', sans-serif; }
+.dropzone-hint { font-size: 0.72rem; color: #5a4a30; font-family: 'Alegreya Sans', 'Segoe UI', sans-serif; }
 
 .bug-preview-img {
   max-height: 160px;
@@ -306,7 +306,7 @@ async function submit() {
   right: 6px;
   background: rgba(0,0,0,0.7);
   border: none;
-  color: #f87171;
+  color: #e07a63;
   border-radius: 50%;
   width: 22px;
   height: 22px;
@@ -319,8 +319,8 @@ async function submit() {
 
 .bug-error {
   font-size: 0.82rem;
-  color: #f87171;
-  font-family: sans-serif;
+  color: #e07a63;
+  font-family: 'Alegreya Sans', 'Segoe UI', sans-serif;
   margin: 0;
 }
 
@@ -346,7 +346,7 @@ async function submit() {
   cursor: pointer;
   transition: border-color 0.15s, color 0.15s;
 }
-.bug-cancel:hover:not(:disabled) { border-color: rgba(201,168,76,0.4); color: #c9a84c; }
+.bug-cancel:hover:not(:disabled) { border-color: rgba(201,168,76,0.4); color: #b8863b; }
 .bug-cancel:disabled { opacity: 0.4; cursor: not-allowed; }
 
 .bug-submit {
@@ -384,7 +384,7 @@ async function submit() {
 }
 
 .bug-thanks p {
-  font-family: 'Georgia', serif;
+  font-family: 'Alegreya Sans', 'Segoe UI', sans-serif;
   color: #a09070;
   font-size: 0.9rem;
   line-height: 1.7;

@@ -438,7 +438,7 @@ const barColor = (val) => {
   const n = parseFloat(val);
   if (n >= 70) return '#22c55e';
   if (n >= 40) return '#f59e0b';
-  return '#ef4444';
+  return '#e07a63';
 };
 
 const UNIT_CLASS_ICON = {
@@ -519,7 +519,7 @@ onUnmounted(() => document.removeEventListener('keydown', handleEsc));
 
 .adm-box {
   background: #111827;
-  border: 1px solid #374151;
+  border: 1px solid #3a2e24;
   border-radius: 10px;
   width: 100%;
   max-width: 900px;
@@ -528,7 +528,7 @@ onUnmounted(() => document.removeEventListener('keydown', handleEsc));
   flex-direction: column;
   overflow: hidden;
   box-shadow: 0 20px 60px rgba(0,0,0,0.8);
-  font-family: sans-serif;
+  font-family: 'Alegreya Sans', 'Segoe UI', sans-serif;
 }
 
 /* Header */
@@ -558,14 +558,14 @@ onUnmounted(() => document.removeEventListener('keydown', handleEsc));
   margin: 0;
   font-size: 1.1rem;
   font-weight: 700;
-  color: #fbbf24;
+  color: #e2b54a;
   letter-spacing: 1px;
-  font-family: 'Georgia', serif;
+  font-family: 'Alegreya Sans', 'Segoe UI', sans-serif;
 }
 .adm-close {
   background: none;
   border: none;
-  color: #6b7280;
+  color: #8a7e6c;
   font-size: 1.1rem;
   cursor: pointer;
   padding: 4px 8px;
@@ -575,8 +575,8 @@ onUnmounted(() => document.removeEventListener('keydown', handleEsc));
 .adm-close:hover { color: #e5e7eb; }
 
 /* Loading / error */
-.adm-loading, .adm-error { padding: 40px; text-align: center; color: #9ca3af; font-size: 0.9rem; }
-.adm-error { color: #f87171; }
+.adm-loading, .adm-error { padding: 40px; text-align: center; color: #9b8f7d; font-size: 0.9rem; }
+.adm-error { color: #e07a63; }
 
 /* Section label */
 .adm-section-label {
@@ -621,9 +621,9 @@ onUnmounted(() => document.removeEventListener('keydown', handleEsc));
 
 .adm-td-name { padding: 9px 10px; color: #e2e8f0; font-weight: 600; white-space: nowrap; }
 .adm-unit-icon { font-size: 13px; margin-right: 5px; }
-.adm-td-num { padding: 9px 10px; text-align: center; color: #9ca3af; }
+.adm-td-num { padding: 9px 10px; text-align: center; color: #9b8f7d; }
 .adm-td-bar { padding: 9px 10px; min-width: 100px; }
-.adm-gold { color: #fbbf24 !important; }
+.adm-gold { color: #e2b54a !important; }
 
 /* Barra de progreso */
 .adm-bar-wrap {
@@ -659,8 +659,8 @@ onUnmounted(() => document.removeEventListener('keydown', handleEsc));
   border-radius: 4px;
   white-space: nowrap;
 }
-.adm-badge-rest { background: rgba(239,68,68,0.15); color: #f87171; border: 1px solid rgba(239,68,68,0.3); }
-.adm-badge-ok   { background: rgba(34,197,94,0.12); color: #4ade80; border: 1px solid rgba(34,197,94,0.25); }
+.adm-badge-rest { background: rgba(239,68,68,0.15); color: #e07a63; border: 1px solid rgba(239,68,68,0.3); }
+.adm-badge-ok   { background: rgba(34,197,94,0.12); color: #7cc0ac; border: 1px solid rgba(34,197,94,0.25); }
 
 /* Sin tropas */
 .adm-empty { padding: 20px; text-align: center; color: #4b5563; font-style: italic; font-size: 0.85rem; }
@@ -671,12 +671,12 @@ onUnmounted(() => document.removeEventListener('keydown', handleEsc));
 .adm-dismiss-ctrl { display: flex; align-items: center; gap: 5px; justify-content: center; }
 .adm-dismiss-input {
   width: 48px; padding: 3px 5px; text-align: center;
-  background: #1f2937; color: #e2e8f0; border: 1px solid #374151;
+  background: #1f2937; color: #e2e8f0; border: 1px solid #3a2e24;
   border-radius: 4px; font-size: 0.8rem;
 }
 .adm-dismiss-btn {
   padding: 3px 8px; font-size: 0.75rem; white-space: nowrap; cursor: pointer;
-  background: #3d1515; color: #f87171; border: 1px solid #6b2a2a; border-radius: 4px;
+  background: #3d1515; color: #e07a63; border: 1px solid #6b2a2a; border-radius: 4px;
   transition: background 0.15s;
 }
 .adm-dismiss-btn:hover:not(:disabled) { background: #5c1c1c; }
@@ -702,24 +702,24 @@ onUnmounted(() => document.removeEventListener('keydown', handleEsc));
   align-items: center;
   gap: 8px;
   background: #1f2937;
-  border: 1px solid #374151;
+  border: 1px solid #3a2e24;
   border-radius: 8px;
   padding: 10px 16px;
   min-width: 130px;
 }
 .adm-prov-icon { font-size: 1.2rem; }
-.adm-prov-label { font-size: 0.75rem; color: #6b7280; text-transform: uppercase; letter-spacing: 1px; }
+.adm-prov-label { font-size: 0.75rem; color: #8a7e6c; text-transform: uppercase; letter-spacing: 1px; }
 .adm-prov-val { font-size: 1rem; font-weight: 700; color: #e2e8f0; margin-left: auto; }
-.adm-zero { color: #374151 !important; }
+.adm-zero { color: #3a2e24 !important; }
 
 /* Botón cerrar */
 .adm-btn-close {
   margin: 0 20px 16px;
   padding: 10px;
   background: #1f2937;
-  border: 1px solid #374151;
+  border: 1px solid #3a2e24;
   border-radius: 6px;
-  color: #9ca3af;
+  color: #9b8f7d;
   font-size: 0.82rem;
   letter-spacing: 1.5px;
   text-transform: uppercase;
@@ -727,11 +727,11 @@ onUnmounted(() => document.removeEventListener('keydown', handleEsc));
   transition: background 0.15s;
   flex-shrink: 0;
 }
-.adm-btn-close:hover { background: #374151; color: #e5e7eb; }
+.adm-btn-close:hover { background: #3a2e24; color: #e5e7eb; }
 
 /* Refuerzo */
 .adm-toggle-btn {
-  background: none; border: 1px solid #374151; color: #9ca3af;
+  background: none; border: 1px solid #3a2e24; color: #9b8f7d;
   font-size: 0.72rem; padding: 3px 10px; border-radius: 4px; cursor: pointer;
   transition: background 0.15s;
 }
@@ -743,7 +743,7 @@ onUnmounted(() => document.removeEventListener('keydown', handleEsc));
   background: rgba(245,158,11,0.1);
   border: 1px solid rgba(245,158,11,0.3);
   border-radius: 6px;
-  color: #fbbf24;
+  color: #e2b54a;
   font-size: 0.82rem;
   line-height: 1.5;
 }
@@ -760,7 +760,7 @@ onUnmounted(() => document.removeEventListener('keydown', handleEsc));
   gap: 14px;
   flex-wrap: wrap;
   font-size: 0.78rem;
-  color: #9ca3af;
+  color: #9b8f7d;
   padding: 6px 0;
 }
 .adm-reinforce-resources b { color: #e2e8f0; }
@@ -770,17 +770,17 @@ onUnmounted(() => document.removeEventListener('keydown', handleEsc));
   gap: 12px;
   flex-wrap: wrap;
   font-size: 0.82rem;
-  color: #9ca3af;
+  color: #9b8f7d;
   background: #1f2937;
-  border: 1px solid #374151;
+  border: 1px solid #3a2e24;
   border-radius: 6px;
   padding: 8px 12px;
 }
-.adm-reinforce-summary b { color: #fbbf24; }
+.adm-reinforce-summary b { color: #e2b54a; }
 
 .adm-reinforce-err {
   font-size: 0.8rem;
-  color: #f87171;
+  color: #e07a63;
   padding: 4px 0;
 }
 
@@ -790,7 +790,7 @@ onUnmounted(() => document.removeEventListener('keydown', handleEsc));
   background: rgba(34,197,94,0.1);
   border: 1px solid rgba(34,197,94,0.25);
   border-radius: 6px;
-  color: #4ade80;
+  color: #7cc0ac;
   font-size: 0.82rem;
 }
 
@@ -800,7 +800,7 @@ onUnmounted(() => document.removeEventListener('keydown', handleEsc));
   font-weight: 600;
   cursor: pointer;
   background: #1a3a1a;
-  color: #4ade80;
+  color: #7cc0ac;
   border: 1px solid #2d5a2d;
   border-radius: 6px;
   transition: background 0.15s;
@@ -816,20 +816,20 @@ onUnmounted(() => document.removeEventListener('keydown', handleEsc));
   gap: 14px;
   margin: 0 20px 14px;
   padding: 12px 16px;
-  background: linear-gradient(135deg, rgba(251,191,36,0.08) 0%, rgba(31,41,55,0.9) 100%);
-  border: 1px solid rgba(251,191,36,0.3);
+  background: linear-gradient(135deg, rgba(226, 181, 74,0.08) 0%, rgba(31,41,55,0.9) 100%);
+  border: 1px solid rgba(226, 181, 74,0.3);
   border-radius: 8px;
 }
 .adm-commander-avatar {
   width: 44px;
   height: 44px;
-  background: rgba(251,191,36,0.15);
-  border: 1px solid rgba(251,191,36,0.4);
+  background: rgba(226, 181, 74,0.15);
+  border: 1px solid rgba(226, 181, 74,0.4);
   border-radius: 50%;
   display: flex;
   align-items: center;
   justify-content: center;
-  color: #fbbf24;
+  color: #e2b54a;
   flex-shrink: 0;
 }
 .adm-commander-info {
@@ -842,8 +842,8 @@ onUnmounted(() => document.removeEventListener('keydown', handleEsc));
 .adm-commander-name {
   font-size: 0.95rem;
   font-weight: 700;
-  color: #fbbf24;
-  font-family: 'Georgia', serif;
+  color: #e2b54a;
+  font-family: 'Alegreya Sans', 'Segoe UI', sans-serif;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -855,7 +855,7 @@ onUnmounted(() => document.removeEventListener('keydown', handleEsc));
   cursor: pointer;
   text-align: left;
   text-decoration: underline;
-  text-decoration-color: rgba(251, 191, 36, 0.35);
+  text-decoration-color: rgba(226, 181, 74, 0.35);
   text-underline-offset: 2px;
   transition: color 0.15s, text-decoration-color 0.15s;
 }
@@ -871,15 +871,15 @@ onUnmounted(() => document.removeEventListener('keydown', handleEsc));
 }
 .adm-commander-level {
   font-size: 0.75rem;
-  color: #9ca3af;
+  color: #9b8f7d;
   background: #1f2937;
   padding: 2px 8px;
   border-radius: 4px;
-  border: 1px solid #374151;
+  border: 1px solid #3a2e24;
 }
 .adm-commander-buff {
   font-size: 0.75rem;
-  color: #4ade80;
+  color: #7cc0ac;
   background: rgba(34,197,94,0.1);
   padding: 2px 8px;
   border-radius: 4px;
@@ -887,7 +887,7 @@ onUnmounted(() => document.removeEventListener('keydown', handleEsc));
 }
 .adm-commander-captive {
   font-size: 0.75rem;
-  color: #f87171;
+  color: #e07a63;
   background: rgba(239,68,68,0.1);
   padding: 2px 8px;
   border-radius: 4px;
@@ -900,7 +900,7 @@ onUnmounted(() => document.removeEventListener('keydown', handleEsc));
 }
 .adm-commander-guard-label {
   font-size: 0.72rem;
-  color: #6b7280;
+  color: #8a7e6c;
   white-space: nowrap;
 }
 .adm-commander-guard-bar-wrap {
@@ -918,7 +918,7 @@ onUnmounted(() => document.removeEventListener('keydown', handleEsc));
 }
 .adm-commander-guard-count {
   font-size: 0.72rem;
-  color: #9ca3af;
+  color: #9b8f7d;
   white-space: nowrap;
 }
 
@@ -929,7 +929,7 @@ onUnmounted(() => document.removeEventListener('keydown', handleEsc));
 .adm-unit-cost-mobile {
   display: none;
   font-size: 0.7rem;
-  color: #fbbf24;
+  color: #e2b54a;
   margin-left: 4px;
 }
 

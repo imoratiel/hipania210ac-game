@@ -1,159 +1,233 @@
 <template>
   <div class="fiefs-management">
+    <!-- Toolbar: filters from the parent on the left, bulk land upgrade on the right -->
+    <div class="kp-toolbar">
+      <slot name="filters"></slot>
+
+      <!-- Mobile only: the table header is hidden there, so sorting gets its own control -->
+      <label class="kp-field kp-mobile-sort">
+        <span>Ordenar por</span>
+        <select :value="sortField" @change="setSort($event.target.value, true)">
+          <option value="">Sin orden</option>
+          <option v-for="opt in SORT_OPTIONS" :key="opt.field" :value="opt.field">{{ opt.label }}</option>
+        </select>
+      </label>
+
+      <span class="kp-toolbar-spacer"></span>
+
+      <div v-if="landSummary && !landFormOpen" class="kp-bulk">
+        <span class="kp-muted">
+          {{ upgradableCount('all') }} terreno{{ upgradableCount('all') !== 1 ? 's' : '' }}
+          cultivable{{ upgradableCount('all') !== 1 ? 's' : '' }} por debajo del nivel {{ landSummary.max_level }}
+        </span>
+        <button
+          class="kp-btn kp-btn-primary"
+          :disabled="upgradableCount('all') === 0"
+          :title="upgradableCount('all') === 0 ? 'Todos tus terrenos cultivables están al nivel máximo' : 'Elegir terrenos y niveles a mejorar'"
+          @click="openLandForm"
+        >Mejorar terrenos</button>
+      </div>
+    </div>
+
+    <!-- Bulk land upgrade form: always one level up, all-or-nothing -->
+    <div v-if="landSummary && landFormOpen" class="kp-land-form">
+      <span class="kp-land-title">Mejorar terrenos</span>
+      <label class="kp-field kp-field-inline">
+        <span>Terreno</span>
+        <select v-model="landForm.terrain" :disabled="upgradingAllFarms">
+          <option v-for="t in landSummary.terrains" :key="t.key" :value="t.key">
+            {{ t.label }} ({{ upgradableCount(t.key) }})
+          </option>
+        </select>
+      </label>
+      <label class="kp-field kp-field-inline">
+        <span>De nivel</span>
+        <select v-model.number="landForm.from" :disabled="upgradingAllFarms">
+          <option v-for="lvl in fromLevels" :key="lvl" :value="lvl">
+            {{ lvl }} ({{ levelCount(landForm.terrain, lvl) }} terreno{{ levelCount(landForm.terrain, lvl) !== 1 ? 's' : '' }})
+          </option>
+        </select>
+      </label>
+      <span class="kp-muted">a nivel <strong class="kp-bone">{{ landForm.from + 1 }}</strong></span>
+
+      <span class="kp-muted kp-land-quote">
+        <template v-if="loadingQuote">Calculando…</template>
+        <template v-else-if="landQuote && landQuote.count > 0">
+          Cuesta <strong class="text-gold">{{ landQuote.total_cost.toLocaleString('es-ES') }}</strong> de oro
+          por {{ landQuote.count }} terreno{{ landQuote.count !== 1 ? 's' : '' }}
+          ({{ landQuote.unit_cost.toLocaleString('es-ES') }} cada uno).
+          <span v-if="!canAffordLand" class="text-danger">
+            Te faltan {{ Math.ceil(landQuote.total_cost - playerGold).toLocaleString('es-ES') }} de oro.
+          </span>
+        </template>
+        <template v-else-if="landQuote">No tienes terrenos de ese tipo en el nivel {{ landForm.from }}.</template>
+      </span>
+
+      <div class="kp-land-actions">
+        <template v-if="!confirmingAllFarms">
+          <button class="kp-btn" :disabled="upgradingAllFarms" @click="closeLandForm">Cancelar</button>
+          <button
+            class="kp-btn kp-btn-primary"
+            :disabled="!canAffordLand || upgradingAllFarms || loadingQuote"
+            :title="canAffordLand ? '' : (landQuote && landQuote.count > 0 ? 'Oro insuficiente' : 'Nada que mejorar')"
+            @click="confirmingAllFarms = true"
+          >
+            <template v-if="upgradingAllFarms">Mejorando…</template>
+            <template v-else-if="landQuote && landQuote.count > 0">Mejorar {{ landQuote.count }} terreno{{ landQuote.count !== 1 ? 's' : '' }}</template>
+            <template v-else>Mejorar</template>
+          </button>
+        </template>
+        <template v-else>
+          <span class="kp-confirm">¿Gastar {{ landQuote.total_cost.toLocaleString('es-ES') }} de oro?</span>
+          <button class="kp-btn" :disabled="upgradingAllFarms" @click="confirmingAllFarms = false">No</button>
+          <button class="kp-btn kp-btn-primary" :disabled="upgradingAllFarms" @click="doUpgradeAllFarms">Sí, mejorar</button>
+        </template>
+      </div>
+    </div>
+
     <div class="fiefs-table-container">
       <table class="kingdom-table">
+        <caption class="sr-only">Centurias de tu reino</caption>
         <thead>
           <tr>
-            <th class="col-feudo sortable" @click="setSort('h3_index')">Centuria<span class="sort-icon">{{ sortIcon('h3_index') }}</span></th>
-            <th class="col-terreno sortable" @click="setSort('terrain')">Terreno<span class="sort-icon">{{ sortIcon('terrain') }}</span></th>
-            <th class="col-number sortable" @click="setSort('gold')">💰<span class="sort-icon">{{ sortIcon('gold') }}</span></th>
-            <th class="col-number sortable" @click="setSort('population')">👥<span class="sort-icon">{{ sortIcon('population') }}</span></th>
-            <th class="col-number sortable" @click="setSort('happiness')">😊<span class="sort-icon">{{ sortIcon('happiness') }}</span></th>
-            <th class="col-number mobile-hide sortable" @click="setSort('food')">🌾<span class="sort-icon">{{ sortIcon('food') }}</span></th>
-            <th class="col-number mobile-hide sortable" @click="setSort('autonomy')">Auton.<span class="sort-icon">{{ sortIcon('autonomy') }}</span></th>
-            <th class="col-farm mobile-hide sortable" @click="setSort('farm_level')">Granja<span class="sort-icon">{{ sortIcon('farm_level') }}</span></th>
-            <th class="col-division mobile-hide sortable" @click="setSort('division_name')">Comarca<span class="sort-icon">{{ sortIcon('division_name') }}</span></th>
-            <th class="col-number mobile-hide sortable" @click="setSort('total_troops')">⚔️<span class="sort-icon">{{ sortIcon('total_troops') }}</span></th>
-            <th class="col-edificio mobile-hide">🏛️</th>
-            <th class="col-actions">Acc.</th>
+            <th
+              v-for="col in COLUMNS"
+              :key="col.label"
+              scope="col"
+              :class="[col.cls, { sortable: col.field, 'is-sorted': col.field && sortField === col.field }]"
+              :aria-sort="col.field && sortField === col.field ? (sortDir === 'asc' ? 'ascending' : 'descending') : undefined"
+            >
+              <button v-if="col.field" type="button" class="th-sort" @click="setSort(col.field)">
+                {{ col.label }}<span class="sort-icon" v-html="sortIcon(col.field)"></span>
+              </button>
+              <span v-else :class="{ 'sr-only': col.hidden }">{{ col.label }}</span>
+            </th>
           </tr>
         </thead>
         <tbody>
           <tr v-for="fief in fiefs" :key="fief.h3_index" :class="{ 'capital-row': fief.is_capital }">
             <td class="fief-name-cell">
-              <span v-if="fief.is_capital" class="capital-icon" title="Capital del Reino">👑 </span>{{ cellToLatLng(fief.h3_index).map(v => v.toFixed(3)).join(', ') }} ({{ fief.h3_index }})
-              <span v-if="fief.grace_turns > 0" class="occupation-badge" :title="`Bajo ocupación militar — ${fief.grace_turns} turno${fief.grace_turns !== 1 ? 's' : ''} restante${fief.grace_turns !== 1 ? 's' : ''}`">⚔️ ({{ fief.grace_turns }})</span>
+              <span v-if="fief.is_capital" class="capital-icon" title="Capital del reino" v-html="iconSvg('realm', 18)"></span>
+              <span class="fief-name">
+                <span class="fief-coords">
+                  {{ cellToLatLng(fief.h3_index).map(v => v.toFixed(3)).join(', ') }}
+                  <span v-if="fief.is_capital" class="kp-muted fief-tag">capital</span>
+                  <span
+                    v-if="fief.grace_turns > 0"
+                    class="occupation-badge"
+                    :title="`Bajo ocupación militar: ${fief.grace_turns} turno${fief.grace_turns !== 1 ? 's' : ''} restante${fief.grace_turns !== 1 ? 's' : ''}`"
+                  >ocupada, {{ fief.grace_turns }} turno{{ fief.grace_turns !== 1 ? 's' : '' }}</span>
+                </span>
+                <span class="fief-h3">{{ fief.h3_index }}</span>
+              </span>
             </td>
-            <td class="terrain-cell">
-              <span class="terrain-dot" :style="{ background: terrainColor(fief.terrain) }" :title="fief.terrain"></span>
+            <td class="terrain-cell" data-label="Terreno">
+              <span class="terrain-dot" :style="{ background: terrainColor(fief.terrain) }"></span>
               <span class="terrain-label">{{ fief.terrain }}</span>
             </td>
-            <td class="text-gold text-right">{{ formatGold(fief.gold) }}</td>
-            <td class="text-right pop-cell">{{ formatPop(fief.population) }}</td>
-            <td class="text-right" :class="{ 'happiness-low': fief.happiness < 30 }">
+            <td class="num text-gold gold-cell" data-label="Oro">{{ formatGold(fief.gold) }}</td>
+            <td class="num" data-label="Población">{{ formatPop(fief.population) }}</td>
+            <td class="num" data-label="Ánimo" :class="{ 'happiness-low': fief.happiness < 30 }">
               <span
                 :title="fief.happiness_delta !== 0 ? `${fief.happiness_delta > 0 ? '+' : ''}${fief.happiness_delta} en el último mes` : 'Sin cambios este mes'"
                 class="happiness-value"
-              >{{ fief.happiness }}%<span
+              >{{ fief.happiness }} %<span
                   v-if="fief.happiness_delta !== 0"
                   class="happiness-delta"
                   :class="fief.happiness_delta > 0 ? 'delta-positive' : 'delta-negative'"
                 > ({{ fief.happiness_delta > 0 ? '+' : '' }}{{ fief.happiness_delta }})</span></span>
             </td>
-            <td class="text-right mobile-hide">{{ formatNumber(fief.food) }}</td>
-            <td class="mobile-hide" :class="['text-right', {
-              'text-danger': fief.autonomy < 30,
-              'text-success': fief.autonomy > 365
-            }]">
+            <td class="num" data-label="Grano">{{ formatNumber(fief.food) }}</td>
+            <td class="num kp-muted mobile-hide" data-label="Autonomía" :class="{ 'text-danger': fief.autonomy < 30 }">
               {{ fief.autonomy === Infinity ? '∞' : fief.autonomy }}
             </td>
-            <td class="farm-cell mobile-hide">
-              <span class="farm-lvl" :class="{ 'farm-max': fief.farm_level >= 5 }">
-                {{ fief.farm_level }}/5
-              </span>
-              <button
-                v-if="fief.farm_level < 5 && fief.food_output > 0"
-                class="btn-micro btn-farm-micro"
-                :disabled="upgradingFarm === fief.h3_index || props.playerGold < farmCost(fief.farm_level)"
-                :title="`Mejorar granja: ${farmCost(fief.farm_level).toLocaleString()} 💰`"
-                @click="doUpgradeFarm(fief)"
-              >
-                <span v-if="upgradingFarm === fief.h3_index">⏳</span>
-                <span v-else>Mejorar</span>
-              </button>
-              <span v-else-if="fief.farm_level >= 5" class="farm-max-text">Máx</span>
+            <td class="farm-cell" data-label="Granja">
+              <div class="farm-wrap">
+                <span class="farm-pips" aria-hidden="true">
+                  <span v-for="i in 5" :key="i" class="farm-pip" :class="{ on: i <= fief.farm_level }"></span>
+                </span>
+                <span class="farm-lvl">{{ fief.farm_level }} de 5</span>
+                <button
+                  v-if="fief.farm_level < 5 && fief.food_output > 0"
+                  class="kp-btn kp-btn-small"
+                  :disabled="upgradingFarm === fief.h3_index || props.playerGold < farmCost(fief.farm_level)"
+                  :title="`Mejorar la granja por ${farmCost(fief.farm_level).toLocaleString('es-ES')} de oro`"
+                  @click="doUpgradeFarm(fief)"
+                >{{ upgradingFarm === fief.h3_index ? 'Mejorando…' : 'Mejorar' }}</button>
+              </div>
             </td>
-            <td class="division-cell mobile-hide">
+            <td class="division-cell mobile-hide" data-label="Comarca">
               <span v-if="fief.division_name" class="division-badge" :title="fief.division_name">
-                ⚜️ {{ fief.division_name }}
+                <span class="division-line" aria-hidden="true"></span>{{ fief.division_name }}
               </span>
-              <span v-else class="dimmed-dash">—</span>
+              <span v-else class="dimmed-dash">Sin comarca</span>
             </td>
-            <td class="text-right troops-cell mobile-hide">{{ fief.total_troops || 0 }}</td>
-            <td class="text-center building-cell mobile-hide">
+            <td class="num" data-label="Tropas" :class="{ 'dimmed-dash': !fief.total_troops }">
+              {{ fief.total_troops ? formatPop(fief.total_troops) : '—' }}
+            </td>
+            <td class="building-cell mobile-hide" data-label="Edificio">
               <template v-if="fief.fief_building">
                 <span
                   v-if="fief.fief_building.is_under_construction"
-                  class="building-badge building-badge-wip"
-                  :title="`En construcción: ${fief.fief_building.name} (${fief.fief_building.turns_left ?? '?'}⏳)`"
-                >🏗️ {{ fief.fief_building.turns_left ?? '?' }}⏳</span>
-                <span
-                  v-else
-                  class="building-badge building-badge-done"
-                  :title="fief.fief_building.name"
-                >🏛️ {{ fief.fief_building.name }}</span>
+                  class="building-wip"
+                  :title="`En construcción: ${fief.fief_building.name}`"
+                >{{ fief.fief_building.name }}, faltan {{ fief.fief_building.turns_left ?? '?' }} turnos</span>
+                <span v-else :title="fief.fief_building.name">{{ fief.fief_building.name }}</span>
               </template>
-              <template v-else>
-                <span class="dimmed-dash">—</span>
-              </template>
+              <span v-else class="dimmed-dash">—</span>
             </td>
-            <td class="table-actions">
-              <button class="btn-micro" @click="$emit('focusOnFief', fief.h3_index)" title="Ver en el mapa">🗺️</button>
-              <!-- DISABLED: exploration button hidden
-              <button
-                v-if="fief.explorationStatus === 'pending'"
-                class="btn-micro btn-explore-micro"
-                @click="$emit('exploreFief', fief.h3_index)"
-                :disabled="playerGold < explorationConfig.gold_cost"
-                :title="`Explorar (${explorationConfig.gold_cost} 💰)`"
-              >⛏️</button>
-              -->
-              <button
-                v-if="fief.can_recruit"
-                class="btn-micro btn-recruit-micro"
-                @click="$emit('openRecruitment', fief)"
-                title="Reclutar tropas"
-              >⚔️</button>
-              <button
-                v-if="!fief.fief_building"
-                class="btn-micro btn-build-micro"
-                @click="$emit('openConstruction', fief.h3_index)"
-                title="Construir edificio"
-              >🏗️</button>
-              <button
-                v-if="fief.fief_building && !fief.fief_building.is_under_construction && fief.fief_building.upgrade"
-                class="btn-micro btn-upgrade-micro"
-                @click="$emit('openUpgrade', { h3_index: fief.h3_index, upgrade: fief.fief_building.upgrade })"
-                :title="`Ampliar a ${fief.fief_building.upgrade.name} (${fief.fief_building.upgrade.gold_cost}💰, ${fief.fief_building.upgrade.turns}⏳)`"
-              >🏰</button>
-              <!-- Worker hire button: visible on Capital or fief with completed Mercado -->
-              <button
-                v-if="canBuyWorkers(fief) && workerTypes.length > 0"
-                class="btn-micro btn-worker-micro"
-                @click="openWorkerPanel(fief)"
-                title="Contratar trabajador"
-              >👷</button>
+            <td class="actions-cell">
+              <div class="table-actions">
+                <button class="kp-icon-btn" @click="$emit('focusOnFief', fief.h3_index)" title="Ver en el mapa" aria-label="Ver en el mapa" v-html="iconSvg('locate')"></button>
+                <button
+                  v-if="fief.can_recruit"
+                  class="kp-icon-btn"
+                  @click="$emit('openRecruitment', fief)"
+                  title="Reclutar tropas"
+                  aria-label="Reclutar tropas"
+                  v-html="iconSvg('troops')"
+                ></button>
+                <button
+                  v-if="!fief.fief_building"
+                  class="kp-icon-btn"
+                  @click="$emit('openConstruction', fief.h3_index)"
+                  title="Construir edificio"
+                  aria-label="Construir edificio"
+                  v-html="iconSvg('build')"
+                ></button>
+                <button
+                  v-if="fief.fief_building && !fief.fief_building.is_under_construction && fief.fief_building.upgrade"
+                  class="kp-icon-btn"
+                  @click="$emit('openUpgrade', { h3_index: fief.h3_index, upgrade: fief.fief_building.upgrade })"
+                  :title="`Ampliar a ${fief.fief_building.upgrade.name} (${fief.fief_building.upgrade.gold_cost} de oro, ${fief.fief_building.upgrade.turns} turnos)`"
+                  :aria-label="`Ampliar a ${fief.fief_building.upgrade.name}`"
+                  v-html="iconSvg('upgrade')"
+                ></button>
+                <!-- Worker hire: Capital or fief with a completed Mercado -->
+                <button
+                  v-if="canBuyWorkers(fief) && workerTypes.length > 0"
+                  class="kp-icon-btn"
+                  @click="openWorkerPanel(fief)"
+                  title="Contratar trabajador"
+                  aria-label="Contratar trabajador"
+                  v-html="iconSvg('worker')"
+                ></button>
+              </div>
             </td>
           </tr>
         </tbody>
       </table>
       <div v-if="fiefs.length === 0" class="empty-state">
-        <p>No se encontraron territorios.</p>
+        <p>Ninguna centuria cumple los filtros. Cambia la comarca o la población máxima.</p>
       </div>
     </div>
 
     <!-- Pagination bar (controlled by parent) -->
     <div v-if="total > 0" class="pagination-bar">
-      <span class="pagination-info">
-        {{ rangeStart }}–{{ rangeEnd }} de {{ total }} territorios
-      </span>
-      <div class="pagination-controls">
-        <button
-          class="page-btn"
-          :disabled="page <= 1"
-          @click="$emit('change-page', page - 1)"
-          title="Página anterior"
-        >‹</button>
-        <span class="page-indicator">{{ page }} / {{ totalPages }}</span>
-        <button
-          class="page-btn"
-          :disabled="page >= totalPages"
-          @click="$emit('change-page', page + 1)"
-          title="Página siguiente"
-        >›</button>
-      </div>
-      <div class="page-size-row">
-        <span class="page-size-label">Filas:</span>
+      <span class="kp-muted">{{ rangeStart }} a {{ rangeEnd }} de {{ total }} centurias</span>
+      <span class="kp-toolbar-spacer"></span>
+      <label class="page-size-row">
+        <span class="kp-muted">Filas</span>
         <select
           :value="limit"
           class="page-size-select"
@@ -163,6 +237,11 @@
           <option :value="20">20</option>
           <option :value="50">50</option>
         </select>
+      </label>
+      <div class="pagination-controls">
+        <button class="kp-btn kp-btn-small" :disabled="page <= 1" @click="$emit('change-page', page - 1)">Anterior</button>
+        <span class="page-indicator">Página {{ page }} de {{ totalPages }}</span>
+        <button class="kp-btn kp-btn-small" :disabled="page >= totalPages" @click="$emit('change-page', page + 1)">Siguiente</button>
       </div>
     </div>
 
@@ -171,15 +250,13 @@
       <div v-if="workerPanel.show" class="worker-panel-backdrop" @click.self="closeWorkerPanel">
         <div class="worker-panel">
           <div class="worker-panel-header">
-            <span class="worker-panel-title">👷 Contratar Trabajador</span>
-            <button class="worker-panel-close" @click="closeWorkerPanel">✕</button>
+            <span class="worker-panel-title">Contratar trabajador</span>
+            <button class="worker-panel-close" @click="closeWorkerPanel" title="Cerrar" aria-label="Cerrar" v-html="iconSvg('close')"></button>
           </div>
 
           <div class="worker-panel-body">
             <p class="worker-panel-fief">
-              <span v-if="workerPanel.fief?.is_capital">👑</span>
-              <span v-else>🏛️</span>
-              {{ workerPanel.fief?.name }}
+              {{ workerPanel.fief?.name }}<span v-if="workerPanel.fief?.is_capital" class="kp-muted"> (capital)</span>
             </p>
 
             <div class="worker-type-list">
@@ -196,17 +273,17 @@
                   class="worker-type-radio"
                 />
                 <div class="worker-type-info">
-                  <span class="worker-type-name">⛏️ {{ wt.name }}</span>
-                  <span class="worker-type-stats">HP {{ wt.hp }} · Vel {{ wt.speed }} · Det {{ wt.detection_range }}</span>
+                  <span class="worker-type-name">{{ wt.name }}</span>
+                  <span class="worker-type-stats">Vida {{ wt.hp }}, velocidad {{ wt.speed }}, detección {{ wt.detection_range }}</span>
                 </div>
                 <span class="worker-type-cost" :class="{ 'cost-unaffordable': playerGold < wt.cost }">
-                  {{ wt.cost.toLocaleString() }} 💰
+                  {{ wt.cost.toLocaleString('es-ES') }} de oro
                 </span>
               </label>
             </div>
 
             <p v-if="selectedWorkerType && playerGold < selectedWorkerType.cost" class="worker-gold-warning">
-              ⚠️ Oro insuficiente (tienes {{ Math.floor(playerGold).toLocaleString() }} 💰)
+              Oro insuficiente: tienes {{ Math.floor(playerGold).toLocaleString('es-ES') }}.
             </p>
           </div>
 
@@ -217,7 +294,7 @@
               :disabled="!workerPanel.selectedTypeId || (selectedWorkerType && playerGold < selectedWorkerType.cost)"
               @click="confirmHire"
             >
-              ⛏️ Contratar
+              Contratar
             </button>
           </div>
         </div>
@@ -227,8 +304,27 @@
 </template>
 
 <script setup>
-import { computed, reactive, ref } from 'vue';
+import { computed, onMounted, reactive, ref, watch } from 'vue';
 import { cellToLatLng } from 'h3-js';
+import { getUpgradeAllFarmsQuote } from '../services/mapApi';
+import { iconSvg } from '@/utils/icons.js';
+
+// Table columns; field = server sort key (null = not sortable)
+const COLUMNS = [
+  { label: 'Centuria',  field: 'h3_index',      cls: 'col-feudo' },
+  { label: 'Terreno',   field: 'terrain',       cls: 'col-terreno' },
+  { label: 'Oro',       field: 'gold',          cls: 'col-number' },
+  { label: 'Población', field: 'population',    cls: 'col-number' },
+  { label: 'Ánimo',     field: 'happiness',     cls: 'col-number' },
+  { label: 'Grano',     field: 'food',          cls: 'col-number' },
+  { label: 'Autonomía', field: 'autonomy',      cls: 'col-number mobile-hide' },
+  { label: 'Granja',    field: 'farm_level',    cls: 'col-farm' },
+  { label: 'Comarca',   field: 'division_name', cls: 'col-division mobile-hide' },
+  { label: 'Tropas',    field: 'total_troops',  cls: 'col-number' },
+  { label: 'Edificio',  field: null,              cls: 'col-edificio mobile-hide' },
+  { label: 'Acciones',  field: null,              cls: 'col-actions', hidden: true },
+];
+const SORT_OPTIONS = COLUMNS.filter(c => c.field && !c.cls.includes('mobile-hide'));
 
 const props = defineProps({
   fiefs:             { type: Array,  default: () => [] },
@@ -245,30 +341,142 @@ const props = defineProps({
 const emit = defineEmits([
   'focusOnFief', 'exploreFief', 'openRecruitment', 'openConstruction', 'openUpgrade',
   'change-page', 'change-limit', 'sort-change',
-  'buyWorker', 'upgradeFarm',
+  'buyWorker', 'upgradeFarm', 'upgradeAllFarms',
 ]);
 
-const setSort = (field) => {
-  const dir = props.sortField === field && props.sortDir === 'asc' ? 'desc' : 'asc';
+// ── Bulk land upgrade ───────────────────────────────────────────────────────
+// The table is paginated, so the server computes counts and cost across all fiefs.
+const landSummary        = ref(null);   // { max_level, terrains, levels, gold }
+const landQuote          = ref(null);   // { count, unit_cost, total_cost, affordable }
+const landFormOpen       = ref(false);
+const landForm           = reactive({ terrain: 'all', from: 0 });   // always upgrades one level: from → from + 1
+const loadingQuote       = ref(false);
+const upgradingAllFarms  = ref(false);
+const confirmingAllFarms = ref(false);
+let quoteRequestId = 0;
+
+const levelCount = (terrain, lvl) => landSummary.value?.levels?.[terrain]?.[lvl] ?? 0;
+const upgradableCount = (terrain) => {
+  const max = landSummary.value?.max_level ?? 0;
+  let n = 0;
+  for (let l = 0; l < max; l++) n += levelCount(terrain, l);
+  return n;
+};
+
+const fromLevels = computed(() => [...Array(landSummary.value?.max_level ?? 0).keys()]);
+
+const canAffordLand = computed(() =>
+  !!landQuote.value && landQuote.value.count > 0 && props.playerGold >= landQuote.value.total_cost
+);
+
+const loadLandSummary = async () => {
+  try {
+    const data = await getUpgradeAllFarmsQuote();
+    landSummary.value = data.success ? data : null;
+  } catch (err) {
+    landSummary.value = null;
+    console.error('Error loading land upgrade summary:', err);
+  }
+};
+
+const loadLandQuote = async () => {
+  if (!landFormOpen.value) return;
+  const requestId = ++quoteRequestId;   // ignore stale responses when the form changes quickly
+  loadingQuote.value = true;
+  try {
+    const data = await getUpgradeAllFarmsQuote({
+      from_level: landForm.from, to_level: landForm.from + 1, terrain: landForm.terrain,
+    });
+    if (requestId !== quoteRequestId) return;
+    if (data.success) {
+      landSummary.value = data;
+      landQuote.value = data.quote;
+    } else {
+      landQuote.value = null;
+    }
+  } catch (err) {
+    if (requestId === quoteRequestId) landQuote.value = null;
+    console.error('Error loading land upgrade quote:', err);
+  } finally {
+    if (requestId === quoteRequestId) loadingQuote.value = false;
+  }
+};
+
+// Default origin level: the lowest level that has fiefs of the chosen terrain
+const firstLevelWithFiefs = (terrain) => fromLevels.value.find(l => levelCount(terrain, l) > 0) ?? 0;
+
+const openLandForm = () => {
+  landForm.terrain = 'all';
+  landForm.from = firstLevelWithFiefs('all');
+  confirmingAllFarms.value = false;
+  landFormOpen.value = true;
+  loadLandQuote();
+};
+
+const closeLandForm = () => {
+  landFormOpen.value = false;
+  confirmingAllFarms.value = false;
+  landQuote.value = null;
+};
+
+watch(() => landForm.terrain, (terrain) => {
+  if (levelCount(terrain, landForm.from) === 0) landForm.from = firstLevelWithFiefs(terrain);
+});
+watch(() => [landForm.terrain, landForm.from], () => {
+  confirmingAllFarms.value = false;
+  loadLandQuote();
+});
+
+const doUpgradeAllFarms = () => {
+  if (upgradingAllFarms.value || !canAffordLand.value) return;
+  upgradingAllFarms.value = true;
+  emit('upgradeAllFarms', {
+    from_level: landForm.from,
+    to_level: landForm.from + 1,
+    terrain: landForm.terrain,
+    expected_cost: landQuote.value.total_cost,
+    done: async () => {
+      upgradingAllFarms.value = false;
+      confirmingAllFarms.value = false;
+      await loadLandSummary();
+      await loadLandQuote();
+    },
+  });
+};
+
+onMounted(loadLandSummary);
+// Single-farm upgrades and page reloads change the fiefs: refresh counts (and quote if open)
+watch(() => props.fiefs.map(f => `${f.h3_index}:${f.farm_level}`).join('|'), async () => {
+  await loadLandSummary();
+  await loadLandQuote();
+});
+
+// fromSelect: the mobile sort control picks a field, so it does not toggle direction
+const setSort = (field, fromSelect = false) => {
+  const dir = !fromSelect && props.sortField === field && props.sortDir === 'asc' ? 'desc' : 'asc';
   emit('sort-change', { field, dir });
 };
 
 const sortIcon = (field) => {
   if (props.sortField !== field) return '';
-  return props.sortDir === 'asc' ? ' ▲' : ' ▼';
+  return iconSvg(props.sortDir === 'asc' ? 'sortAsc' : 'sortDesc', 14);
 };
 
+// Harmonised with the map terrain palette ("Tabula aenea")
 const TERRAIN_COLORS = {
-  'Mar':                '#1a6b9e',
-  'Costa':              '#4a9eff',
-  'Llanura':            '#8aad5a',
-  'Tierras de Cultivo': '#a0c060',
-  'Río':                '#3a8fc4',
-  'Agua':               '#3a8fc4',
-  'Pantano':            '#5a7a4a',
-  'Bosque':             '#3a6b3a',
-  'Colinas':            '#9a8060',
-  'Montaña':            '#7a7a7a',
+  'Mar':                '#3f6680',
+  'Costa':              '#d3bf8b',
+  'Agua':               '#5f8fa3',
+  'Río':                '#5f8fa3',
+  'Pantanos':           '#6f8a78',
+  'Tierras de Cultivo': '#a3ad6e',
+  'Tierras de Secano':  '#c4af7a',
+  'Estepas':            '#b3a572',
+  'Bosque':             '#56703f',
+  'Espesuras':          '#47603a',
+  'Cerros':             '#a07e55',
+  'Colinas':            '#b08d58',
+  'Alta Montaña':       '#8a6a4f',
 };
 const terrainColor = (name) => TERRAIN_COLORS[name] ?? '#6b6b6b';
 
@@ -344,380 +552,271 @@ const formatGold = (val) => {
 </script>
 
 <style scoped>
+/* ── Shared bits ─────────────────────────────────────────────────────────── */
+.fiefs-management {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  color: var(--bone);
+  font-family: var(--font-text);
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+.kp-muted { color: var(--stone); }
+.kp-bone  { color: var(--bone); }
+.text-gold { color: var(--gold); }
+.text-danger { color: var(--minium-text); }
+.num { text-align: right; font-variant-numeric: tabular-nums; }
+
+.kp-btn {
+  height: 38px;
+  padding: 0 14px;
+  border-radius: 6px;
+  border: 1px solid var(--umbra-line);
+  background: transparent;
+  color: var(--bone);
+  font: 500 0.95rem var(--font-text);
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.15s, border-color 0.15s, color 0.15s;
+}
+.kp-btn:hover:not(:disabled) { border-color: var(--bronze); }
+.kp-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+.kp-btn-primary {
+  background: var(--bronze);
+  border-color: var(--bronze);
+  color: var(--umbra);
+  font-weight: 700;
+}
+.kp-btn-primary:hover:not(:disabled) { background: var(--bronze-light); border-color: var(--bronze-light); }
+.kp-btn-small {
+  height: 28px;
+  padding: 0 10px;
+  font-size: 0.82rem;
+  color: var(--bronze-light);
+}
+.kp-btn-small.kp-btn:disabled { color: var(--stone); }
+
+.kp-icon-btn {
+  width: 34px;
+  height: 34px;
+  display: inline-grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--stone);
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s;
+}
+.kp-icon-btn:hover { background: var(--umbra-light); color: var(--bone); }
+
+/* ── Toolbar: filters + bulk upgrade ─────────────────────────────────────── */
+.kp-toolbar {
+  display: flex;
+  align-items: flex-end;
+  flex-wrap: wrap;
+  gap: 12px 14px;
+}
+.kp-toolbar-spacer { flex: 1; }
+
+.kp-bulk {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  font-size: 0.9rem;
+}
+
+/* Filter fields: used by this panel and by the parent's filters slot */
+.kp-field,
+.kp-toolbar :slotted(.kp-field) {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 0.82rem;
+  color: var(--stone);
+}
+.kp-field select,
+.kp-toolbar :slotted(.kp-field select),
+.kp-toolbar :slotted(.kp-field input),
+.page-size-select {
+  height: 38px;
+  padding: 0 10px;
+  box-sizing: border-box;
+  border: 1px solid var(--umbra-line);
+  border-radius: 6px;
+  background: var(--umbra-light);
+  color: var(--bone);
+  font: 0.95rem var(--font-text);
+}
+.kp-field select:focus,
+.kp-toolbar :slotted(.kp-field select:focus),
+.kp-toolbar :slotted(.kp-field input:focus),
+.page-size-select:focus {
+  outline: none;
+  border-color: var(--bronze);
+}
+.kp-field-inline { flex-direction: row; align-items: center; gap: 8px; }
+
+.kp-mobile-sort { display: none; }
+
+/* ── Bulk land upgrade form ──────────────────────────────────────────────── */
+.kp-land-form {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px 18px;
+  padding: 12px 16px;
+  border: 1px solid var(--umbra-line);
+  border-radius: 8px;
+  background: var(--umbra-light);
+  font-size: 0.9rem;
+}
+.kp-land-form .kp-field select { background: var(--umbra); }
+.kp-land-title { font-weight: 700; color: var(--bone); }
+.kp-land-quote { flex: 1 1 260px; }
+.kp-land-actions { display: flex; align-items: center; gap: 8px; margin-left: auto; }
+.kp-confirm { color: var(--gold); font-weight: 600; }
+
+/* ── Table ───────────────────────────────────────────────────────────────── */
+/* No overflow here: the parent wrapper scrolls, which keeps the sticky header working */
+
 .kingdom-table {
   width: 100%;
   border-collapse: collapse;
   font-size: 0.9rem;
-  color: #e8d5b5;
-  table-layout: fixed;
-  border: 1px solid #5d4e37;
+  color: var(--bone);
 }
-
-/* Column widths */
-.col-feudo { width: 160px; }
-.col-farm  { width: 120px; }
-.col-terreno { width: 110px; }
-.col-number { width: 70px; }
-.col-division { width: 130px; }
-.col-edificio { width: 130px; }
-.col-actions { width: 160px; }
 
 .kingdom-table th {
-  background: rgba(26, 22, 18, 0.9);
-  padding: 10px 12px;
-  text-align: center !important;
-  border: 1px solid #5d4e37;
-  border-bottom: 3px solid #c5a059;
-  color: #ffd700;
-  font-family: 'Cinzel', serif;
-  text-transform: uppercase;
-  font-size: 0.8rem;
-  font-weight: bold;
   position: sticky;
   top: 0;
-  z-index: 10;
+  z-index: 2;
+  height: 40px;
+  padding: 0 10px;
+  background: var(--umbra);
+  border-bottom: 1px solid var(--umbra-line);
+  color: var(--stone);
+  font: 500 0.82rem var(--font-text);
+  text-align: left;
+  white-space: nowrap;
   user-select: none;
 }
+.kingdom-table th.col-number { text-align: right; }
 
-.kingdom-table th.sortable {
+.th-sort {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
   cursor: pointer;
-  white-space: nowrap;
 }
-
-.kingdom-table th.sortable:hover {
-  background: rgba(197, 160, 89, 0.15);
-  color: #ffe566;
-}
-
-.sort-icon {
-  font-size: 0.7rem;
-  opacity: 0.8;
-  margin-left: 2px;
-}
+.th-sort:hover,
+.kingdom-table th.is-sorted { color: var(--bone); }
+.kingdom-table th.is-sorted { font-weight: 700; }
+.sort-icon { display: inline-flex; color: var(--bronze-light); }
 
 .kingdom-table td {
-  padding: 10px 12px;
-  border-right: 1px solid rgba(93, 78, 55, 0.4);
-  border-bottom: 1px solid rgba(93, 78, 55, 0.3);
+  height: 52px;
+  padding: 0 10px;
+  border-bottom: 1px solid var(--umbra-light);
   vertical-align: middle;
 }
 
-.kingdom-table td:last-child {
-  border-right: none;
-}
+.kingdom-table tbody tr { transition: background-color 0.15s; }
+.kingdom-table tbody tr:hover { background: var(--umbra-light); }
 
-.kingdom-table tbody tr {
-  transition: background-color 0.2s;
-  border-bottom: 1px solid rgba(93, 78, 55, 0.3);
-}
-
-.kingdom-table tbody tr:hover {
-  background: rgba(197, 160, 89, 0.15);
-}
-
-.kingdom-table tbody tr:nth-child(even) {
-  background: rgba(0, 0, 0, 0.2);
-}
-
-.kingdom-table tbody tr:nth-child(even):hover {
-  background: rgba(197, 160, 89, 0.2);
-}
-
-/* Capital row highlight */
-.capital-row {
-  background: rgba(255, 215, 0, 0.08) !important;
-  border-left: 3px solid #ffd700;
-}
-
-.capital-row:hover {
-  background: rgba(255, 215, 0, 0.15) !important;
-}
-
-.capital-icon {
-  font-size: 1.1rem;
-  color: #ffd700;
-  margin-right: 4px;
-  animation: pulse-gold 2s ease-in-out infinite;
-}
-
-@keyframes pulse-gold {
-  0%, 100% {
-    opacity: 1;
-    text-shadow: 0 0 8px rgba(255, 215, 0, 0.6);
-  }
-  50% {
-    opacity: 0.85;
-    text-shadow: 0 0 12px rgba(255, 215, 0, 0.8);
-  }
-}
+.fief-name-cell { white-space: nowrap; }
+.fief-name-cell,
+.fief-name { display: flex; align-items: center; gap: 10px; }
+.fief-name { flex-direction: column; align-items: flex-start; gap: 0; line-height: 1.25; }
+.capital-icon { display: inline-flex; color: var(--bone); }
+.fief-coords { color: var(--bone); font-size: 0.95rem; }
+.fief-tag { font-size: 0.82rem; }
+.fief-h3 { color: #8a7e6c; font-size: 0.75rem; font-variant-numeric: tabular-nums; }
 
 .occupation-badge {
-  display: inline-block;
-  margin-left: 5px;
-  font-size: 0.68rem;
-  color: #ff6b35;
-  background: rgba(255, 107, 53, 0.12);
-  border: 1px solid rgba(255, 107, 53, 0.4);
-  border-radius: 3px;
-  padding: 1px 4px;
-  vertical-align: middle;
+  margin-left: 6px;
+  font-size: 0.78rem;
+  color: var(--minium-text);
   cursor: help;
 }
 
-.text-right { text-align: right; }
+.terrain-cell { white-space: nowrap; }
+.terrain-dot {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: 8px;
+  border-radius: 2px;
+  vertical-align: baseline;
+}
 
-/* Population cap display */
-.pop-cell { white-space: nowrap; }
-.pop-sep { color: rgba(255,255,255,0.25); font-size: 0.75rem; margin: 0 1px; }
-.pop-cap-val { color: rgba(255,255,255,0.35); font-size: 0.78rem; }
-.pop-at-cap { color: #f97316; font-weight: 700; }
-.text-center { text-align: center; }
-.text-gold { color: #ffd700; }
-.happiness-low { color: #ff4444; font-weight: 600; }
+.gold-cell { font-weight: 700; }
+.happiness-low { color: var(--minium-text); font-weight: 600; }
 .happiness-value { white-space: nowrap; cursor: default; }
-.happiness-delta { font-size: 0.8em; opacity: 0.85; }
-.delta-positive { color: #4caf50; }
-.delta-negative { color: #ff6b6b; }
-.text-danger { color: #ff6b6b; }
-.text-success { color: #4caf50; }
+.happiness-delta { font-size: 0.8em; }
+.delta-positive { color: var(--verdigris-text); }
+.delta-negative { color: var(--minium-text); }
 
-.fief-name-cell {
-  font-weight: 600;
-  color: #f4e4bc;
-  font-size: 0.95rem;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  text-align: left !important;
+.farm-wrap { display: flex; align-items: center; gap: 10px; white-space: nowrap; }
+.farm-pips { display: inline-flex; gap: 3px; }
+.farm-pip {
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+  box-sizing: border-box;
+  border: 1px solid var(--umbra-line);
 }
+.farm-pip.on { background: var(--verdigris-text); border-color: var(--verdigris-text); }
+.farm-lvl { color: var(--stone); font-size: 0.82rem; font-variant-numeric: tabular-nums; }
+.farm-wrap .kp-btn { margin-left: auto; }
 
-.terrain-cell {
-  color: #d4c5a0;
-  font-size: 0.9rem;
-  text-align: left !important;
-}
+.division-cell { white-space: nowrap; }
+.division-badge { display: inline-flex; align-items: center; gap: 8px; }
+.division-line { width: 14px; border-top: 2px dashed var(--bronze-light); }
 
-.troops-cell {
-  font-weight: bold;
-  color: #ff9800;
-}
+.dimmed-dash { color: #8a7e6c; }
 
-.dimmed-dash {
-  color: rgba(255, 255, 255, 0.2);
-  font-weight: bold;
-}
+.building-cell { white-space: nowrap; max-width: 160px; overflow: hidden; text-overflow: ellipsis; }
+.building-wip { color: var(--bronze-light); }
 
-.table-actions {
-  display: flex;
-  gap: 5px;
-  justify-content: center;
-  align-items: center;
-  flex-wrap: wrap;
-}
-
-.btn-micro {
-  background: rgba(255, 255, 255, 0.1);
-  border: 1px solid #5d4e37;
-  color: #f4e4bc;
-  padding: 4px 8px;
-  border-radius: 4px;
-  cursor: pointer;
-  font-size: 1rem;
-  transition: all 0.2s;
-}
-
-.btn-micro:hover:not(:disabled) {
-  background: rgba(197, 160, 89, 0.3);
-  border-color: #c5a059;
-  transform: scale(1.1);
-}
-
-.btn-micro:disabled {
-  opacity: 0.4;
-  cursor: not-allowed;
-}
-
-.farm-cell    { white-space: nowrap; display: flex; align-items: center; gap: 6px; padding: 4px 6px; }
-.farm-lvl     { font-weight: 600; color: #c5a059; min-width: 28px; }
-.farm-lvl.farm-max { color: #4caf50; }
-.farm-max-text { font-size: 0.75rem; color: #4caf50; }
-.btn-farm-micro { font-size: 0.7rem; padding: 2px 6px; white-space: nowrap; }
-
-.btn-explore-micro {
-  background: rgba(26, 22, 18, 0.6);
-}
-
-.btn-recruit-micro {
-  background: rgba(255, 215, 0, 0.1);
-  color: #ffd700;
-  border-color: rgba(255, 215, 0, 0.3);
-}
-
-.btn-recruit-micro:hover:not(:disabled) {
-  background: rgba(255, 215, 0, 0.2);
-  border-color: #ffd700;
-}
-
-.btn-worker-micro {
-  background: rgba(180, 83, 9, 0.18);
-  color: #fbbf24;
-  border-color: rgba(180, 83, 9, 0.5);
-}
-
-.btn-worker-micro:hover:not(:disabled) {
-  background: rgba(180, 83, 9, 0.35);
-  border-color: #fbbf24;
-}
-
-.exploration-badge {
-  padding: 2px 6px;
-  border-radius: 4px;
-  font-size: 0.75rem;
-  font-weight: bold;
-  display: inline-block;
-}
-
-.exploration-badge-completed {
-  background: rgba(76, 175, 80, 0.2);
-  color: #4caf50;
-  border: 1px solid #4caf50;
-}
-
-.exploration-badge-exploring {
-  background: rgba(243, 156, 18, 0.2);
-  color: #f39c12;
-  border: 1px solid #f39c12;
-}
-
-.building-cell {
-  font-size: 0.75rem;
-}
-
-.building-badge {
-  padding: 2px 6px;
-  border-radius: 4px;
-  font-size: 0.72rem;
-  font-weight: bold;
-  display: inline-block;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  max-width: 120px;
-}
-
-.building-badge-wip {
-  background: rgba(197, 160, 89, 0.18);
-  color: #c5a059;
-  border: 1px solid rgba(197, 160, 89, 0.5);
-}
-
-.building-badge-done {
-  background: rgba(76, 175, 80, 0.15);
-  color: #81c784;
-  border: 1px solid rgba(76, 175, 80, 0.4);
-}
-
-.btn-build-micro {
-  background: rgba(45, 122, 79, 0.2);
-  color: #81c784;
-  border-color: rgba(76, 175, 80, 0.4);
-}
-
-.btn-build-micro:hover:not(:disabled) {
-  background: rgba(45, 122, 79, 0.4);
-  border-color: #81c784;
-}
-
-.btn-upgrade-micro {
-  background: rgba(93, 63, 211, 0.2);
-  color: #b39ddb;
-  border-color: rgba(93, 63, 211, 0.4);
-}
-
-.btn-upgrade-micro:hover:not(:disabled) {
-  background: rgba(93, 63, 211, 0.35);
-  border-color: #b39ddb;
-}
+.actions-cell { text-align: right; }
+.table-actions { display: inline-flex; gap: 2px; justify-content: flex-end; }
 
 .empty-state {
+  padding: 32px;
   text-align: center;
-  padding: 40px;
-  color: #a89875;
-  font-style: italic;
+  color: var(--stone);
 }
 
-/* ── Pagination bar ─────────────────────────────────────────────────────────── */
+/* ── Pagination ──────────────────────────────────────────────────────────── */
 .pagination-bar {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  padding: 8px 14px;
-  border-top: 1px solid rgba(93, 78, 55, 0.4);
-  background: rgba(0, 0, 0, 0.25);
   flex-wrap: wrap;
-  gap: 8px;
+  gap: 10px 16px;
+  font-size: 0.85rem;
 }
-
-.pagination-info {
-  font-size: 0.75rem;
-  color: #a89875;
-  min-width: 120px;
-}
-
-.pagination-controls {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.page-btn {
-  background: rgba(197, 160, 89, 0.1);
-  border: 1px solid rgba(197, 160, 89, 0.3);
-  color: #c5a059;
-  font-size: 1rem;
-  font-weight: 700;
-  width: 28px;
-  height: 28px;
-  border-radius: 5px;
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  transition: background 0.15s;
-  line-height: 1;
-}
-.page-btn:hover:not(:disabled) { background: rgba(197, 160, 89, 0.25); }
-.page-btn:disabled { opacity: 0.3; cursor: not-allowed; }
-
-.page-indicator {
-  font-size: 0.78rem;
-  color: #e8d5b5;
-  font-family: monospace;
-  min-width: 48px;
-  text-align: center;
-}
-
-.page-size-row {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.page-size-label {
-  font-size: 0.75rem;
-  color: #a89875;
-}
-
-.page-size-select {
-  background: rgba(0, 0, 0, 0.4);
-  border: 1px solid rgba(197, 160, 89, 0.35);
-  border-radius: 5px;
-  color: #e8d5b5;
-  font-size: 0.8rem;
-  padding: 3px 6px;
-  cursor: pointer;
-}
-.page-size-select:focus { outline: none; border-color: rgba(197, 160, 89, 0.7); }
+.page-size-row { display: flex; align-items: center; gap: 8px; }
+.page-size-select { height: 32px; }
+.pagination-controls { display: flex; align-items: center; gap: 10px; }
+.page-indicator { color: var(--bone); font-variant-numeric: tabular-nums; }
+.pagination-controls .kp-btn-small { color: var(--bone); }
 
 /* ── Worker Buy Panel ─────────────────────────────────────────────────────── */
 .worker-panel-backdrop {
@@ -731,13 +830,13 @@ const formatGold = (val) => {
 }
 
 .worker-panel {
-  background: #1a1612;
-  border: 2px solid #c5a059;
+  background: #2a211a;
+  border: 1px solid var(--umbra-line);
   border-radius: 8px;
   min-width: 340px;
   max-width: 420px;
   width: 90vw;
-  box-shadow: 0 12px 48px rgba(0, 0, 0, 0.8), inset 0 1px 0 rgba(197, 160, 89, 0.15);
+  box-shadow: 0 12px 48px rgba(0, 0, 0, 0.8), inset 0 1px 0 rgba(184, 134, 59, 0.15);
   display: flex;
   flex-direction: column;
 }
@@ -747,28 +846,28 @@ const formatGold = (val) => {
   align-items: center;
   justify-content: space-between;
   padding: 14px 18px 12px;
-  border-bottom: 1px solid rgba(197, 160, 89, 0.3);
+  border-bottom: 1px solid rgba(184, 134, 59, 0.3);
 }
 
 .worker-panel-title {
-  font-family: 'Cinzel', serif;
+  font-family: var(--font-display);
   font-size: 1rem;
-  font-weight: bold;
-  color: #ffd700;
-  letter-spacing: 0.5px;
+  font-weight: 700;
+  color: var(--bone);
 }
 
 .worker-panel-close {
+  display: inline-grid;
+  place-items: center;
   background: none;
   border: none;
-  color: #a89875;
-  font-size: 1.1rem;
+  color: #9b8f7d;
   cursor: pointer;
   padding: 2px 6px;
   border-radius: 3px;
   transition: color 0.2s;
 }
-.worker-panel-close:hover { color: #e8d5b5; }
+.worker-panel-close:hover { color: #e9dcc4; }
 
 .worker-panel-body {
   padding: 16px 18px;
@@ -779,7 +878,7 @@ const formatGold = (val) => {
 
 .worker-panel-fief {
   font-size: 0.9rem;
-  color: #c5a059;
+  color: #b8863b;
   font-weight: 600;
   margin: 0;
 }
@@ -803,17 +902,17 @@ const formatGold = (val) => {
 }
 
 .worker-type-option:hover {
-  border-color: rgba(197, 160, 89, 0.5);
-  background: rgba(197, 160, 89, 0.08);
+  border-color: rgba(184, 134, 59, 0.5);
+  background: rgba(184, 134, 59, 0.08);
 }
 
 .worker-type-option.selected {
-  border-color: #c5a059;
-  background: rgba(197, 160, 89, 0.12);
+  border-color: #b8863b;
+  background: rgba(184, 134, 59, 0.12);
 }
 
 .worker-type-radio {
-  accent-color: #c5a059;
+  accent-color: #b8863b;
   width: 16px;
   height: 16px;
   flex-shrink: 0;
@@ -828,7 +927,7 @@ const formatGold = (val) => {
 
 .worker-type-name {
   font-size: 0.9rem;
-  color: #e8d5b5;
+  color: #e9dcc4;
   font-weight: 600;
   text-transform: capitalize;
 }
@@ -840,18 +939,18 @@ const formatGold = (val) => {
 
 .worker-type-cost {
   font-size: 0.88rem;
-  color: #ffd700;
+  color: #e2b54a;
   font-weight: bold;
   white-space: nowrap;
 }
 
 .worker-type-cost.cost-unaffordable {
-  color: #ff6b6b;
+  color: #e07a63;
 }
 
 .worker-gold-warning {
   font-size: 0.8rem;
-  color: #ff6b6b;
+  color: #e07a63;
   background: rgba(231, 76, 60, 0.1);
   border: 1px solid rgba(231, 76, 60, 0.3);
   border-radius: 4px;
@@ -870,32 +969,28 @@ const formatGold = (val) => {
 .worker-btn-cancel {
   background: rgba(255, 255, 255, 0.06);
   border: 1px solid rgba(93, 78, 55, 0.6);
-  color: #a89875;
+  color: #9b8f7d;
   padding: 8px 18px;
   border-radius: 5px;
   cursor: pointer;
   font-size: 0.88rem;
   transition: all 0.15s;
 }
-.worker-btn-cancel:hover { background: rgba(255, 255, 255, 0.1); color: #e8d5b5; }
+.worker-btn-cancel:hover { background: rgba(255, 255, 255, 0.1); color: #e9dcc4; }
 
 .worker-btn-hire {
-  background: #b45309;
-  border: 1px solid #92400e;
-  color: #fef3c7;
+  background: var(--bronze);
+  border: 1px solid var(--bronze);
+  color: var(--umbra);
   padding: 8px 22px;
   border-radius: 5px;
   cursor: pointer;
   font-size: 0.88rem;
   font-weight: bold;
-  font-family: 'Cinzel', serif;
-  letter-spacing: 0.5px;
   transition: all 0.15s;
-  box-shadow: 0 2px 8px rgba(180, 83, 9, 0.4);
 }
 .worker-btn-hire:hover:not(:disabled) {
-  background: #d97706;
-  box-shadow: 0 3px 12px rgba(180, 83, 9, 0.6);
+  background: var(--bronze-light);
 }
 .worker-btn-hire:disabled {
   opacity: 0.4;
@@ -903,64 +998,71 @@ const formatGold = (val) => {
   box-shadow: none;
 }
 
-/* ── Terrain dot (visible always, label hidden on mobile) ── */
-.terrain-cell {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-.terrain-dot {
-  display: inline-block;
-  width: 12px;
-  height: 12px;
-  border-radius: 3px;
-  flex-shrink: 0;
-  border: 1px solid rgba(255,255,255,0.15);
-}
-
-/* ── Mobile ─────────────────────────────────────────────── */
+/* ── Mobile: each centuria becomes a card ────────────────────────────────── */
 @media (max-width: 768px), (max-height: 480px) and (orientation: landscape) {
-  .mobile-hide {
-    display: none !important;
-  }
+  .mobile-hide { display: none !important; }
 
-  /* Tabla compacta */
-  .kingdom-table {
-    font-size: 0.78rem;
-  }
+  .kp-mobile-sort { display: flex; }
+  .kp-toolbar { align-items: stretch; }
+  .kp-toolbar > *,
+  .kp-toolbar :slotted(.kp-field) { flex: 1 1 140px; }
+  .kp-toolbar-spacer { display: none; }
+  .kp-bulk { flex-basis: 100%; justify-content: space-between; }
 
-  .kingdom-table th,
+  .kp-land-form { padding: 12px; }
+  .kp-land-form .kp-field-inline { flex: 1 1 140px; }
+  .kp-land-form .kp-field-inline select { flex: 1; min-width: 0; }
+  .kp-land-actions { width: 100%; justify-content: flex-end; }
+
+  .kingdom-table thead { display: none; }
+  .kingdom-table,
+  .kingdom-table tbody { display: block; }
+
+  .kingdom-table tbody tr {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 10px 12px;
+    margin-bottom: 10px;
+    padding: 12px;
+    border: 1px solid var(--umbra-line);
+    border-radius: 8px;
+    background: var(--umbra);
+  }
+  .kingdom-table tbody tr:hover { background: var(--umbra); }
+
   .kingdom-table td {
-    padding: 6px 4px;
+    height: auto;
+    padding: 0;
+    border: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    text-align: left;
+    min-width: 0;
+  }
+  .kingdom-table td[data-label]::before {
+    content: attr(data-label);
+    font-size: 0.75rem;
+    font-weight: 400;
+    color: var(--stone);
   }
 
-  .fief-name-cell {
-    font-size: 0.78rem;
-    max-width: 120px;
-  }
+  .fief-name-cell,
+  .terrain-cell,
+  .farm-cell,
+  .actions-cell { grid-column: 1 / -1; }
 
-  /* Ocultar label del terreno, solo cuadrado */
-  .terrain-label {
-    display: none;
-  }
+  .fief-name-cell { flex-direction: row !important; white-space: normal; }
+  .terrain-cell { flex-direction: row !important; align-items: center; }
+  .terrain-cell::before { display: none; }
 
-  .terrain-dot {
-    width: 14px;
-    height: 14px;
-    border-radius: 3px;
-  }
+  .farm-wrap .kp-btn { margin-left: auto; height: 36px; }
 
-  /* Botones de acción más pequeños */
-  .btn-micro {
-    padding: 4px 6px;
-    font-size: 0.85rem;
-  }
+  .actions-cell { border-top: 1px solid var(--umbra-light) !important; padding-top: 8px !important; }
+  .table-actions { justify-content: flex-start; gap: 6px; }
+  .kp-icon-btn { width: 42px; height: 42px; border: 1px solid var(--umbra-line); }
 
-  /* Paginación compacta */
-  .pagination-row {
-    flex-wrap: wrap;
-    gap: 6px;
-    font-size: 0.8rem;
-  }
+  .pagination-bar { justify-content: space-between; }
+  .pagination-controls { width: 100%; justify-content: space-between; }
 }
 </style>

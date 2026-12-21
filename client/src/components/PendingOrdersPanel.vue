@@ -278,7 +278,7 @@ defineExpose({ load });
 
 .order-construct { border-left: 3px solid #4a9eff; }
 .order-demolish  { border-left: 3px solid #f97316; }
-.order-bridge    { border-left: 3px solid #ef4444; }
+.order-bridge    { border-left: 3px solid #e07a63; }
 
 .order-info {
   display: flex;
@@ -386,7 +386,7 @@ defineExpose({ load });
 .orders-confirm-warn {
   display: inline-block;
   margin-top: 6px;
-  color: #fbbf24;
+  color: #e2b54a;
   font-weight: 600;
 }
 

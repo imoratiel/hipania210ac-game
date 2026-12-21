@@ -1295,6 +1295,12 @@ async function processBridgeDestructions(client, turn) {
                                 'UPDATE armies SET h3_index = $1 WHERE h3_index = $2',
                                 [landingHex, bd.h3_index]
                             );
+                            // Commanders and captives travel with their armies
+                            await client.query(
+                                `UPDATE characters SET h3_index = $1
+                                 WHERE h3_index = $2 AND (army_id IS NOT NULL OR captured_by_army_id IS NOT NULL)`,
+                                [landingHex, bd.h3_index]
+                            );
                             const affectedPlayerIds = [...new Set(armiesOnBridge.rows.map(a => a.player_id))];
                             for (const pid of affectedPlayerIds) {
                                 await NotificationService.createSystemNotification(
@@ -1318,6 +1324,11 @@ async function processBridgeDestructions(client, turn) {
                                 const landingHex = landRes2.rows[0].h3_index;
                                 await client.query(
                                     'UPDATE armies SET h3_index = $1 WHERE h3_index = $2',
+                                    [landingHex, bd.h3_index]
+                                );
+                                await client.query(
+                                    `UPDATE characters SET h3_index = $1
+                                     WHERE h3_index = $2 AND (army_id IS NOT NULL OR captured_by_army_id IS NOT NULL)`,
                                     [landingHex, bd.h3_index]
                                 );
                                 Logger.engine(`[TURN ${turn}] Ejércitos sobre el puente ${bd.h3_index} desplazados a ${landingHex} (ring 2)`);
@@ -2077,6 +2088,7 @@ let isEngineRunning = false;
 let engineStartTime = null;
 let _enginePool = null;
 let _engineConfig = null;
+let nextTurnAt = null; // epoch ms of the next scheduled turn (null when stopped)
 
 /**
  * Start the turn engine loop
@@ -2095,20 +2107,25 @@ function startTimeEngine(pool, config) {
     engineStartTime = new Date();
     Logger.engine('[ENGINE] Starting turn engine...');
 
+    const schedule = (ms) => {
+        nextTurnAt = Date.now() + ms;
+        timeoutId = setTimeout(run, ms);
+    };
+
     const run = async () => {
         try {
             const result = await processGameTurn(pool, config);
             if (result.paused) {
                 // Game is paused, check again in 10 seconds
-                timeoutId = setTimeout(run, 10000);
+                schedule(10000);
             } else if (result.success) {
                 // Align next turn to the next exact clock boundary
                 const interval = Math.max(2, config.gameplay?.turn_duration_seconds || 60) * 1000;
-                timeoutId = setTimeout(run, msUntilNextBoundary(interval));
+                schedule(msUntilNextBoundary(interval));
             } else {
                 // Unknown error, retry in 30 seconds
                 Logger.engine('[ENGINE] Unknown result, retrying in 30s');
-                timeoutId = setTimeout(run, 30000);
+                schedule(30000);
             }
         } catch (error) {
             Logger.error(error, {
@@ -2118,7 +2135,7 @@ function startTimeEngine(pool, config) {
             // On critical error, retry aligned to next boundary
             const interval = Math.max(2, config.gameplay?.turn_duration_seconds || 60) * 1000;
             Logger.engine('[ENGINE] Critical error, retrying at next turn boundary');
-            timeoutId = setTimeout(run, msUntilNextBoundary(interval));
+            schedule(msUntilNextBoundary(interval));
         }
     };
 
@@ -2126,7 +2143,7 @@ function startTimeEngine(pool, config) {
     const initialInterval = Math.max(2, config.gameplay?.turn_duration_seconds || 60) * 1000;
     const initialDelay = msUntilNextBoundary(initialInterval);
     Logger.engine(`[ENGINE] Aligning to next turn boundary in ${(initialDelay / 1000).toFixed(1)}s`);
-    timeoutId = setTimeout(run, initialDelay);
+    schedule(initialDelay);
 }
 
 /**
@@ -2139,6 +2156,7 @@ function stopTimeEngine() {
     }
     isEngineRunning = false;
     engineStartTime = null;
+    nextTurnAt = null;
     Logger.engine('[ENGINE] Turn engine stopped');
 }
 
@@ -2169,6 +2187,7 @@ function getEngineInfo() {
         isRunning: isEngineRunning,
         startTime: engineStartTime,
         uptimeMs: engineStartTime ? Date.now() - engineStartTime.getTime() : 0,
+        nextTurnAt: isEngineRunning ? nextTurnAt : null,
     };
 }
 

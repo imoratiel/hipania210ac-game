@@ -55,6 +55,9 @@ from shapely.strtree import STRtree
 BASE_DATA_DIR = Path(__file__).parent.parent.parent.resolve() / 'data'
 SRTM_CACHE_DIR = BASE_DATA_DIR / 'srtm_cache'
 
+# Terrain ids that stay as they are on hilly ground (Bosque, Espesuras)
+FOREST_TERRAIN_IDS = {9, 10}
+
 # Configure logging
 logging.basicConfig(
     level=logging.INFO,
@@ -663,7 +666,7 @@ def download_srtm_for_region(bounds: dict) -> str:
 
     # Buscar archivos .hgt en subdirectorios K30/, K31/, etc.
     srtm_files = []
-    srtm_files.extend(list(elevation_dir.glob('K*/*.hgt')))  # K30/N42W006.hgt, etc.
+    srtm_files.extend(list(elevation_dir.glob('*/*.hgt')))   # J30/N38W004.hgt, K30/N42W006.hgt, etc.
     srtm_files.extend(list(elevation_dir.glob('*.hgt')))      # También archivos en raíz
 
     if not srtm_files:
@@ -822,15 +825,18 @@ def get_elevation(lat: float, lng: float, srtm_data: Optional[dict], cache: Opti
 
     try:
         # Convertir coordenadas geograficas a indices de pixel usando transform
-        row, col = ~srtm_data['transform'] * (lng, lat)
-        row, col = int(row), int(col)
+        # The inverse affine transform returns (column, row), in that order
+        col, row = ~srtm_data['transform'] * (lng, lat)
+        col, row = int(col), int(row)
 
-        # Verificar bounds
+        # Bounds: rows against the height (shape[0]), columns against the width (shape[1]).
+        # They used to be swapped, which dropped every column beyond the raster height
+        # (everything east of ~6°W on the 35-44.2°N mosaic).
         if row < 0 or col < 0 or row >= srtm_data['array'].shape[0] or col >= srtm_data['array'].shape[1]:
             result = None
         else:
             # OPTIMIZACION: Leer directamente del array en memoria (instantaneo)
-            elevation_value = srtm_data['array'][col, row]
+            elevation_value = srtm_data['array'][row, col]
 
             # SRTM usa valores negativos para depresiones, 0 para mar
             # Valores muy negativos (< -500) suelen ser NoData
@@ -1081,9 +1087,9 @@ def extract_terrain_from_raster(
     JERARQUIA MAESTRA (orden estricto):
     A) Mar (mascara Natural Earth) -> ID 1
     B) Rio (H3 index en river_h3_set pre-calculado) -> ID 4
-    C) Alta Montana (Altitud SRTM > 1100m) -> ID 13
+    C) Alta Montana (Altitud SRTM > 1100m Y Rugosidad > 15m) -> ID 13
     D) Ciudad Moderna (TIF == 50) -> ID 0 (temporal, renaturalizar)
-    E) Colina (Altitud > 500m Y Rugosidad > 15m) -> ID 12
+    E) Colina (Altitud > 500m Y Rugosidad > 15m, salvo bosque) -> ID 12
     F) Resto -> Mapeo estandar del TIF
 
     POST-PROCESADO:
@@ -1119,7 +1125,7 @@ def extract_terrain_from_raster(
     srtm_data = load_srtm_elevation_dataset(srtm_file)
 
     if srtm_data:
-        logger.info(f"SRTM cargado en memoria. Reglas: >1100m=Montana, 500-1100m+Rugosidad>{RUGGEDNESS_THRESHOLD}m=Colinas")
+        logger.info(f"SRTM cargado en memoria. Reglas: >1100m+Rugosidad>{RUGGEDNESS_THRESHOLD}m=Montana, 500-1100m+Rugosidad>{RUGGEDNESS_THRESHOLD}m=Colinas (salvo bosque)")
     else:
         logger.warning("SRTM no disponible - usando solo clasificacion TIF")
 
@@ -1324,9 +1330,9 @@ def extract_terrain_from_raster(
                     Orden ESTRICTO de prioridad:
                     A) Mar (mascara Natural Earth - ya procesado antes)
                     B) Rio (H3 index en river_h3_set) -> ID 4
-                    C) Alta Montana (Altitud > 1100m) -> ID 13
+                    C) Alta Montana (Altitud > 1100m Y Rugosidad > threshold) -> ID 13
                     D) Ciudades modernas (TIF == 50) -> ID 0 (temporal, renaturalizar)
-                    E) Colina (Altitud > 500m Y Rugosidad > threshold) -> ID 12
+                    E) Colina (Altitud > 500m Y Rugosidad > threshold, salvo bosque) -> ID 12
                     F) Resto -> Mapeo estandar del TIF
 
                     NOTA: Los asentamientos historicos (ID 14) se asignan en post-procesado
@@ -1342,8 +1348,10 @@ def extract_terrain_from_raster(
                         river_network_burned += 1
                         return 4  # Rio
 
-                    # C) ALTA MONTANA: Altitud > 1100m (PRIORIDAD sobre TIF)
-                    if elev is not None and elev > 1100:
+                    # C) ALTA MONTANA: Altitud > 1100m Y rugosa (PRIORIDAD sobre TIF).
+                    #    High but flat plateaus (Soria, Teruel, Molina) fall through to the TIF class.
+                    if (elev is not None and elev > 1100
+                            and ruggedness is not None and ruggedness > RUGGEDNESS_THRESHOLD):
                         elevation_high_mountain += 1
                         phase_4_montana += 1
                         return 13  # Alta Montana
@@ -1353,8 +1361,10 @@ def extract_terrain_from_raster(
                         phase_5_resto += 1
                         return 0  # Temporal - sera rellenado en post-procesado
 
-                    # E) COLINA: Altitud > 500m Y Rugosidad > threshold
-                    if elev is not None and elev > 500:
+                    # E) COLINA: Altitud > 500m Y Rugosidad > threshold, salvo bosque:
+                    #    woods keep being woods below the high-mountain line
+                    is_forest = TERRAIN_MAPPING.get(cv) in FOREST_TERRAIN_IDS
+                    if elev is not None and elev > 500 and not is_forest:
                         if ruggedness is not None and ruggedness > RUGGEDNESS_THRESHOLD:
                             elevation_hills += 1
                             phase_5_resto += 1
@@ -1434,7 +1444,7 @@ def extract_terrain_from_raster(
         logger.info(f"\nRESUMEN JERARQUIA:")
         logger.info(f"  Mar (land_mask): {open_sea_discarded:,}")
         logger.info(f"  Rios (river_h3_set): {river_network_burned:,}")
-        logger.info(f"  Montana (>1100m): {elevation_high_mountain:,}")
+        logger.info(f"  Montana (>1100m + rugosidad>{RUGGEDNESS_THRESHOLD}m): {elevation_high_mountain:,}")
         logger.info(f"  Colinas (500-1100m + rugosidad>{RUGGEDNESS_THRESHOLD}m): {elevation_hills:,}")
 
         # ====== POST-PROCESADO: RENATURALIZACION DE CIUDADES MODERNAS ======

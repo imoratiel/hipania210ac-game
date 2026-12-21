@@ -380,7 +380,7 @@ const pages = [
 .help-title {
   font-family: 'Cinzel', 'Georgia', serif;
   font-size: 0.95rem;
-  color: #c9a84c;
+  color: #b8863b;
   letter-spacing: 1px;
 }
 
@@ -394,7 +394,7 @@ const pages = [
   border-radius: 4px;
   transition: color 0.15s, background 0.15s;
 }
-.help-close:hover { color: #c9a84c; background: rgba(201,168,76,0.08); }
+.help-close:hover { color: #b8863b; background: rgba(201,168,76,0.08); }
 
 /* Body */
 .help-body {
@@ -422,7 +422,7 @@ const pages = [
   background: none;
   border: none;
   color: #8a7a58;
-  font-family: 'Georgia', serif;
+  font-family: 'Alegreya Sans', 'Segoe UI', sans-serif;
   font-size: 0.88rem;
   text-align: left;
   cursor: pointer;
@@ -432,13 +432,13 @@ const pages = [
 
 .help-nav-item:hover {
   background: rgba(201,168,76,0.06);
-  color: #c9a84c;
+  color: #b8863b;
 }
 
 .help-nav-item.active {
   background: rgba(201,168,76,0.1);
   color: #f4e8a0;
-  border-left-color: #c9a84c;
+  border-left-color: #b8863b;
 }
 
 .help-nav-icon { font-size: 1rem; flex-shrink: 0; }
@@ -449,7 +449,7 @@ const pages = [
   flex: 1;
   overflow-y: auto;
   padding: 36px 48px;
-  font-family: 'Georgia', serif;
+  font-family: 'Alegreya Sans', 'Segoe UI', sans-serif;
   font-size: 1rem;
   line-height: 1.8;
   color: #c8b87a;
@@ -468,7 +468,7 @@ const pages = [
 .help-content :deep(h3) {
   font-family: 'Cinzel', 'Georgia', serif;
   font-size: 0.95rem;
-  color: #c9a84c;
+  color: #b8863b;
   margin: 24px 0 10px;
   letter-spacing: 0.5px;
 }
@@ -508,7 +508,7 @@ const pages = [
 
 .help-content :deep(.help-table th) {
   background: rgba(201,168,76,0.1);
-  color: #c9a84c;
+  color: #b8863b;
   padding: 8px 12px;
   text-align: left;
   font-family: 'Cinzel', serif;
@@ -527,8 +527,8 @@ const pages = [
   background: rgba(201,168,76,0.04);
 }
 
-.help-content :deep(.positive) { color: #6fcf97; }
-.help-content :deep(.negative) { color: #f87171; }
+.help-content :deep(.positive) { color: #7cc0ac; }
+.help-content :deep(.negative) { color: #e07a63; }
 
 /* Cards */
 .help-content :deep(.help-cards) {
@@ -555,11 +555,11 @@ const pages = [
 /* Tip */
 .help-content :deep(.help-tip) {
   background: rgba(201,168,76,0.07);
-  border-left: 3px solid #c9a84c;
+  border-left: 3px solid #b8863b;
   padding: 10px 14px;
   border-radius: 0 4px 4px 0;
   font-size: 0.85rem;
-  color: #c9a84c;
+  color: #b8863b;
   margin: 12px 0;
 }
 
@@ -601,7 +601,7 @@ const pages = [
   font-size: 0.75rem;
   color: #7a6a48;
   margin-bottom: 10px;
-  font-family: sans-serif;
+  font-family: 'Alegreya Sans', 'Segoe UI', sans-serif;
 }
 
 .help-content :deep(.season-block ul) {
@@ -613,9 +613,9 @@ const pages = [
   gap: 4px;
 }
 
-.help-content :deep(.ok)   { color: #6fcf97; }
+.help-content :deep(.ok)   { color: #7cc0ac; }
 .help-content :deep(.warn) { color: #f4c430; }
-.help-content :deep(.no)   { color: #f87171; }
+.help-content :deep(.no)   { color: #e07a63; }
 
 /* Scrollbar */
 .help-nav::-webkit-scrollbar,
@@ -637,7 +637,7 @@ const pages = [
     padding: 4px;
   }
   .help-nav-item { flex-direction: column; gap: 2px; padding: 8px 10px; border-left: none; border-bottom: 3px solid transparent; min-width: 60px; text-align: center; }
-  .help-nav-item.active { border-bottom-color: #c9a84c; border-left: none; }
+  .help-nav-item.active { border-bottom-color: #b8863b; border-left: none; }
   .help-content { padding: 20px 16px; }
   .help-content :deep(.help-cards),
   .help-content :deep(.season-blocks) { grid-template-columns: 1fr; }

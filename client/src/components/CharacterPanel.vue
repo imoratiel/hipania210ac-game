@@ -536,7 +536,7 @@ const rejectRansomRequest = async (r) => {
 /* ── Panel base ──────────────────────────────────────── */
 .char-panel {
   padding: 0.75rem 0.5rem;
-  color: #e8d5a3;
+  color: #e9dcc4;
   height: 100%;
   overflow-y: auto;
   display: flex;
@@ -558,7 +558,7 @@ const rejectRansomRequest = async (r) => {
   width: 28px;
   height: 28px;
   border: 2px solid #4a3520;
-  border-top-color: #c5a059;
+  border-top-color: #b8863b;
   border-radius: 50%;
   animation: char-spin 0.8s linear infinite;
 }
@@ -585,7 +585,7 @@ const rejectRansomRequest = async (r) => {
 .tree-vline {
   width: 2px;
   height: 16px;
-  background: rgba(197,160,89,0.35);
+  background: rgba(184, 134, 59,0.35);
   flex-shrink: 0;
 }
 
@@ -603,7 +603,7 @@ const rejectRansomRequest = async (r) => {
   left: 55px;
   right: 55px;
   height: 2px;
-  background: rgba(197,160,89,0.35);
+  background: rgba(184, 134, 59,0.35);
 }
 
 /* Each branch in gen1 */
@@ -617,7 +617,7 @@ const rejectRansomRequest = async (r) => {
 .branch-vline {
   width: 2px;
   height: 14px;
-  background: rgba(197,160,89,0.35);
+  background: rgba(184, 134, 59,0.35);
 }
 
 /* ── Node cards ──────────────────────────────────────── */
@@ -627,7 +627,7 @@ const rejectRansomRequest = async (r) => {
   align-items: center;
   padding: 10px 12px 9px;
   border-radius: 10px;
-  border: 1px solid rgba(197,160,89,0.2);
+  border: 1px solid rgba(184, 134, 59,0.2);
   background: rgba(0,0,0,0.28);
   cursor: pointer;
   transition: border-color 0.15s, background 0.15s, transform 0.1s;
@@ -637,27 +637,27 @@ const rejectRansomRequest = async (r) => {
 }
 
 .tree-node:hover {
-  border-color: rgba(197,160,89,0.5);
-  background: rgba(197,160,89,0.07);
+  border-color: rgba(184, 134, 59,0.5);
+  background: rgba(184, 134, 59,0.07);
   transform: translateY(-1px);
 }
 
 .tree-node[data-selected="true"] {
-  border-color: #c5a059;
-  background: rgba(197,160,89,0.12);
-  box-shadow: 0 0 10px rgba(197,160,89,0.25);
+  border-color: #b8863b;
+  background: rgba(184, 134, 59,0.12);
+  box-shadow: 0 0 10px rgba(184, 134, 59,0.25);
 }
 
 /* Leader node — slightly larger */
 .node-leader {
   width: 130px;
   min-width: 130px;
-  border-color: rgba(197,160,89,0.4);
-  background: rgba(197,160,89,0.06);
+  border-color: rgba(184, 134, 59,0.4);
+  background: rgba(184, 134, 59,0.06);
 }
 
 .node-heir {
-  border-color: rgba(197,160,89,0.35);
+  border-color: rgba(184, 134, 59,0.35);
 }
 
 .node-child {
@@ -687,7 +687,7 @@ const rejectRansomRequest = async (r) => {
 .node-fullname {
   font-size: 0.82rem;
   font-weight: 700;
-  color: #e8d5a3;
+  color: #e9dcc4;
   text-align: center;
   line-height: 1.3;
   word-break: break-word;
@@ -714,7 +714,7 @@ const rejectRansomRequest = async (r) => {
 }
 
 .badge-age {
-  background: rgba(197,160,89,0.15);
+  background: rgba(184, 134, 59,0.15);
   color: #a89070;
 }
 
@@ -724,8 +724,8 @@ const rejectRansomRequest = async (r) => {
 }
 
 .badge-heir {
-  background: rgba(197,160,89,0.25);
-  color: #c5a059;
+  background: rgba(184, 134, 59,0.25);
+  color: #b8863b;
 }
 
 .badge-war {
@@ -738,7 +738,7 @@ const rejectRansomRequest = async (r) => {
   margin-top: 12px;
   width: 100%;
   background: rgba(0,0,0,0.25);
-  border: 1px solid rgba(197,160,89,0.2);
+  border: 1px solid rgba(184, 134, 59,0.2);
   border-radius: 8px;
   padding: 8px 10px;
 }
@@ -753,7 +753,7 @@ const rejectRansomRequest = async (r) => {
 .actions-name {
   font-size: 0.78rem;
   font-weight: 700;
-  color: #e8d5a3;
+  color: #e9dcc4;
   flex: 1;
   min-width: 0;
   overflow: hidden;
@@ -816,14 +816,14 @@ const rejectRansomRequest = async (r) => {
 .char-btn:not(:disabled):hover { opacity: 0.85; transform: translateY(-1px); }
 
 .char-btn-primary {
-  background: linear-gradient(135deg, #c5a059, #9a7a3a);
+  background: linear-gradient(135deg, #b8863b, #9a7a3a);
   color: #1a1008;
 }
 
 .char-btn-secondary {
-  background: rgba(197,160,89,0.15);
-  border: 1px solid rgba(197,160,89,0.3);
-  color: #c5a059;
+  background: rgba(184, 134, 59,0.15);
+  border: 1px solid rgba(184, 134, 59,0.3);
+  color: #b8863b;
 }
 
 .char-btn-xs { padding: 0.18rem 0.45rem; font-size: 0.68rem; }
@@ -841,7 +841,7 @@ const rejectRansomRequest = async (r) => {
 
 .char-modal {
   background: #1e1208;
-  border: 1px solid rgba(197,160,89,0.35);
+  border: 1px solid rgba(184, 134, 59,0.35);
   border-radius: 10px;
   padding: 1.4rem;
   width: 320px;
@@ -850,7 +850,7 @@ const rejectRansomRequest = async (r) => {
 
 .char-modal-title {
   font-size: 0.95rem;
-  color: #e8d5a3;
+  color: #e9dcc4;
   margin: 0 0 0.25rem;
 }
 
@@ -864,17 +864,17 @@ const rejectRansomRequest = async (r) => {
   width: 100%;
   padding: 0.45rem 0.55rem;
   background: rgba(0,0,0,0.3);
-  border: 1px solid rgba(197,160,89,0.3);
+  border: 1px solid rgba(184, 134, 59,0.3);
   border-radius: 5px;
-  color: #e8d5a3;
+  color: #e9dcc4;
   font-size: 0.82rem;
   outline: none;
   box-sizing: border-box;
   margin-bottom: 0.5rem;
 }
 
-.char-modal-input:focus, .char-modal-select:focus { border-color: rgba(197,160,89,0.6); }
-.char-modal-select option { background: #1e1208; color: #e8d5a3; }
+.char-modal-input:focus, .char-modal-select:focus { border-color: rgba(184, 134, 59,0.6); }
+.char-modal-select option { background: #1e1208; color: #e9dcc4; }
 
 .char-modal-msg {
   font-size: 0.75rem;
@@ -884,7 +884,7 @@ const rejectRansomRequest = async (r) => {
 }
 
 .char-modal-msg.success { background: rgba(107,203,119,0.15); color: #6bcb77; }
-.char-modal-msg.error   { background: rgba(255,107,107,0.15); color: #ff6b6b; }
+.char-modal-msg.error   { background: rgba(255,107,107,0.15); color: #e07a63; }
 
 .char-modal-actions {
   display: flex;
@@ -896,14 +896,14 @@ const rejectRansomRequest = async (r) => {
 /* ── Cautivos ─────────────────────────────────────────── */
 .captives-section {
   margin-top: 1.2rem;
-  border-top: 1px solid rgba(197,160,89,0.25);
+  border-top: 1px solid rgba(184, 134, 59,0.25);
   padding-top: 0.9rem;
 }
 
 .captives-title {
   font-size: 0.8rem;
   font-weight: 700;
-  color: #c5a059;
+  color: #b8863b;
   margin-bottom: 0.6rem;
   letter-spacing: 0.04em;
   text-transform: uppercase;
@@ -914,7 +914,7 @@ const rejectRansomRequest = async (r) => {
   flex-direction: column;
   gap: 0.4rem;
   background: rgba(0,0,0,0.25);
-  border: 1px solid rgba(197,160,89,0.2);
+  border: 1px solid rgba(184, 134, 59,0.2);
   border-radius: 6px;
   padding: 0.5rem 0.65rem;
   margin-bottom: 0.5rem;
@@ -930,12 +930,12 @@ const rejectRansomRequest = async (r) => {
 .captive-name {
   font-size: 0.82rem;
   font-weight: 600;
-  color: #e8d5a3;
+  color: #e9dcc4;
 }
 
 .captive-meta {
   font-size: 0.72rem;
-  color: #9ca3af;
+  color: #9b8f7d;
 }
 
 .captive-badge {
@@ -945,8 +945,8 @@ const rejectRansomRequest = async (r) => {
   font-weight: 600;
 }
 
-.badge-captive    { background: rgba(239,68,68,0.15); color: #f87171; }
-.badge-imprisoned { background: rgba(107,114,128,0.2); color: #9ca3af; }
+.badge-captive    { background: rgba(239,68,68,0.15); color: #e07a63; }
+.badge-imprisoned { background: rgba(107,114,128,0.2); color: #9b8f7d; }
 
 .captive-actions {
   display: flex;
@@ -958,7 +958,7 @@ const rejectRansomRequest = async (r) => {
 
 .char-btn-danger {
   background: rgba(239,68,68,0.2);
-  color: #f87171;
+  color: #e07a63;
   border: 1px solid rgba(239,68,68,0.3);
 }
 .char-btn-danger:not(:disabled):hover { background: rgba(239,68,68,0.35); }

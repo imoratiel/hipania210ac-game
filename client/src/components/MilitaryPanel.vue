@@ -308,18 +308,18 @@ const handleBulkRecruit = () => {
 .military-panel {
   padding: 20px;
   padding-bottom: 120px;
-  color: #e8d5b5;
+  color: #e9dcc4;
 }
 
 .recruitment-header {
   text-align: center;
   margin-bottom: 30px;
-  border-bottom: 2px solid #c5a059;
+  border-bottom: 2px solid #b8863b;
   padding-bottom: 15px;
 }
 
-.recruitment-header h3 { font-family: 'Cinzel', serif; font-size: 1.8rem; color: #ffd700; margin: 0; }
-.recruitment-subtitle { color: #a89875; margin-top: 5px; }
+.recruitment-header h3 { font-family: 'Cinzel', serif; font-size: 1.8rem; color: #e2b54a; margin: 0; }
+.recruitment-subtitle { color: #9b8f7d; margin-top: 5px; }
 
 .recruitable-pool-bar {
   display: inline-flex;
@@ -328,20 +328,20 @@ const handleBulkRecruit = () => {
   margin-top: 8px;
   padding: 6px 14px;
   background: rgba(0, 0, 0, 0.4);
-  border: 1px solid rgba(255, 215, 0, 0.25);
+  border: 1px solid rgba(226, 181, 74, 0.25);
   border-radius: 20px;
   font-size: 0.9rem;
 }
 
-.pool-label { color: #a89875; }
-.pool-value { color: #ffd700; font-weight: bold; }
-.pool-value.pool-zero { color: #ff6b6b; }
-.pool-loading { color: #a89875; font-style: italic; }
+.pool-label { color: #9b8f7d; }
+.pool-value { color: #e2b54a; font-weight: bold; }
+.pool-value.pool-zero { color: #e07a63; }
+.pool-loading { color: #9b8f7d; font-style: italic; }
 
 .recruit-mode-toggle {
   display: flex;
   margin: 12px 0 0;
-  border: 1px solid rgba(197, 160, 89, 0.4);
+  border: 1px solid rgba(184, 134, 59, 0.4);
   border-radius: 6px;
   overflow: hidden;
 }
@@ -350,17 +350,17 @@ const handleBulkRecruit = () => {
   padding: 8px 10px;
   background: rgba(0, 0, 0, 0.3);
   border: none;
-  color: #a89875;
+  color: #9b8f7d;
   font-size: 0.85rem;
   cursor: pointer;
   transition: background 0.2s, color 0.2s;
 }
-.mode-btn:first-child { border-right: 1px solid rgba(197, 160, 89, 0.4); }
-.mode-btn.mode-active { background: rgba(197, 160, 89, 0.25); color: #ffd700; font-weight: bold; }
-.mode-btn:not(.mode-active):hover { background: rgba(197, 160, 89, 0.1); color: #c5a059; }
+.mode-btn:first-child { border-right: 1px solid rgba(184, 134, 59, 0.4); }
+.mode-btn.mode-active { background: rgba(184, 134, 59, 0.25); color: #e2b54a; font-weight: bold; }
+.mode-btn:not(.mode-active):hover { background: rgba(184, 134, 59, 0.1); color: #b8863b; }
 
-.garrison-info { background: rgba(0, 0, 0, 0.2); border: 1px solid rgba(197, 160, 89, 0.2); border-radius: 8px; padding: 20px; margin-bottom: 20px; }
-.garrison-desc { color: #a89875; font-size: 0.9rem; line-height: 1.6; margin: 0; }
+.garrison-info { background: rgba(0, 0, 0, 0.2); border: 1px solid rgba(184, 134, 59, 0.2); border-radius: 8px; padding: 20px; margin-bottom: 20px; }
+.garrison-desc { color: #9b8f7d; font-size: 0.9rem; line-height: 1.6; margin: 0; }
 
 .fief-resources-compact {
   display: flex;
@@ -370,7 +370,7 @@ const handleBulkRecruit = () => {
   padding: 12px;
   background: rgba(0, 0, 0, 0.4);
   border-radius: 6px;
-  border: 1px solid rgba(255, 215, 0, 0.3);
+  border: 1px solid rgba(226, 181, 74, 0.3);
 }
 
 .resource-pill {
@@ -384,14 +384,14 @@ const handleBulkRecruit = () => {
 
 .recruitment-section {
   background: rgba(0, 0, 0, 0.2);
-  border: 1px solid rgba(197, 160, 89, 0.2);
+  border: 1px solid rgba(184, 134, 59, 0.2);
   border-radius: 8px;
   padding: 20px;
   margin-bottom: 20px;
 }
 
-.recruitment-section h4 { color: #ffd700; margin: 0 0 15px 0; border-bottom: 1px solid rgba(255, 215, 0, 0.1); padding-bottom: 8px; }
-.optional-hint { font-size: 0.75rem; color: #a89875; font-weight: normal; }
+.recruitment-section h4 { color: #e2b54a; margin: 0 0 15px 0; border-bottom: 1px solid rgba(226, 181, 74, 0.1); padding-bottom: 8px; }
+.optional-hint { font-size: 0.75rem; color: #9b8f7d; font-weight: normal; }
 
 .unit-types-grid {
   display: grid;
@@ -407,18 +407,18 @@ const handleBulkRecruit = () => {
   transition: border-color 0.2s, background 0.2s;
 }
 
-.unit-card.unit-selected { border-color: #ffd700; background: rgba(255, 215, 0, 0.07); }
+.unit-card.unit-selected { border-color: #e2b54a; background: rgba(226, 181, 74, 0.07); }
 .unit-card.unit-unaffordable { opacity: 0.6; filter: grayscale(0.5); }
 .unit-card.unit-at-limit { opacity: 0.35; pointer-events: none; filter: grayscale(0.7); }
 
 .unit-card-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
-.unit-card-header h5 { margin: 0; color: #ffd700; font-size: 1.1rem; }
+.unit-card-header h5 { margin: 0; color: #e2b54a; font-size: 1.1rem; }
 .unit-stats { font-size: 0.8rem; opacity: 0.8; }
 .unit-flavor { font-size: 0.8rem; font-style: italic; opacity: 0.6; height: 3em; overflow: hidden; }
 
 .req-list { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 5px; }
 .req-item { font-size: 0.8rem; padding: 2px 6px; background: rgba(0, 255, 0, 0.1); border-radius: 3px; }
-.req-item.req-insufficient { color: #ff6b6b; background: rgba(255, 0, 0, 0.1); text-decoration: line-through; }
+.req-item.req-insufficient { color: #e07a63; background: rgba(255, 0, 0, 0.1); text-decoration: line-through; }
 
 .unit-upkeep { margin-top: 8px; opacity: 0.7; }
 
@@ -433,7 +433,7 @@ const handleBulkRecruit = () => {
 .qty-btn {
   width: 32px;
   height: 32px;
-  background: #c5a059;
+  background: #b8863b;
   border: none;
   color: #111;
   font-size: 1.2rem;
@@ -444,14 +444,14 @@ const handleBulkRecruit = () => {
 }
 
 .qty-btn:disabled { opacity: 0.3; cursor: not-allowed; }
-.qty-btn:not(:disabled):hover { background: #ffd700; }
+.qty-btn:not(:disabled):hover { background: #e2b54a; }
 
 .qty-input {
   width: 60px;
   text-align: center;
   background: #111;
   border: 1px solid #444;
-  color: #ffd700;
+  color: #e2b54a;
   font-size: 1rem;
   font-weight: bold;
   padding: 4px;
@@ -472,7 +472,7 @@ const handleBulkRecruit = () => {
   position: sticky;
   bottom: 0;
   background: rgba(10, 8, 5, 0.97);
-  border-top: 2px solid #c5a059;
+  border-top: 2px solid #b8863b;
   padding: 14px 20px;
   display: flex;
   align-items: center;
@@ -487,8 +487,8 @@ const handleBulkRecruit = () => {
   gap: 4px;
 }
 
-.footer-label { color: #a89875; font-size: 0.8rem; text-transform: uppercase; }
-.footer-value { color: #ffd700; font-weight: bold; font-size: 1.1rem; margin-left: 6px; }
+.footer-label { color: #9b8f7d; font-size: 0.8rem; text-transform: uppercase; }
+.footer-value { color: #e2b54a; font-weight: bold; font-size: 1.1rem; margin-left: 6px; }
 
 .footer-costs {
   display: flex;
@@ -504,13 +504,13 @@ const handleBulkRecruit = () => {
   border-radius: 4px;
 }
 
-.footer-cost-item.cost-insufficient { color: #ff6b6b; }
-.footer-upkeep { font-size: 0.8rem; color: #a89875; }
+.footer-cost-item.cost-insufficient { color: #e07a63; }
+.footer-upkeep { font-size: 0.8rem; color: #9b8f7d; }
 
 .btn-recruit {
   white-space: nowrap;
   padding: 12px 20px;
-  background: #c5a059;
+  background: #b8863b;
   border: none;
   color: #111;
   font-weight: bold;
@@ -521,12 +521,12 @@ const handleBulkRecruit = () => {
 }
 
 .btn-recruit:disabled { opacity: 0.4; cursor: not-allowed; }
-.btn-recruit:not(:disabled):hover { background: #ffd700; }
+.btn-recruit:not(:disabled):hover { background: #e2b54a; }
 
 .btn-back-to-fiefs {
   background: transparent;
-  border: 1px solid #c5a059;
-  color: #c5a059;
+  border: 1px solid #b8863b;
+  color: #b8863b;
   padding: 5px 15px;
   border-radius: 4px;
   cursor: pointer;
@@ -534,8 +534,8 @@ const handleBulkRecruit = () => {
   width: 100%;
 }
 
-.empty-state { text-align: center; padding: 60px 20px; color: #a89875; }
-.loading-text { text-align: center; padding: 40px; color: #a89875; }
+.empty-state { text-align: center; padding: 60px 20px; color: #9b8f7d; }
+.loading-text { text-align: center; padding: 40px; color: #9b8f7d; }
 
 .army-limit-banner {
   display: flex;
@@ -549,7 +549,7 @@ const handleBulkRecruit = () => {
   color: #fca5a5;
 }
 .limit-banner-icon { font-size: 2rem; flex-shrink: 0; line-height: 1; }
-.limit-banner-body strong { display: block; font-size: 1.05rem; color: #f87171; margin-bottom: 6px; font-family: 'Cinzel', serif; letter-spacing: 0.5px; }
+.limit-banner-body strong { display: block; font-size: 1.05rem; color: #e07a63; margin-bottom: 6px; font-family: 'Cinzel', serif; letter-spacing: 0.5px; }
 .limit-banner-body p { margin: 0 0 4px; font-size: 0.9rem; line-height: 1.5; color: #fca5a5; }
-.limit-banner-hint { color: #a89875 !important; font-style: italic; }
+.limit-banner-hint { color: #9b8f7d !important; font-style: italic; }
 </style>

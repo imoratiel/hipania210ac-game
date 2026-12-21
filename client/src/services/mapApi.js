@@ -268,6 +268,28 @@ export async function upgradeFarm(h3_index) {
 }
 
 /**
+ * Bulk land upgrade: summary (fertile fiefs per terrain group and level) and, when
+ * from_level/to_level are given, the quote for that selection.
+ * @param {{from_level?:number, to_level?:number, terrain?:string}} [filter]
+ * @returns {Promise<{max_level:number, terrains:Array<{key,label}>, levels:Object, gold:number,
+ *   quote: null|{count:number, unit_cost:number, total_cost:number, affordable:boolean}}>}
+ */
+export async function getUpgradeAllFarmsQuote(filter = {}) {
+  const response = await axios.get(`${API_URL}/api/fiefs/farms/upgrade-all`, { params: filter });
+  return response.data;
+}
+
+/**
+ * Raise every fertile fief at from_level (of the chosen terrain group) to to_level. All or nothing.
+ * @param {{from_level:number, to_level:number, terrain:string, expected_cost:number}} payload
+ *   expected_cost: cost shown to the player; the server rejects if it changed
+ */
+export async function upgradeAllFarms(payload) {
+  const response = await axios.post(`${API_URL}/api/fiefs/farms/upgrade-all`, payload);
+  return response.data;
+}
+
+/**
  * Get fiefs data for economy panel (all fiefs, no pagination)
  */
 export async function getEconomyFiefs() {
