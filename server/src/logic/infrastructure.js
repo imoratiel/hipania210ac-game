@@ -61,22 +61,56 @@ function calculateFarmUpgradeCost(currentLevel, config) {
 }
 
 /**
- * Plan for upgrading every eligible farm of a player by one level.
- * @param {Array<{h3_index: string, farm_level: number}>} candidates - eligible fiefs
- * @param {Object} config - Game configuration
- * @returns {{ h3_indices: string[], count: number, total_cost: number }}
+ * Cost of raising one farm from `fromLevel` to `toLevel` (sum of every intermediate step).
  */
-function planFarmUpgradeAll(candidates, config) {
-    const total_cost = candidates.reduce(
-        (sum, c) => sum + calculateFarmUpgradeCost(c.farm_level || 0, config), 0
-    );
-    return { h3_indices: candidates.map(c => c.h3_index), count: candidates.length, total_cost };
+function calculateFarmRangeCost(fromLevel, toLevel, config) {
+    let cost = 0;
+    for (let l = fromLevel; l < toLevel; l++) cost += calculateFarmUpgradeCost(l, config);
+    return cost;
+}
+
+/**
+ * Validates the bulk-upgrade filter (query string or body).
+ * @param {{from_level?:any, to_level?:any, terrain?:string}} input
+ * @param {Object} terrainGroups - GAME_CONFIG.TERRAIN_GROUPS
+ * @returns {{ error: string } | { from: number, to: number, terrain: string, terrainIds: number[]|null }}
+ */
+function parseFarmUpgradeFilter(input, terrainGroups) {
+    const from = Number.parseInt(input?.from_level, 10);
+    const terrain = input?.terrain || 'all';
+
+    if (!Number.isInteger(from)) return { error: 'Indica el nivel de origen.' };
+    if (from < 0 || from >= FARM_MAX_LEVEL) return { error: `El nivel de origen debe estar entre 0 y ${FARM_MAX_LEVEL - 1}.` };
+    // Only one level per upgrade: the target is always from + 1
+    const to = from + 1;
+    if (input?.to_level !== undefined && Number.parseInt(input.to_level, 10) !== to) {
+        return { error: 'Solo se puede subir un nivel cada vez.' };
+    }
+    if (terrain !== 'all' && !terrainGroups[terrain]) return { error: 'Tipo de terreno no válido.' };
+
+    return { from, to, terrain, terrainIds: terrain === 'all' ? null : terrainGroups[terrain].ids };
+}
+
+/**
+ * Plan for raising every candidate (all at `from` level) up to `to` level.
+ * @param {Array<{h3_index: string}>} candidates - eligible fiefs at the origin level
+ */
+function planFarmUpgradeRange(candidates, from, to, config) {
+    const unit_cost = calculateFarmRangeCost(from, to, config);
+    return {
+        h3_indices: candidates.map(c => c.h3_index),
+        count: candidates.length,
+        unit_cost,
+        total_cost: unit_cost * candidates.length,
+    };
 }
 
 module.exports = {
     FARM_MAX_LEVEL,
     calculateUpgradeCost,
     calculateFarmUpgradeCost,
-    planFarmUpgradeAll,
+    calculateFarmRangeCost,
+    parseFarmUpgradeFilter,
+    planFarmUpgradeRange,
     validateUpgrade
 };

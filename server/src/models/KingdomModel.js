@@ -34,29 +34,45 @@ class KingdomModel {
         return result.rows[0];
     }
     /**
-     * Own fiefs whose farm can still be upgraded (fertile terrain, below max level).
+     * Own fertile fiefs whose farm is exactly at `level`, optionally limited to some terrain types.
      * Pass forUpdate=true inside a transaction to lock the rows.
      */
-    async GetFarmUpgradeCandidates(client, player_id, max_level, forUpdate = false) {
+    async GetFarmUpgradeCandidates(client, player_id, level, terrainIds = null, forUpdate = false) {
         const result = await client.query(
-            `SELECT td.h3_index, COALESCE(td.farm_level, 0) AS farm_level
+            `SELECT td.h3_index
              FROM territory_details td
              JOIN h3_map m        ON m.h3_index = td.h3_index
              JOIN terrain_types t ON t.terrain_type_id = m.terrain_type_id
              WHERE m.player_id = $1
                AND COALESCE(t.food_output, 0) > 0
-               AND COALESCE(td.farm_level, 0) < $2
+               AND COALESCE(td.farm_level, 0) = $2
+               AND ($3::int[] IS NULL OR m.terrain_type_id = ANY($3::int[]))
              ORDER BY td.h3_index
              ${forUpdate ? 'FOR UPDATE OF td' : ''}`,
-            [player_id, max_level]
+            [player_id, level, terrainIds]
         );
         return result.rows;
     }
-    async ApplyFarmUpgradeAll(client, player_id, h3_indices, total_cost) {
+    /**
+     * Count of own fertile fiefs per terrain type and farm level (for the bulk-upgrade form).
+     */
+    async GetFarmLevelSummary(client, player_id) {
+        const result = await client.query(
+            `SELECT m.terrain_type_id, COALESCE(td.farm_level, 0)::int AS farm_level, COUNT(*)::int AS count
+             FROM territory_details td
+             JOIN h3_map m        ON m.h3_index = td.h3_index
+             JOIN terrain_types t ON t.terrain_type_id = m.terrain_type_id
+             WHERE m.player_id = $1 AND COALESCE(t.food_output, 0) > 0
+             GROUP BY m.terrain_type_id, COALESCE(td.farm_level, 0)`,
+            [player_id]
+        );
+        return result.rows;
+    }
+    async ApplyFarmUpgradeRange(client, player_id, h3_indices, to_level, total_cost) {
         await client.query('UPDATE players SET gold = gold - $1 WHERE player_id = $2', [total_cost, player_id]);
         await client.query(
-            'UPDATE territory_details SET farm_level = COALESCE(farm_level, 0) + 1 WHERE h3_index = ANY($1::text[])',
-            [h3_indices]
+            'UPDATE territory_details SET farm_level = $1 WHERE h3_index = ANY($2::text[])',
+            [to_level, h3_indices]
         );
     }
     async ApplyUpgrade(client, h3_index, player_id, building_type, new_level, cost) {

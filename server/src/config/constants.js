@@ -166,6 +166,15 @@ const GAME_CONFIG = {
         // Fragmentos de terrain_types.name que califican como llanura/costa (comparación lowercase)
         PLAINS_COAST_TERRAINS: ['costa', 'llanura', 'llano', 'pradera', 'planicie', 'prado'],
     },
+
+    // 🌾 Grupos de terreno para la mejora masiva de terrenos (terrain_type_id de 001_initial.sql)
+    TERRAIN_GROUPS: {
+        plains:   { label: 'Llanuras', ids: [6, 7, 8] },   // Tierras de Cultivo, Tierras de Secano, Estepas
+        mountain: { label: 'Montaña',  ids: [11, 12, 13] }, // Cerros, Colinas, Alta Montaña
+        forest:   { label: 'Bosque',   ids: [9] },
+        coast:    { label: 'Costa',    ids: [2] },
+        swamp:    { label: 'Pantanos', ids: [5] },
+    },
 };
 
 module.exports = GAME_CONFIG;

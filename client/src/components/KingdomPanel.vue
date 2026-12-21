@@ -1,33 +1,72 @@
 <template>
   <div class="fiefs-management">
-    <!-- Bulk farm upgrade: +1 level on every eligible farm, all or nothing -->
-    <div v-if="farmQuote && farmQuote.count > 0" class="bulk-farm-bar">
-      <span class="bulk-farm-info">
-        🌾 {{ farmQuote.count }} granja{{ farmQuote.count !== 1 ? 's' : '' }} mejorable{{ farmQuote.count !== 1 ? 's' : '' }}
-        · coste total <strong class="text-gold">{{ farmQuote.total_cost.toLocaleString('es-ES') }} 💰</strong>
-        <span v-if="!canAffordAllFarms" class="bulk-farm-missing">
-          (faltan {{ Math.ceil(farmQuote.total_cost - playerGold).toLocaleString('es-ES') }} 💰)
+    <!-- Bulk land upgrade: every fertile fief of a terrain group from one level to another -->
+    <div v-if="landSummary" class="bulk-farm-bar">
+      <template v-if="!landFormOpen">
+        <span class="bulk-farm-info">
+          🌾 {{ upgradableCount('all') }} terreno{{ upgradableCount('all') !== 1 ? 's' : '' }}
+          cultivable{{ upgradableCount('all') !== 1 ? 's' : '' }} por debajo del nivel {{ landSummary.max_level }}
         </span>
-      </span>
-      <template v-if="!confirmingAllFarms">
         <button
           class="bulk-farm-btn"
-          :disabled="!canAffordAllFarms || upgradingAllFarms"
-          :title="canAffordAllFarms ? 'Sube un nivel la granja de todos tus feudos aptos' : 'Oro insuficiente'"
-          @click="confirmingAllFarms = true"
-        >
-          <span v-if="upgradingAllFarms">⏳ Mejorando…</span>
-          <span v-else>Mejorar todas las granjas</span>
-        </button>
+          :disabled="upgradableCount('all') === 0"
+          :title="upgradableCount('all') === 0 ? 'Todos tus terrenos cultivables están al nivel máximo' : 'Elegir terrenos y niveles a mejorar'"
+          @click="openLandForm"
+        >Mejorar terrenos</button>
       </template>
+
       <template v-else>
-        <span class="bulk-farm-confirm">¿Gastar {{ farmQuote.total_cost.toLocaleString('es-ES') }} 💰?</span>
-        <button class="bulk-farm-btn" :disabled="upgradingAllFarms" @click="doUpgradeAllFarms">Sí</button>
-        <button class="bulk-farm-btn bulk-farm-cancel" @click="confirmingAllFarms = false">No</button>
+        <div class="land-form">
+          <label class="land-field">
+            <span>Terreno</span>
+            <select v-model="landForm.terrain" :disabled="upgradingAllFarms">
+              <option v-for="t in landSummary.terrains" :key="t.key" :value="t.key">
+                {{ t.label }} ({{ upgradableCount(t.key) }})
+              </option>
+            </select>
+          </label>
+          <label class="land-field">
+            <span>De nivel</span>
+            <select v-model.number="landForm.from" :disabled="upgradingAllFarms">
+              <option v-for="lvl in fromLevels" :key="lvl" :value="lvl">
+                {{ lvl }} ({{ levelCount(landForm.terrain, lvl) }} terreno{{ levelCount(landForm.terrain, lvl) !== 1 ? 's' : '' }})
+              </option>
+            </select>
+          </label>
+          <span class="land-field">→ a nivel <strong class="text-gold">{{ landForm.from + 1 }}</strong></span>
+        </div>
+
+        <span class="bulk-farm-info">
+          <template v-if="loadingQuote">Calculando…</template>
+          <template v-else-if="landQuote && landQuote.count > 0">
+            {{ landQuote.count }} terreno{{ landQuote.count !== 1 ? 's' : '' }}
+            · {{ landQuote.unit_cost.toLocaleString('es-ES') }} 💰 cada uno
+            · total <strong class="text-gold">{{ landQuote.total_cost.toLocaleString('es-ES') }} 💰</strong>
+            <span v-if="!canAffordLand" class="bulk-farm-missing">
+              (faltan {{ Math.ceil(landQuote.total_cost - playerGold).toLocaleString('es-ES') }} 💰)
+            </span>
+          </template>
+          <template v-else-if="landQuote">No tienes terrenos de ese tipo en el nivel {{ landForm.from }}.</template>
+        </span>
+
+        <template v-if="!confirmingAllFarms">
+          <button
+            class="bulk-farm-btn"
+            :disabled="!canAffordLand || upgradingAllFarms || loadingQuote"
+            :title="canAffordLand ? '' : (landQuote && landQuote.count > 0 ? 'Oro insuficiente' : 'Nada que mejorar')"
+            @click="confirmingAllFarms = true"
+          >
+            <span v-if="upgradingAllFarms">⏳ Mejorando…</span>
+            <span v-else>Mejorar</span>
+          </button>
+          <button class="bulk-farm-btn bulk-farm-cancel" :disabled="upgradingAllFarms" @click="closeLandForm">Cerrar</button>
+        </template>
+        <template v-else>
+          <span class="bulk-farm-confirm">¿Gastar {{ landQuote.total_cost.toLocaleString('es-ES') }} 💰?</span>
+          <button class="bulk-farm-btn" :disabled="upgradingAllFarms" @click="doUpgradeAllFarms">Sí</button>
+          <button class="bulk-farm-btn bulk-farm-cancel" :disabled="upgradingAllFarms" @click="confirmingAllFarms = false">No</button>
+        </template>
       </template>
-    </div>
-    <div v-else-if="farmQuote && farmQuote.count === 0" class="bulk-farm-bar bulk-farm-done">
-      🌾 Todas tus granjas están al nivel máximo o no hay terreno fértil.
     </div>
 
     <div class="fiefs-table-container">
@@ -279,42 +318,112 @@ const emit = defineEmits([
   'buyWorker', 'upgradeFarm', 'upgradeAllFarms',
 ]);
 
-// ── Bulk farm upgrade ───────────────────────────────────────────────────────
-// The table is paginated, so the server computes count and cost across all fiefs.
-const farmQuote          = ref(null);
+// ── Bulk land upgrade ───────────────────────────────────────────────────────
+// The table is paginated, so the server computes counts and cost across all fiefs.
+const landSummary        = ref(null);   // { max_level, terrains, levels, gold }
+const landQuote          = ref(null);   // { count, unit_cost, total_cost, affordable }
+const landFormOpen       = ref(false);
+const landForm           = reactive({ terrain: 'all', from: 0 });   // always upgrades one level: from → from + 1
+const loadingQuote       = ref(false);
 const upgradingAllFarms  = ref(false);
 const confirmingAllFarms = ref(false);
+let quoteRequestId = 0;
 
-const loadFarmQuote = async () => {
+const levelCount = (terrain, lvl) => landSummary.value?.levels?.[terrain]?.[lvl] ?? 0;
+const upgradableCount = (terrain) => {
+  const max = landSummary.value?.max_level ?? 0;
+  let n = 0;
+  for (let l = 0; l < max; l++) n += levelCount(terrain, l);
+  return n;
+};
+
+const fromLevels = computed(() => [...Array(landSummary.value?.max_level ?? 0).keys()]);
+
+const canAffordLand = computed(() =>
+  !!landQuote.value && landQuote.value.count > 0 && props.playerGold >= landQuote.value.total_cost
+);
+
+const loadLandSummary = async () => {
   try {
     const data = await getUpgradeAllFarmsQuote();
-    farmQuote.value = data.success ? data : null;
+    landSummary.value = data.success ? data : null;
   } catch (err) {
-    farmQuote.value = null;
-    console.error('Error loading farm upgrade quote:', err);
+    landSummary.value = null;
+    console.error('Error loading land upgrade summary:', err);
   }
 };
 
-const canAffordAllFarms = computed(() =>
-  !!farmQuote.value && farmQuote.value.count > 0 && props.playerGold >= farmQuote.value.total_cost
-);
+const loadLandQuote = async () => {
+  if (!landFormOpen.value) return;
+  const requestId = ++quoteRequestId;   // ignore stale responses when the form changes quickly
+  loadingQuote.value = true;
+  try {
+    const data = await getUpgradeAllFarmsQuote({
+      from_level: landForm.from, to_level: landForm.from + 1, terrain: landForm.terrain,
+    });
+    if (requestId !== quoteRequestId) return;
+    if (data.success) {
+      landSummary.value = data;
+      landQuote.value = data.quote;
+    } else {
+      landQuote.value = null;
+    }
+  } catch (err) {
+    if (requestId === quoteRequestId) landQuote.value = null;
+    console.error('Error loading land upgrade quote:', err);
+  } finally {
+    if (requestId === quoteRequestId) loadingQuote.value = false;
+  }
+};
+
+// Default origin level: the lowest level that has fiefs of the chosen terrain
+const firstLevelWithFiefs = (terrain) => fromLevels.value.find(l => levelCount(terrain, l) > 0) ?? 0;
+
+const openLandForm = () => {
+  landForm.terrain = 'all';
+  landForm.from = firstLevelWithFiefs('all');
+  confirmingAllFarms.value = false;
+  landFormOpen.value = true;
+  loadLandQuote();
+};
+
+const closeLandForm = () => {
+  landFormOpen.value = false;
+  confirmingAllFarms.value = false;
+  landQuote.value = null;
+};
+
+watch(() => landForm.terrain, (terrain) => {
+  if (levelCount(terrain, landForm.from) === 0) landForm.from = firstLevelWithFiefs(terrain);
+});
+watch(() => [landForm.terrain, landForm.from], () => {
+  confirmingAllFarms.value = false;
+  loadLandQuote();
+});
 
 const doUpgradeAllFarms = () => {
-  if (upgradingAllFarms.value || !canAffordAllFarms.value) return;
+  if (upgradingAllFarms.value || !canAffordLand.value) return;
   upgradingAllFarms.value = true;
   emit('upgradeAllFarms', {
-    expected_cost: farmQuote.value.total_cost,
+    from_level: landForm.from,
+    to_level: landForm.from + 1,
+    terrain: landForm.terrain,
+    expected_cost: landQuote.value.total_cost,
     done: async () => {
       upgradingAllFarms.value = false;
       confirmingAllFarms.value = false;
-      await loadFarmQuote();
+      await loadLandSummary();
+      await loadLandQuote();
     },
   });
 };
 
-onMounted(loadFarmQuote);
-// Single-farm upgrades and page reloads change the fiefs: refresh the quote
-watch(() => props.fiefs.map(f => `${f.h3_index}:${f.farm_level}`).join('|'), loadFarmQuote);
+onMounted(loadLandSummary);
+// Single-farm upgrades and page reloads change the fiefs: refresh counts (and quote if open)
+watch(() => props.fiefs.map(f => `${f.h3_index}:${f.farm_level}`).join('|'), async () => {
+  await loadLandSummary();
+  await loadLandQuote();
+});
 
 const setSort = (field) => {
   const dir = props.sortField === field && props.sortDir === 'asc' ? 'desc' : 'asc';
@@ -636,6 +745,16 @@ const formatGold = (val) => {
 .bulk-farm-btn:hover:not(:disabled) { background: rgba(76, 175, 80, 0.32); border-color: #81c784; }
 .bulk-farm-btn:disabled { opacity: 0.4; cursor: not-allowed; }
 .bulk-farm-cancel { background: rgba(255, 255, 255, 0.06); border-color: rgba(93, 78, 55, 0.6); color: #a89875; }
+.land-form  { display: flex; flex-wrap: wrap; gap: 10px; width: 100%; }
+.land-field { display: flex; align-items: center; gap: 6px; color: #c5a059; font-size: 0.8rem; }
+.land-field select {
+  background: rgba(0, 0, 0, 0.4);
+  border: 1px solid rgba(93, 78, 55, 0.7);
+  color: #e8d5b5;
+  border-radius: 4px;
+  padding: 3px 6px;
+  font-size: 0.82rem;
+}
 
 .farm-cell    { white-space: nowrap; display: flex; align-items: center; gap: 6px; padding: 4px 6px; }
 .farm-lvl     { font-weight: 600; color: #c5a059; min-width: 28px; }

@@ -7272,21 +7272,21 @@ const handleUpgradeFarmFromTable = async ({ h3_index, cost }) => {
 };
 
 /**
- * Upgrade every eligible farm by one level (KingdomPanel bulk button).
+ * Bulk land upgrade from the KingdomPanel form (level range + terrain group).
  * `done` is called when finished so the panel can refresh its quote.
  */
-const handleUpgradeAllFarms = async ({ expected_cost, done }) => {
+const handleUpgradeAllFarms = async ({ from_level, to_level, terrain, expected_cost, done }) => {
   try {
-    const data = await mapApi.upgradeAllFarms(expected_cost);
+    const data = await mapApi.upgradeAllFarms({ from_level, to_level, terrain, expected_cost });
     if (data.success) {
       showToast(`🌾 ${data.message} por ${data.gold_spent.toLocaleString('es-ES')} 💰`, 'success');
       playerGold.value = Math.max(0, data.new_gold);
       await updateFiefsUI();
     } else {
-      showToast(`❌ ${data.message || 'Error al mejorar las granjas'}`, 'error');
+      showToast(`❌ ${data.message || 'Error al mejorar los terrenos'}`, 'error');
     }
   } catch (err) {
-    showToast(`❌ ${err?.response?.data?.message || 'Error al mejorar las granjas'}`, 'error');
+    showToast(`❌ ${err?.response?.data?.message || 'Error al mejorar los terrenos'}`, 'error');
   } finally {
     done?.();
   }
