@@ -3722,7 +3722,7 @@ const openCharPopup = (charId, isEnemy, latlng) => {
           </div>
         </div>
         <div class="char-popup-actions">
-          <button id="char-move-${char.id}" class="army-action-icon" title="Establecer destino">📍</button>
+          <button id="char-move-${char.id}" class="army-action-icon" title="Establecer destino">👣</button>
           <button id="char-stop-${char.id}" class="army-action-icon" title="${stopTitle}">🛑</button>
           ${joinLeaveBtn}
         </div>
@@ -6034,7 +6034,7 @@ const _generateCharacterItemHTML = (char, totalItems, globalIndex) => {
   const isMoving = !!char.destination;
   const actionBtnBase = 'padding:5px 10px;border:none;border-radius:4px;color:#fff;font-size:12px;font-weight:600;cursor:pointer;';
   html += `<div style="display:flex;gap:5px;flex-wrap:wrap;margin-top:4px;">`;
-  html += `<button id="char-pp-move-${char.id}" style="${actionBtnBase}background:#1e40af;">📍 Mover</button>`;
+  html += `<button id="char-pp-move-${char.id}" style="${actionBtnBase}background:#1e40af;">👣 Mover</button>`;
   html += `<button id="char-pp-stop-${char.id}" ${isMoving ? '' : 'disabled'} style="${actionBtnBase}background:${isMoving ? '#7c3aed' : '#374151'};opacity:${isMoving ? 1 : 0.5};cursor:${isMoving ? 'pointer' : 'not-allowed'};">🛑 Detener</button>`;
   html += `<button id="char-pp-join-${char.id}" style="${actionBtnBase}background:#065f46;">🔗 Unirse</button>`;
   html += `</div>`;

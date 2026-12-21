@@ -470,7 +470,7 @@ export function generateArmyPopup(armyData, config) {
         let moveTitle = 'Mover';
         if (hasForceRest) moveTitle = '⛔ Unidades agotadas - Descanso forzado';
         else if (isRecovering) moveTitle = `Recuperándose: ${army.recovering} turno${Number(army.recovering) !== 1 ? 's' : ''}`;
-        popupContent += `<button id="army-move-${army.army_id}" class="${moveClass}" ${!canMove ? 'disabled' : ''} title="${moveTitle}">📍</button>`;
+        popupContent += `<button id="army-move-${army.army_id}" class="${moveClass}" ${!canMove ? 'disabled' : ''} title="${moveTitle}">👣</button>`;
 
         const canStop = isMoving;
         const stopClass = canStop ? 'army-action-icon' : 'army-action-icon army-action-disabled';
