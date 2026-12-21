@@ -2,7 +2,7 @@
 """
 SRTM Elevation Data Setup Script v2
 Downloads SRTM 90m elevation tiles from viewfinderpanoramas.org (void-filled version)
-for the Galicia region in Spain.
+for the whole game map (zones I29-I31, J29-J31, K29-K31, L30-L31: 32-48°N, 12°W-6°E).
 """
 
 import os
@@ -25,12 +25,22 @@ BASE_DATA_DIR = Path(__file__).parent.parent.parent.resolve() / 'data'
 ELEVATION_DIR = BASE_DATA_DIR / 'elevation'
 
 # Viewfinder Panoramas SRTM base URL
-# K30.zip covers 42°N-44°N, 6°W-4°W (Galicia region)
-# K31.zip covers 42°N-44°N, 4°W-2°W (additional coverage)
-VIEWFINDER_BASE_URL = "http://viewfinderpanoramas.org/dem3/"
+# Each zone zip covers 4° of latitude x 6° of longitude:
+#   I = 32-36°N, J = 36-40°N, K = 40-44°N, L = 44-48°N;
+#   29 = 12-6°W, 30 = 6°W-0°, 31 = 0°-6°E
+VIEWFINDER_BASE_URL = "https://viewfinderpanoramas.org/dem3/"
 REQUIRED_TILES = [
-    "K30.zip",  # Covers Galicia/Cabeza de Yegua
-    "K31.zip"   # Additional coverage for eastern Galicia
+    "I29.zip",  # Norte de Marruecos atlántico
+    "I30.zip",  # Estrecho, Rif, Orán
+    "I31.zip",  # Argelia occidental
+    "J29.zip",  # Portugal sur, Extremadura y Andalucía occidental
+    "J30.zip",  # Andalucía, Murcia, La Mancha, Sistema Central sur
+    "J31.zip",  # Valencia y Baleares
+    "K29.zip",  # Galicia y norte de Portugal
+    "K30.zip",  # Meseta norte, Cantábrico, Ibérico
+    "K31.zip",  # Pirineo, Cataluña, Aragón oriental
+    "L30.zip",  # Aquitania (vertiente norte del Pirineo occidental)
+    "L31.zip",  # Languedoc y Provenza
 ]
 
 
@@ -184,11 +194,11 @@ def setup_srtm_for_galicia():
     Main function to setup SRTM data for Galicia region.
     """
     logger.info("=" * 70)
-    logger.info("SRTM ELEVATION DATA SETUP FOR GALICIA (Viewfinder Panoramas)")
+    logger.info("SRTM ELEVATION DATA SETUP FOR THE GAME MAP (Viewfinder Panoramas)")
     logger.info("=" * 70)
     logger.info("")
     logger.info("Source: viewfinderpanoramas.org (SRTM void-filled)")
-    logger.info("Coverage: Galicia region (42-44°N, 6-4°W)")
+    logger.info("Coverage: 32-48°N, 12°W-6°E")
     logger.info("")
 
     # Create directories
@@ -238,8 +248,8 @@ def setup_srtm_for_galicia():
         logger.error("Please check your internet connection and try again")
         logger.error("")
         logger.error("Alternative: Download tiles manually from:")
-        logger.error("  http://viewfinderpanoramas.org/dem3.html")
-        logger.error(f"  Save K30.zip and K31.zip to: {ELEVATION_DIR}")
+        logger.error("  https://viewfinderpanoramas.org/dem3.html")
+        logger.error(f"  Save {', '.join(REQUIRED_TILES)} to: {ELEVATION_DIR}")
 
 
 if __name__ == "__main__":
