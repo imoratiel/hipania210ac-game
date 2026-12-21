@@ -1,4 +1,5 @@
 const { Logger } = require('../utils/logger');
+const { msUntilNextBoundary } = require('../utils/gameCalendar');
 const cache = require('./CacheService.js');
 const WorldStateModel = require('../models/TurnModel.js');
 const AdminModel = require('../models/AdminModel.js');
@@ -92,14 +93,12 @@ class TurnService {
             const turnDurationSeconds = CONFIG.gameplay?.turn_duration_seconds || 60;
             const turnDurationMs = turnDurationSeconds * 1000;
 
-            // Time since last turn and estimated time to next
+            // Prefer the engine's real schedule; fall back to the next clock boundary
             const lastTurnAt = state.last_updated ? new Date(state.last_updated) : null;
-            const timeSinceLastMs = lastTurnAt ? Date.now() - lastTurnAt.getTime() : null;
-            // Prefer the engine's real schedule (the timer starts after a turn finishes processing)
             const nextTurnInMs = (isEngineActive() && !state.is_paused)
                 ? (engineInfo.nextTurnAt
                     ? Math.max(0, engineInfo.nextTurnAt - Date.now())
-                    : (timeSinceLastMs !== null ? Math.max(0, turnDurationMs - timeSinceLastMs) : null))
+                    : msUntilNextBoundary(turnDurationMs))
                 : null;
 
             const engineRunning = isEngineActive();

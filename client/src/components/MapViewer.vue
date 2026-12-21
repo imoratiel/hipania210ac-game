@@ -86,6 +86,9 @@
         {{ currentUser.culture_id === 1 ? 'Gens' : 'Casa' }} {{ currentUser.display_name || currentUser.username }}
       </span>
       <span class="top-bar-item">{{ formattedDate }}</span>
+      <span class="top-bar-item season-badge" :class="gameSeason.isCampaign ? 'season-campaign' : 'season-winter'" :title="seasonTooltip">
+        {{ gameSeason.month }}, {{ gameSeason.isCampaign ? 'campaña' : 'invierno' }}
+      </span>
       <span v-if="isTurnProcessing" class="top-bar-item turn-processing-banner">Calculando turno…</span>
       <span v-else class="top-bar-item">
         Turno {{ currentTurn }}<template v-if="turnCountdownLabel">, siguiente en
@@ -1557,6 +1560,12 @@ const SUMMER_HARVEST_DAY = 180;
 
 // Day of year based on current turn (0-364), same formula as turn_engine.js
 const dayOfYear = computed(() => currentTurn.value % DAYS_PER_YEAR);
+
+// Season (campaign / winter) from the server calendar
+const gameSeason = ref({ month: 'Enero', isCampaign: false, nextTransitionMinutes: 0, nextSeason: 'Campaña' });
+const seasonTooltip = computed(() => gameSeason.value.isCampaign
+  ? 'Temporada de campaña: se puede atacar, colonizar y conquistar. Posibles rebeliones en comarcas descontentas.'
+  : 'Invierno: no se puede atacar y no hay rebeliones. Se puede colonizar, construir, reclutar y mover ejércitos.');
 
 // Computed property for next harvest information
 const nextHarvestLabel = computed(() => {
@@ -3868,6 +3877,18 @@ const fetchWorldState = async () => {
     }
   } catch (err) {
     console.error('Failed to fetch world state:', err);
+  }
+};
+
+/**
+ * Fetch current game season (campaign vs winter)
+ */
+const fetchGameSeason = async () => {
+  try {
+    const data = await mapApi.getGameSeason();
+    gameSeason.value = data;
+  } catch (err) {
+    console.error('Failed to fetch game season:', err);
   }
 };
 
@@ -7966,6 +7987,8 @@ onMounted(() => {
   initMap();
   fetchTerrainTypes();
   fetchWorldState();
+  fetchGameSeason();
+  setInterval(fetchGameSeason, 5 * 60 * 1000); // refresca cada 5 min (la hora cambia cada 60 min)
   loadExplorationConfig(); // Load exploration configuration
   updateFiefsUI(); // Load initial fiefs list
   fetchArmyCapacity(); // Load army limit based on fief count
@@ -8192,6 +8215,11 @@ onBeforeUnmount(() => {
 @media (max-width: 1100px) {
   .legal-links { display: none; }
 }
+
+/* Season badge in the top bar */
+.top-bar .season-badge { cursor: help; }
+.top-bar .season-campaign { color: var(--gold); }
+.top-bar .season-winter { color: #a9bfd6; }
 
 /* Navigation buttons: icon only, the label stays as accessible name */
 .sidebar-nav {
