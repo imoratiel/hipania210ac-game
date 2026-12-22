@@ -1,262 +1,167 @@
 <template>
   <Teleport to="body">
-    <Transition name="adm-fade">
-      <div v-if="show" class="adm-backdrop" @click.self="$emit('close')">
-        <div class="adm-box" role="dialog" aria-modal="true" ref="admBoxRef">
+    <Transition name="ard-fade">
+      <div v-if="show" class="ard-backdrop" @click.self="$emit('close')">
+        <div class="ard" role="dialog" aria-modal="true" aria-labelledby="ard-title" ref="admBoxRef">
 
-          <!-- Header -->
-          <div class="adm-header">
-            <div class="adm-title-row">
-              <span class="adm-icon">{{ armyDetail?.is_garrison ? '🏰' : '⚔️' }}</span>
-              <h2 class="adm-title">{{ army?.name ?? '—' }}</h2>
-              <span v-if="armyDetail?.is_garrison" class="adm-garrison-badge">GUARNICIÓN</span>
+          <header class="ard-head" :class="{ 'is-garrison': armyDetail?.is_garrison }">
+            <div class="ard-head-main">
+              <div class="ard-title-row">
+                <h2 id="ard-title" class="ard-title">{{ army?.name ?? 'Ejército' }}</h2>
+                <span v-if="armyDetail?.is_garrison" class="ard-tag">Guarnición</span>
+              </div>
+              <p v-if="commander" class="ard-commander">
+                Al mando:
+                <button type="button" class="ard-link" @click="openCommanderProfile">{{ commander.full_title }}</button>
+                <span v-if="commander.is_captive" class="ard-tag ard-tag--bad">Cautivo</span>
+              </p>
+              <p v-else-if="!loading && !error" class="ard-commander">Sin comandante</p>
             </div>
-            <button class="adm-close" @click="$emit('close')" title="Cerrar (Escape)">✕</button>
-          </div>
+            <button type="button" class="ard-close" @click="$emit('close')" aria-label="Cerrar" title="Cerrar (Escape)" v-html="iconSvg('close', 18)"></button>
+          </header>
 
-          <!-- Loading -->
-          <div v-if="loading" class="adm-loading">Cargando datos del ejército...</div>
+          <div class="ard-body">
+            <p v-if="loading" class="ard-state">Cargando el ejército…</p>
+            <p v-else-if="error" class="ard-state ard-state--err">{{ error }}</p>
 
-          <!-- Error -->
-          <div v-else-if="error" class="adm-error">❌ {{ error }}</div>
-
-          <template v-else>
-            <!-- Comandante -->
-            <template v-if="commander">
-              <div class="adm-section-label">👑 COMANDANTE</div>
-              <div class="adm-commander-card">
-                <div class="adm-commander-avatar">
-                  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" width="28" height="28">
-                    <path d="M12 12c2.7 0 4.8-2.1 4.8-4.8S14.7 2.4 12 2.4 7.2 4.5 7.2 7.2 9.3 12 12 12zm0 2.4c-3.2 0-9.6 1.6-9.6 4.8v2.4h19.2v-2.4c0-3.2-6.4-4.8-9.6-4.8z"/>
-                  </svg>
+            <template v-else>
+              <dl class="ard-ledger">
+                <div>
+                  <dt>Soldados</dt>
+                  <dd class="ard-ledger-value">{{ fmtNum(totalTroops) }}</dd>
                 </div>
-                <div class="adm-commander-info">
-                  <button class="adm-commander-name adm-commander-link" @click="openCommanderProfile">
-                    {{ commander.full_title }}
+                <div>
+                  <dt>Oro en campaña</dt>
+                  <dd class="ard-ledger-value ard-gold" :class="{ 'is-zero': !armyDetail?.gold_provisions }">{{ fmtNum(armyDetail?.gold_provisions) }}</dd>
+                </div>
+                <div>
+                  <dt>Comida</dt>
+                  <dd class="ard-ledger-value" :class="{ 'is-zero': !armyDetail?.food_provisions }">{{ fmtNum(armyDetail?.food_provisions) }}</dd>
+                </div>
+              </dl>
+
+              <section class="ard-section" aria-labelledby="ard-troops-title">
+                <h3 id="ard-troops-title" class="ard-section-title">Tropas</h3>
+                <p v-if="!troops.length" class="ard-state">Este ejército no tiene tropas.</p>
+
+                <ul v-else class="ard-units">
+                  <li v-for="t in troops" :key="t.unit_type_id" class="ard-unit">
+                    <div class="ard-unit-main">
+                      <div class="ard-unit-name">
+                        <span class="ard-unit-qty">{{ fmtNum(t.quantity) }}</span>
+                        <span>
+                          <span class="ard-unit-label">{{ t.unit_name }}</span>
+                          <span class="ard-unit-class">
+                            {{ unitClassLabel(t.unit_class) }}<template v-if="unitClassLabel(t.unit_class)"> · </template>ataque {{ t.attack }}
+                          </span>
+                        </span>
+                      </div>
+
+                      <div class="ard-meters">
+                        <div class="ard-meter lvl-exp">
+                          <span class="ard-meter-label">Experiencia</span>
+                          <span class="ard-meter-bar"><span :style="{ width: clamp(t.experience) + '%' }"></span></span>
+                          <span class="ard-meter-value">{{ t.experience }}%</span>
+                        </div>
+                        <div class="ard-meter" :class="`lvl-${level(t.morale, 70, 40)}`">
+                          <span class="ard-meter-label">Moral</span>
+                          <span class="ard-meter-bar"><span :style="{ width: clamp(t.morale) + '%' }"></span></span>
+                          <span class="ard-meter-value">{{ t.morale }}%</span>
+                        </div>
+                        <div class="ard-meter" :class="`lvl-${level(t.stamina, 60, 25)}`">
+                          <span class="ard-meter-label">Estamina</span>
+                          <span class="ard-meter-bar"><span :style="{ width: clamp(t.stamina) + '%' }"></span></span>
+                          <span class="ard-meter-value">{{ t.stamina }}%</span>
+                        </div>
+                      </div>
+
+                      <div class="ard-unit-side">
+                        <span class="ard-status" :class="t.force_rest ? 'is-rest' : 'is-ready'">{{ t.force_rest ? 'Descansando' : 'Lista' }}</span>
+                        <button type="button" class="ard-btn ard-btn--quiet ard-btn--sm" @click="toggleDismiss(t)"
+                          :aria-expanded="dismissOpen === t.unit_type_id">Licenciar</button>
+                      </div>
+                    </div>
+
+                    <div v-if="dismissOpen === t.unit_type_id" class="ard-dismiss">
+                      <label class="ard-dismiss-field">
+                        <span>Cuántos</span>
+                        <input v-model.number="dismissQty[t.unit_type_id]" type="number" min="1" :max="t.quantity" class="ard-input" />
+                        <span class="ard-dismiss-of">de {{ fmtNum(t.quantity) }}</span>
+                      </label>
+                      <p class="ard-dismiss-note">
+                        Volverán a ser población civil del territorio. No se puede deshacer.
+                        <strong v-if="dismissSurplus[t.unit_type_id] > 0" class="ard-warn">
+                          El territorio está lleno: se perderán {{ fmtNum(dismissSurplus[t.unit_type_id]) }} personas.
+                        </strong>
+                      </p>
+                      <div class="ard-dismiss-actions">
+                        <button type="button" class="ard-btn ard-btn--quiet" @click="dismissOpen = null">Cancelar</button>
+                        <button type="button" class="ard-btn ard-btn--danger" :disabled="dismissing.has(t.unit_type_id)" @click="handleDismiss(t)">
+                          {{ dismissing.has(t.unit_type_id) ? 'Licenciando…' : `Licenciar ${fmtNum(dismissQty[t.unit_type_id] || 0)}` }}
+                        </button>
+                      </div>
+                      <p v-if="dismissError" class="ard-msg ard-msg--err" role="alert">{{ dismissError }}</p>
+                    </div>
+                  </li>
+                </ul>
+              </section>
+
+              <section v-if="armyDetail?.is_own_fief" class="ard-section" ref="reinforceRef">
+                <h3 class="ard-section-title">
+                  <button type="button" class="ard-disclose" @click="toggleReinforce" :aria-expanded="showReinforce" :disabled="!!reinforceBlock">
+                    <span class="ard-chev" :class="{ open: showReinforce }" v-html="iconSvg('chevron', 14)"></span>
+                    Reforzar el ejército
                   </button>
-                  <span v-if="commander.is_captive" class="adm-commander-captive">⛓️ Cautivo</span>
+                </h3>
+
+                <p v-if="reinforceBlock" class="ard-note">{{ reinforceBlock }}</p>
+
+                <div v-else-if="showReinforce" class="ard-reinforce">
+                  <p class="ard-note">
+                    Población que puede alistarse aquí:
+                    <strong>{{ reinforcePool !== null ? fmtNum(reinforcePool) : 'calculando…' }}</strong>
+                  </p>
+
+                  <table v-if="availableUnitTypes.length" class="ard-table">
+                    <thead>
+                      <tr>
+                        <th scope="col">Unidad</th>
+                        <th scope="col">Coste por soldado</th>
+                        <th scope="col" class="num">Cantidad</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      <tr v-for="ut in availableUnitTypes" :key="ut.unit_type_id">
+                        <td>
+                          <span class="ard-unit-label">{{ ut.name }}</span>
+                          <span class="ard-unit-class">{{ unitClassLabel(ut.unit_class) }}</span>
+                        </td>
+                        <td class="ard-cost">{{ costText(ut.requirements) }}</td>
+                        <td class="num">
+                          <label class="sr-only" :for="`ard-r-${ut.unit_type_id}`">Cantidad de {{ ut.name }}</label>
+                          <input :id="`ard-r-${ut.unit_type_id}`" v-model.number="reinforceQty[ut.unit_type_id]" type="number" min="0" placeholder="0" class="ard-input" />
+                        </td>
+                      </tr>
+                    </tbody>
+                  </table>
+                  <p v-else class="ard-state">Cargando las unidades…</p>
+
+                  <div class="ard-reinforce-foot">
+                    <p class="ard-summary" v-if="totalReinforceQty > 0">
+                      {{ fmtNum(totalReinforceQty) }} soldados nuevos por
+                      <span class="ard-gold">{{ fmtNum(totalReinforceCost.gold) }} de oro</span>
+                    </p>
+                    <button type="button" class="ard-btn ard-btn--primary" :disabled="reinforcing || totalReinforceQty === 0" @click="handleReinforce">
+                      {{ reinforcing ? 'Reforzando…' : (totalReinforceQty > 0 ? `Reforzar con ${fmtNum(totalReinforceQty)}` : 'Reforzar') }}
+                    </button>
+                  </div>
+                  <p v-if="reinforceError" class="ard-msg ard-msg--err" role="alert">{{ reinforceError }}</p>
                 </div>
-              </div>
+
+                <p v-if="reinforceMsg && !showReinforce" class="ard-msg ard-msg--ok" role="status">{{ reinforceMsg }}</p>
+              </section>
             </template>
-
-
-          <!-- Tabla de tropas -->
-            <div class="adm-section-label">🗡 COMPOSICIÓN DE TROPAS</div>
-            <div class="adm-table-wrap">
-              <table v-if="troops.length > 0" class="adm-table">
-                <thead>
-                  <tr>
-                    <th class="adm-th-name">Unidad</th>
-                    <th class="adm-th-num">Cant.</th>
-                    <th class="adm-th-bar">Exp.</th>
-                    <th class="adm-th-bar">Moral</th>
-                    <th class="adm-th-bar">Estamina</th>
-                    <th class="adm-th-num">Atq.</th>
-                    <th class="adm-th-num">Estado</th>
-                    <th class="adm-th-dismiss">Licenciar</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <template v-for="t in troops" :key="t.unit_name">
-                  <tr class="adm-tr">
-                    <td class="adm-td-name">
-                      <span class="adm-unit-icon" :title="t.unit_class">{{ unitClassIcon(t.unit_class) }}</span>
-                      {{ t.unit_name }}
-                    </td>
-                    <td class="adm-td-num">{{ t.quantity }}</td>
-                    <td class="adm-td-bar">
-                      <div class="adm-bar-wrap">
-                        <div class="adm-bar-fill adm-bar-exp" :style="{ width: Math.min(t.experience, 100) + '%' }"></div>
-                        <span class="adm-bar-label adm-gold">{{ t.experience }}%</span>
-                      </div>
-                    </td>
-                    <td class="adm-td-bar">
-                      <div class="adm-bar-wrap">
-                        <div class="adm-bar-fill" :style="{ width: t.morale + '%', background: barColor(t.morale) }"></div>
-                        <span class="adm-bar-label">{{ t.morale }}%</span>
-                      </div>
-                    </td>
-                    <td class="adm-td-bar">
-                      <div class="adm-bar-wrap">
-                        <div class="adm-bar-fill" :style="{ width: t.stamina + '%', background: barColor(t.stamina) }"></div>
-                        <span class="adm-bar-label">{{ t.stamina }}%</span>
-                      </div>
-                    </td>
-                    <td class="adm-td-num">{{ t.attack }}</td>
-                    <td class="adm-td-num">
-                      <span v-if="t.force_rest" class="adm-badge adm-badge-rest">😴 Descanso</span>
-                      <span v-else class="adm-badge adm-badge-ok">✅ Listo</span>
-                    </td>
-                    <td class="adm-td-dismiss">
-                      <div class="adm-dismiss-ctrl">
-                        <input
-                          v-model.number="dismissQty[t.unit_type_id]"
-                          type="number" min="1" :max="t.quantity"
-                          class="adm-dismiss-input"
-                        />
-                        <button
-                          class="adm-dismiss-btn"
-                          :disabled="dismissing.has(t.unit_type_id)"
-                          @click="handleDismiss(t)"
-                        >{{ dismissing.has(t.unit_type_id) ? '⏳' : 'Licenciar' }}</button>
-                      </div>
-                      <div v-if="dismissSurplus[t.unit_type_id] > 0" class="adm-dismiss-warn">
-                        ⚠️ Se perderán {{ dismissSurplus[t.unit_type_id] }} personas
-                      </div>
-                    </td>
-                  </tr>
-                  <!-- Subrow: Moral + Stamina bars (mobile only) -->
-                  <tr class="adm-tr-bars">
-                    <td colspan="8" class="adm-td-bars-row">
-                      <div class="adm-bars-inline">
-                        <div class="adm-bar-item">
-                          <span class="adm-bar-item-label">Moral</span>
-                          <div class="adm-bar-wrap">
-                            <div class="adm-bar-fill" :style="{ width: t.morale + '%', background: barColor(t.morale) }"></div>
-                            <span class="adm-bar-label">{{ t.morale }}%</span>
-                          </div>
-                        </div>
-                        <div class="adm-bar-item">
-                          <span class="adm-bar-item-label">Estamina</span>
-                          <div class="adm-bar-wrap">
-                            <div class="adm-bar-fill" :style="{ width: t.stamina + '%', background: barColor(t.stamina) }"></div>
-                            <span class="adm-bar-label">{{ t.stamina }}%</span>
-                          </div>
-                        </div>
-                      </div>
-                    </td>
-                  </tr>
-                  </template>
-                </tbody>
-              </table>
-              <p v-else class="adm-empty">Sin tropas reclutadas.</p>
-            </div>
-
-            <!-- Recursos / Provisiones -->
-            <div class="adm-section-label">🎒 PROVISIONES DEL EJÉRCITO</div>
-            <div class="adm-provisions">
-              <div class="adm-prov-item">
-                <span class="adm-prov-icon">💰</span>
-                <span class="adm-prov-label">Oro</span>
-                <span class="adm-prov-val" :class="{ 'adm-zero': !armyDetail?.gold_provisions }">
-                  {{ armyDetail?.gold_provisions ?? 0 }}
-                </span>
-              </div>
-              <div class="adm-prov-item">
-                <span class="adm-prov-icon">🌾</span>
-                <span class="adm-prov-label">Comida</span>
-                <span class="adm-prov-val" :class="{ 'adm-zero': !armyDetail?.food_provisions }">
-                  {{ armyDetail?.food_provisions ?? 0 }}
-                </span>
-              </div>
-              <!-- DISABLED: wood provisions hidden
-              <div class="adm-prov-item">
-                <span class="adm-prov-icon">🌲</span>
-                <span class="adm-prov-label">Madera</span>
-                <span class="adm-prov-val">{{ armyDetail?.wood_provisions ?? 0 }}</span>
-              </div>
-              -->
-            </div>
-          <!-- Refuerzo (solo cuando el ejército está en territorio propio) -->
-          <template v-if="armyDetail?.is_own_fief">
-            <div ref="reinforceRef" class="adm-section-label" style="display:flex; align-items:center; justify-content:space-between; padding-right:20px;">
-              <span>🗡️ REFORZAR EJÉRCITO</span>
-              <button class="adm-toggle-btn" @click="toggleReinforce">
-                {{ showReinforce ? '▲ Ocultar' : '▼ Mostrar' }}
-              </button>
-            </div>
-
-            <!-- Bloqueado: territorio en período de gracia -->
-            <div v-if="armyDetail.fief_grace_turns > 0" class="adm-reinforce-blocked">
-              🏚️ Territorio en período de ocupación ({{ armyDetail.fief_grace_turns }} turnos restantes).<br>
-              No se puede reclutar hasta que el territorio se estabilice.
-            </div>
-
-            <!-- Bloqueado: sin edificio militar -->
-            <div
-              v-else-if="armyDetail.h3_index !== armyDetail.capital_h3 && !armyDetail.fief_has_military"
-              class="adm-reinforce-blocked"
-            >
-              🏗️ Este territorio no tiene un edificio militar completado.<br>
-              Solo puedes reforzar en tu Capital o en territorios con un Cuartel o Fortaleza.
-            </div>
-
-            <!-- Formulario de refuerzo -->
-            <template v-else-if="showReinforce">
-              <div class="adm-reinforce-wrap">
-                <!-- Recursos disponibles -->
-                <div class="adm-reinforce-resources">
-                  <span>👥 Pob. disponible: <b>{{ reinforcePool !== null ? reinforcePool : '...' }}</b></span>
-                  <!-- DISABLED: <span>🌲 Madera: <b>{{ armyDetail.fief_wood }}</b></span> -->
-                  <!-- DISABLED: <span>⛰️ Piedra: <b>{{ armyDetail.fief_stone }}</b></span> -->
-                  <!-- DISABLED: <span>⛏️ Hierro: <b>{{ armyDetail.fief_iron }}</b></span> -->
-                </div>
-
-                <table class="adm-table adm-table-reinforce" v-if="availableUnitTypes.length > 0">
-                  <thead>
-                    <tr>
-                      <th class="adm-th-name">Unidad</th>
-                      <th class="adm-th-num adm-col-cost">Coste/u</th>
-                      <th class="adm-th-num">Cantidad</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    <tr v-for="ut in availableUnitTypes" :key="ut.unit_type_id" class="adm-tr">
-                      <td class="adm-td-name">
-                        <span class="adm-unit-icon" :title="ut.unit_class">{{ unitClassIcon(ut.unit_class) }}</span>
-                        {{ ut.name }}
-                        <span class="adm-unit-cost-mobile">
-                          <template v-for="req in (ut.requirements || [])" :key="req.resource_type">{{ req.resource_type === 'gold' ? '💰' : req.resource_type === 'wood_stored' ? '🌲' : req.resource_type === 'stone_stored' ? '⛰️' : '⛏️' }}{{ req.amount }} </template>
-                          <template v-if="!(ut.requirements && ut.requirements.length)">—</template>
-                        </span>
-                      </td>
-                      <td class="adm-td-num adm-gold adm-col-cost" style="font-size:0.75rem; white-space:nowrap;">
-                        <span v-for="req in (ut.requirements || [])" :key="req.resource_type">
-                          {{ req.resource_type === 'gold' ? '💰' : req.resource_type === 'wood_stored' ? '🌲' : req.resource_type === 'stone_stored' ? '⛰️' : '⛏️' }}{{ req.amount }}
-                        </span>
-                        <span v-if="!(ut.requirements && ut.requirements.length)">—</span>
-                      </td>
-                      <td class="adm-td-num">
-                        <input
-                          v-model.number="reinforceQty[ut.unit_type_id]"
-                          type="number" min="0" placeholder="0"
-                          class="adm-dismiss-input adm-reinforce-input"
-                        />
-                      </td>
-                    </tr>
-                  </tbody>
-                </table>
-                <p v-else class="adm-empty">Cargando tipos de unidad...</p>
-
-                <!-- Resumen de costes -->
-                <div class="adm-reinforce-summary" v-if="totalReinforceQty > 0">
-                  <span>Total: <b>{{ totalReinforceQty }}</b> tropas</span>
-                  <span v-if="totalReinforceCost.gold  > 0">💰 {{ totalReinforceCost.gold }}</span>
-                  <!-- DISABLED: <span v-if="totalReinforceCost.wood  > 0">🌲 {{ totalReinforceCost.wood }}</span> -->
-                  <!-- DISABLED: <span v-if="totalReinforceCost.stone > 0">⛰️ {{ totalReinforceCost.stone }}</span> -->
-                  <!-- DISABLED: <span v-if="totalReinforceCost.iron  > 0">⛏️ {{ totalReinforceCost.iron }}</span> -->
-                  <span>👥 -{{ totalReinforceQty }}</span>
-                </div>
-
-                <div v-if="reinforceError" class="adm-reinforce-err">❌ {{ reinforceError }}</div>
-
-                <button
-                  class="adm-reinforce-btn"
-                  :disabled="reinforcing || totalReinforceQty === 0"
-                  @click="handleReinforce"
-                >
-                  {{ reinforcing ? '⏳ Reforzando...' : `⚔️ Reforzar (+${totalReinforceQty})` }}
-                </button>
-              </div>
-            </template>
-
-            <!-- Mensaje de éxito post-refuerzo -->
-            <div v-if="reinforceMsg && !showReinforce" class="adm-reinforce-ok">✅ {{ reinforceMsg }}</div>
-          </template>
-
-          </template>
-
-          <button class="adm-btn-close" @click="$emit('close')">Cerrar</button>
+          </div>
         </div>
       </div>
     </Transition>
@@ -267,6 +172,7 @@
 import { ref, computed, watch, onUnmounted, nextTick } from 'vue';
 import axios from 'axios';
 import { dismissTroops, reinforceArmy, getRecruitablePool } from '../services/mapApi.js';
+import { iconSvg } from '../utils/icons.js';
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:3000';
 
 const props = defineProps({
@@ -290,6 +196,8 @@ const openCommanderProfile = () => {
 };
 const dismissQty  = ref({});   // { [unit_type_id]: quantity }
 const dismissing  = ref(new Set());
+const dismissOpen  = ref(null);   // unit_type_id whose dismiss step is open
+const dismissError = ref('');
 
 // ── Reinforcement state ──────────────────────────────────────────────────────
 const showReinforce   = ref(false);
@@ -343,23 +251,24 @@ const totalReinforceQty = computed(() =>
 
 const handleDismiss = async (troop) => {
   const qty = dismissQty.value[troop.unit_type_id] ?? 1;
+  dismissError.value = '';
   if (!qty || qty <= 0 || qty > troop.quantity) {
-    alert('Cantidad inválida');
+    dismissError.value = `Elige entre 1 y ${troop.quantity}.`;
     return;
   }
-  if (!confirm(`Esta acción no puede deshacerse. ${qty} ${troop.unit_name} volverán a ser población civil. ¿Confirmar?`)) return;
 
   dismissing.value = new Set([...dismissing.value, troop.unit_type_id]);
   try {
     const result = await dismissTroops(props.army.army_id, troop.unit_type_id, qty);
     emit('dismissed', { message: result.message, armyDissolved: result.army_dissolved });
+    dismissOpen.value = null;
     if (result.army_dissolved) {
       emit('close');
     } else {
       await fetchDetail(props.army.army_id); // refresca la tabla
     }
   } catch (err) {
-    alert(err?.response?.data?.message || 'Error al licenciar tropas');
+    dismissError.value = err?.response?.data?.message || 'No se pudo licenciar a las tropas.';
   } finally {
     const next = new Set(dismissing.value);
     next.delete(troop.unit_type_id);
@@ -373,7 +282,7 @@ const handleReinforce = async () => {
     .filter(u => u.quantity > 0);
 
   if (units.length === 0) {
-    reinforceError.value = 'Introduce al menos una unidad a reforzar.';
+    reinforceError.value = 'Indica cuántos soldados quieres añadir.';
     return;
   }
 
@@ -387,7 +296,7 @@ const handleReinforce = async () => {
     showReinforce.value = false;
     await fetchDetail(props.army.army_id); // refresh troops table
   } catch (err) {
-    reinforceError.value = err?.response?.data?.message || 'Error al reforzar el ejército';
+    reinforceError.value = err?.response?.data?.message || 'No se pudo reforzar el ejército.';
   } finally {
     reinforcing.value = false;
   }
@@ -434,24 +343,45 @@ const fetchReinforcePool = async () => {
   } catch (_) { /* silent */ }
 };
 
-const barColor = (val) => {
-  const n = parseFloat(val);
-  if (n >= 70) return '#22c55e';
-  if (n >= 40) return '#f59e0b';
-  return '#e07a63';
+/** Value → level slug used by the meters (same thresholds as TroopsPanel) */
+const level = (val, good, fair) => {
+  const n = parseFloat(val) || 0;
+  return n >= good ? 'good' : n >= fair ? 'fair' : 'poor';
+};
+const clamp = (v) => Math.max(0, Math.min(100, parseFloat(v) || 0));
+
+const UNIT_CLASS_LABEL = {
+  INFANTRY_1: 'Infantería ligera', INFANTRY_2: 'Infantería pesada', INFANTRY_ELITE: 'Infantería de élite',
+  ARCHER_1: 'Proyectiles', ARCHER_2: 'Proyectiles', CAVALRY_1: 'Caballería ligera', CAVALRY_2: 'Caballería pesada',
+  SIEGE: 'Asedio',
+};
+const unitClassLabel = (c) => UNIT_CLASS_LABEL[c] || '';
+
+const RESOURCE_LABEL = { gold: 'oro', wood_stored: 'madera', stone_stored: 'piedra', iron_stored: 'hierro' };
+const fmtNum = (n) => Number(n || 0).toLocaleString('es-ES');
+const costText = (reqs) => (reqs && reqs.length)
+  ? reqs.map(r => `${fmtNum(r.amount)} ${RESOURCE_LABEL[r.resource_type] || r.resource_type}`).join(', ')
+  : 'Sin coste';
+
+const totalTroops = computed(() => troops.value.reduce((s, t) => s + (parseInt(t.quantity) || 0), 0));
+
+const toggleDismiss = (t) => {
+  dismissError.value = '';
+  dismissOpen.value = dismissOpen.value === t.unit_type_id ? null : t.unit_type_id;
 };
 
-const UNIT_CLASS_ICON = {
-  INFANTRY_1:     '🛡',
-  INFANTRY_2:     '⚔',
-  INFANTRY_ELITE: '⭐',
-  ARCHER_1:       '🏹',
-  ARCHER_2:       '🏹',
-  CAVALRY_1:      '🐎',
-  CAVALRY_2:      '🐎',
-  SIEGE:          '🪨',
-};
-const unitClassIcon = (unit_class) => UNIT_CLASS_ICON[unit_class] || '⚔';
+/** Why reinforcing is blocked here, or '' if it is allowed */
+const reinforceBlock = computed(() => {
+  const a = armyDetail.value;
+  if (!a) return '';
+  if (a.fief_grace_turns > 0) {
+    return `El territorio sigue ocupado (${a.fief_grace_turns === 1 ? 'falta 1 día' : `faltan ${a.fief_grace_turns} días`}). No se puede reclutar hasta que se estabilice.`;
+  }
+  if (a.h3_index !== a.capital_h3 && !a.fief_has_military) {
+    return 'Aquí no hay un edificio militar terminado. Solo puedes reforzar en tu capital o en un territorio con cuartel o fortaleza.';
+  }
+  return '';
+});
 
 const fetchDetail = async (armyId) => {
   loading.value = true;
@@ -472,10 +402,10 @@ const fetchDetail = async (armyId) => {
         scrollToReinforce();
       }
     } else {
-      error.value = data.message || 'Error al cargar datos';
+      error.value = data.message || 'No se pudo cargar el ejército.';
     }
   } catch (err) {
-    error.value = err?.response?.data?.message || 'Error de conexión';
+    error.value = err?.response?.data?.message || 'No hay conexión con el servidor. Inténtalo de nuevo.';
   } finally {
     loading.value = false;
   }
@@ -494,6 +424,8 @@ watch(() => props.show, (val) => {
     commander.value   = null;
     error.value       = '';
     showReinforce.value = false;
+    dismissOpen.value   = null;
+    dismissError.value  = '';
     reinforceMsg.value  = '';
     reinforceError.value = '';
   }
@@ -504,542 +436,169 @@ onUnmounted(() => document.removeEventListener('keydown', handleEsc));
 </script>
 
 <style scoped>
-.adm-fade-enter-active, .adm-fade-leave-active { transition: opacity 0.2s ease; }
-.adm-fade-enter-from, .adm-fade-leave-to { opacity: 0; }
+.ard-fade-enter-active, .ard-fade-leave-active { transition: opacity 0.15s; }
+.ard-fade-enter-from, .ard-fade-leave-to { opacity: 0; }
+@media (prefers-reduced-motion: reduce) { .ard-fade-enter-active, .ard-fade-leave-active { transition: none; } }
 
-.adm-backdrop {
-  position: fixed;
-  inset: 0;
-  background: rgba(0,0,0,0.7);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  z-index: 9999;
+.ard-backdrop {
+  position: fixed; inset: 0; z-index: 9500;
+  display: flex; align-items: center; justify-content: center;
+  padding: 24px; background: rgba(20, 15, 11, 0.72);
 }
-
-.adm-box {
-  background: #111827;
-  border: 1px solid #3a2e24;
-  border-radius: 10px;
-  width: 100%;
-  max-width: 900px;
-  max-height: 85vh;
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-  box-shadow: 0 20px 60px rgba(0,0,0,0.8);
-  font-family: 'Alegreya Sans', 'Segoe UI', sans-serif;
+.ard {
+  display: flex; flex-direction: column;
+  width: 100%; max-width: 860px; max-height: min(90vh, 920px);
+  background: var(--umbra); border: 1px solid var(--umbra-line); border-radius: 4px;
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.6);
+  overflow-y: auto;
+  font-family: var(--font-text); color: var(--bone);
+  font-variant-numeric: lining-nums;
 }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
 /* Header */
-.adm-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 16px 20px;
-  border-bottom: 1px solid #1f2937;
-  background: #0d1117;
-  flex-shrink: 0;
+.ard-head {
+  position: sticky; top: 0; z-index: 1;
+  display: flex; justify-content: space-between; align-items: flex-start; gap: 16px;
+  padding: 18px 22px 14px;
+  background: var(--umbra); border-bottom: 1px solid var(--umbra-line); border-top: 3px solid var(--minium);
 }
-.adm-title-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-.adm-icon { font-size: 1.4rem; }
-.adm-garrison-badge {
-  font-size: 0.65rem;
-  font-weight: 700;
-  letter-spacing: 1.5px;
-  padding: 2px 8px;
-  background: rgba(100, 160, 255, 0.15);
-  border: 1px solid rgba(100, 160, 255, 0.4);
-  border-radius: 4px;
-  color: #90b8ff;
-  text-transform: uppercase;
+.ard-head.is-garrison { border-top-color: var(--bronze); }
+.ard-title-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.ard-title { margin: 0; font-family: var(--font-display); font-size: 1.45rem; font-weight: 600; line-height: 1.2; color: var(--bone); }
+.ard-commander { margin: 4px 0 0; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; color: var(--stone); }
+.ard-link {
+  padding: 0; background: none; border: 0; cursor: pointer;
+  font-family: var(--font-display); font-weight: 600; font-size: 1rem; color: var(--bronze-light);
 }
-.adm-title {
-  margin: 0;
-  font-size: 1.1rem;
-  font-weight: 700;
-  color: #e2b54a;
-  letter-spacing: 1px;
-  font-family: 'Alegreya Sans', 'Segoe UI', sans-serif;
+.ard-link:hover { text-decoration: underline; }
+.ard-tag { padding: 1px 9px; border: 1px solid var(--bronze); border-radius: 10px; font-size: 0.82rem; color: var(--bronze-light); }
+.ard-tag--bad { border-color: var(--minium); color: var(--minium-text); }
+.ard-close {
+  display: grid; place-items: center; width: 34px; height: 34px; flex-shrink: 0; padding: 0;
+  background: none; border: 1px solid var(--umbra-line); border-radius: 3px; color: var(--stone); cursor: pointer;
 }
-.adm-close {
-  background: none;
-  border: none;
-  color: #8a7e6c;
-  font-size: 1.1rem;
-  cursor: pointer;
-  padding: 4px 8px;
-  border-radius: 4px;
-  transition: color 0.15s;
-}
-.adm-close:hover { color: #e5e7eb; }
+.ard-close:hover { color: var(--bone); border-color: var(--bronze); }
 
-/* Loading / error */
-.adm-loading, .adm-error { padding: 40px; text-align: center; color: #9b8f7d; font-size: 0.9rem; }
-.adm-error { color: #e07a63; }
+.ard-body { padding: 18px 22px 24px; display: flex; flex-direction: column; gap: 22px; }
+.ard-state { margin: 0; padding: 16px 18px; border: 1px dashed var(--umbra-line); border-radius: 4px; color: var(--stone); }
+.ard-state--err { color: var(--minium-text); border-color: var(--minium); }
 
-/* Section label */
-.adm-section-label {
-  padding: 12px 20px 6px;
-  font-size: 0.68rem;
-  letter-spacing: 2px;
-  text-transform: uppercase;
-  color: #4b5563;
-  font-weight: 700;
-  flex-shrink: 0;
+/* Ledger */
+.ard-ledger {
+  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin: 0;
+  background: var(--umbra-deep); border: 1px solid var(--umbra-line); border-radius: 4px;
 }
+.ard-ledger > div { padding: 12px 18px; }
+.ard-ledger > div + div { border-left: 1px solid var(--umbra-line); }
+.ard-ledger dt { font-size: 0.9rem; color: var(--stone); }
+.ard-ledger dd { margin: 0; }
+.ard-ledger-value { font-size: 1.4rem; font-weight: 700; line-height: 1.25; font-variant-numeric: tabular-nums; }
+.ard-gold { color: var(--gold); }
+.is-zero { color: var(--stone); }
 
-/* Tabla de tropas */
-.adm-table-wrap {
-  overflow-x: auto;
-  overflow-y: auto;
-  max-height: 300px;
-  padding: 0 20px 8px;
-  flex-shrink: 0;
+/* Sections */
+.ard-section { display: flex; flex-direction: column; gap: 10px; }
+.ard-section-title { margin: 0; font-family: var(--font-text); font-size: 1.05rem; font-weight: 700; color: var(--bone); }
+
+/* Units */
+.ard-units { list-style: none; margin: 0; padding: 0; border: 1px solid var(--umbra-line); border-radius: 4px; }
+.ard-unit + .ard-unit { border-top: 1px solid var(--umbra-line); }
+.ard-unit-main {
+  display: grid; grid-template-columns: minmax(180px, 1.1fr) minmax(220px, 1.4fr) auto;
+  gap: 18px; align-items: center; padding: 12px 16px;
 }
-.adm-table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: 0.84rem;
-  min-width: 660px;
+.ard-unit-name { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.ard-unit-qty { font-size: 1.3rem; font-weight: 700; min-width: 3ch; text-align: right; font-variant-numeric: tabular-nums; }
+.ard-unit-label { display: block; font-family: var(--font-display); font-weight: 600; }
+.ard-unit-class { display: block; font-size: 0.85rem; color: var(--stone); }
+.ard-unit-side { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
+.ard-status { font-size: 0.88rem; }
+.ard-status.is-ready { color: var(--verdigris-text); }
+.ard-status.is-rest { color: var(--bronze-light); }
+
+.lvl-good { --lvl: var(--verdigris-text); }
+.lvl-fair { --lvl: var(--bronze-light); }
+.lvl-poor { --lvl: var(--minium-text); }
+.lvl-exp  { --lvl: var(--bone); }
+.ard-meters { display: flex; flex-direction: column; gap: 5px; }
+.ard-meter { display: grid; grid-template-columns: 84px 1fr 44px; align-items: center; gap: 8px; font-size: 0.86rem; }
+.ard-meter-label { color: var(--stone); }
+.ard-meter-bar { height: 6px; border-radius: 3px; background: var(--umbra-deep); overflow: hidden; }
+.ard-meter-bar > span { display: block; height: 100%; border-radius: 3px; background: var(--lvl); }
+.ard-meter-value { color: var(--lvl); text-align: right; font-weight: 700; font-variant-numeric: tabular-nums; }
+
+/* Dismiss step */
+.ard-dismiss {
+  display: flex; flex-direction: column; gap: 10px;
+  margin: 0 16px 14px; padding: 12px 14px;
+  background: var(--umbra-deep); border-left: 3px solid var(--minium);
 }
-.adm-table thead th {
-  padding: 7px 10px;
-  color: #4b5563;
-  font-size: 0.68rem;
-  letter-spacing: 1.2px;
-  text-transform: uppercase;
-  border-bottom: 1px solid #1f2937;
-  font-weight: 600;
-  white-space: nowrap;
+.ard-dismiss-field { display: flex; align-items: center; gap: 10px; color: var(--stone); }
+.ard-dismiss-field > span { color: var(--stone); }
+.ard-dismiss-note { margin: 0; color: var(--stone); line-height: 1.5; }
+.ard-warn { display: block; color: var(--minium-text); }
+.ard-dismiss-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+
+/* Controls */
+.ard-input {
+  width: 90px; padding: 6px 10px;
+  background: var(--umbra-deep); border: 1px solid var(--umbra-line); border-radius: 3px;
+  font-family: var(--font-text); font-size: 1rem; font-weight: 700; color: var(--bone);
+  font-variant-numeric: lining-nums tabular-nums;
 }
-.adm-th-name { text-align: left; }
-.adm-th-num, .adm-th-bar { text-align: center; }
-
-.adm-tr { border-bottom: 1px solid #0d1117; }
-.adm-tr:hover { background: rgba(255,255,255,0.02); }
-
-.adm-td-name { padding: 9px 10px; color: #e2e8f0; font-weight: 600; white-space: nowrap; }
-.adm-unit-icon { font-size: 13px; margin-right: 5px; }
-.adm-td-num { padding: 9px 10px; text-align: center; color: #9b8f7d; }
-.adm-td-bar { padding: 9px 10px; min-width: 100px; }
-.adm-gold { color: #e2b54a !important; }
-
-/* Barra de progreso */
-.adm-bar-wrap {
-  position: relative;
-  height: 16px;
-  background: #1f2937;
-  border-radius: 4px;
-  overflow: hidden;
+.ard-input:focus { outline: 2px solid var(--bronze); outline-offset: 1px; border-color: var(--bronze); }
+.ard-btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  padding: 8px 16px; background: none; border: 1px solid var(--bronze); border-radius: 3px;
+  font-family: var(--font-text); font-size: 0.95rem; font-weight: 700; color: var(--bronze-light); cursor: pointer; white-space: nowrap;
 }
-.adm-bar-fill {
-  position: absolute;
-  inset: 0 auto 0 0;
-  transition: width 0.3s;
-  border-radius: 4px;
+.ard-btn:hover:not(:disabled) { background: var(--umbra-light); }
+.ard-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+.ard-btn--sm { padding: 4px 10px; font-size: 0.88rem; }
+.ard-btn--quiet { border-color: var(--umbra-line); color: var(--stone); font-weight: 500; }
+.ard-btn--quiet:hover:not(:disabled) { color: var(--bone); border-color: var(--bronze); }
+.ard-btn--danger { border-color: var(--minium); color: var(--minium-text); }
+.ard-btn--danger:hover:not(:disabled) { background: rgba(179, 57, 43, 0.14); }
+.ard-btn--primary { background: var(--bronze); color: var(--umbra-deep); }
+.ard-btn--primary:hover:not(:disabled) { background: var(--bronze-light); }
+.ard-close:focus-visible, .ard-btn:focus-visible, .ard-link:focus-visible, .ard-disclose:focus-visible { outline: 2px solid var(--bronze-light); outline-offset: 2px; }
+
+/* Reinforce */
+.ard-disclose {
+  display: inline-flex; align-items: center; gap: 8px; padding: 0;
+  background: none; border: 0; cursor: pointer;
+  font-family: var(--font-text); font-size: 1.05rem; font-weight: 700; color: var(--bone);
 }
-.adm-bar-exp { background: #d97706; }
-.adm-bar-label {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 0.72rem;
-  font-weight: 700;
-  color: #fff;
-  text-shadow: 0 1px 3px rgba(0,0,0,0.8);
-}
+.ard-disclose:hover:not(:disabled) { color: var(--bronze-light); }
+.ard-disclose:disabled { cursor: default; }
+.ard-chev { display: inline-flex; color: var(--stone); transition: transform 0.15s; }
+.ard-chev.open { transform: rotate(90deg); }
+@media (prefers-reduced-motion: reduce) { .ard-chev { transition: none; } }
+.ard-note { margin: 0; padding: 10px 14px; background: var(--umbra-deep); border-left: 3px solid var(--umbra-line); color: var(--stone); line-height: 1.5; }
+.ard-note strong { color: var(--bone); }
+.ard-reinforce { display: flex; flex-direction: column; gap: 12px; }
+.ard-table { width: 100%; border-collapse: collapse; }
+.ard-table th { padding: 8px 12px; text-align: left; font-weight: 500; font-size: 0.9rem; color: var(--stone); border-bottom: 1px solid var(--umbra-line); }
+.ard-table td { padding: 8px 12px; border-bottom: 1px solid rgba(90, 72, 56, 0.45); vertical-align: middle; }
+.ard-table .num { text-align: right; }
+.ard-cost { color: var(--stone); font-size: 0.92rem; }
+.ard-reinforce-foot { display: flex; align-items: center; justify-content: flex-end; gap: 16px; flex-wrap: wrap; }
+.ard-summary { margin: 0; color: var(--stone); }
 
-/* Badges estado */
-.adm-badge {
-  font-size: 0.72rem;
-  padding: 2px 7px;
-  border-radius: 4px;
-  white-space: nowrap;
-}
-.adm-badge-rest { background: rgba(239,68,68,0.15); color: #e07a63; border: 1px solid rgba(239,68,68,0.3); }
-.adm-badge-ok   { background: rgba(34,197,94,0.12); color: #7cc0ac; border: 1px solid rgba(34,197,94,0.25); }
+.ard-msg { margin: 0; font-size: 0.95rem; }
+.ard-msg--ok { color: var(--verdigris-text); }
+.ard-msg--err { color: var(--minium-text); }
 
-/* Sin tropas */
-.adm-empty { padding: 20px; text-align: center; color: #4b5563; font-style: italic; font-size: 0.85rem; }
-
-/* Columna licenciar */
-.adm-th-dismiss { text-align: center; white-space: nowrap; }
-.adm-td-dismiss { padding: 6px 10px; }
-.adm-dismiss-ctrl { display: flex; align-items: center; gap: 5px; justify-content: center; }
-.adm-dismiss-input {
-  width: 48px; padding: 3px 5px; text-align: center;
-  background: #1f2937; color: #e2e8f0; border: 1px solid #3a2e24;
-  border-radius: 4px; font-size: 0.8rem;
-}
-.adm-dismiss-btn {
-  padding: 3px 8px; font-size: 0.75rem; white-space: nowrap; cursor: pointer;
-  background: #3d1515; color: #e07a63; border: 1px solid #6b2a2a; border-radius: 4px;
-  transition: background 0.15s;
-}
-.adm-dismiss-btn:hover:not(:disabled) { background: #5c1c1c; }
-.adm-dismiss-btn:disabled { opacity: 0.5; cursor: not-allowed; }
-.adm-dismiss-warn {
-  margin-top: 4px;
-  font-size: 0.68rem;
-  color: #f97316;
-  text-align: center;
-  white-space: nowrap;
-}
-
-/* Provisiones */
-.adm-provisions {
-  display: flex;
-  gap: 12px;
-  padding: 6px 20px 16px;
-  flex-wrap: wrap;
-  flex-shrink: 0;
-}
-.adm-prov-item {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  background: #1f2937;
-  border: 1px solid #3a2e24;
-  border-radius: 8px;
-  padding: 10px 16px;
-  min-width: 130px;
-}
-.adm-prov-icon { font-size: 1.2rem; }
-.adm-prov-label { font-size: 0.75rem; color: #8a7e6c; text-transform: uppercase; letter-spacing: 1px; }
-.adm-prov-val { font-size: 1rem; font-weight: 700; color: #e2e8f0; margin-left: auto; }
-.adm-zero { color: #3a2e24 !important; }
-
-/* Botón cerrar */
-.adm-btn-close {
-  margin: 0 20px 16px;
-  padding: 10px;
-  background: #1f2937;
-  border: 1px solid #3a2e24;
-  border-radius: 6px;
-  color: #9b8f7d;
-  font-size: 0.82rem;
-  letter-spacing: 1.5px;
-  text-transform: uppercase;
-  cursor: pointer;
-  transition: background 0.15s;
-  flex-shrink: 0;
-}
-.adm-btn-close:hover { background: #3a2e24; color: #e5e7eb; }
-
-/* Refuerzo */
-.adm-toggle-btn {
-  background: none; border: 1px solid #3a2e24; color: #9b8f7d;
-  font-size: 0.72rem; padding: 3px 10px; border-radius: 4px; cursor: pointer;
-  transition: background 0.15s;
-}
-.adm-toggle-btn:hover { background: #1f2937; color: #e5e7eb; }
-
-.adm-reinforce-blocked {
-  margin: 0 20px 12px;
-  padding: 10px 14px;
-  background: rgba(245,158,11,0.1);
-  border: 1px solid rgba(245,158,11,0.3);
-  border-radius: 6px;
-  color: #e2b54a;
-  font-size: 0.82rem;
-  line-height: 1.5;
-}
-
-.adm-reinforce-wrap {
-  padding: 0 20px 12px;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.adm-reinforce-resources {
-  display: flex;
-  gap: 14px;
-  flex-wrap: wrap;
-  font-size: 0.78rem;
-  color: #9b8f7d;
-  padding: 6px 0;
-}
-.adm-reinforce-resources b { color: #e2e8f0; }
-
-.adm-reinforce-summary {
-  display: flex;
-  gap: 12px;
-  flex-wrap: wrap;
-  font-size: 0.82rem;
-  color: #9b8f7d;
-  background: #1f2937;
-  border: 1px solid #3a2e24;
-  border-radius: 6px;
-  padding: 8px 12px;
-}
-.adm-reinforce-summary b { color: #e2b54a; }
-
-.adm-reinforce-err {
-  font-size: 0.8rem;
-  color: #e07a63;
-  padding: 4px 0;
-}
-
-.adm-reinforce-ok {
-  margin: 0 20px 10px;
-  padding: 8px 12px;
-  background: rgba(34,197,94,0.1);
-  border: 1px solid rgba(34,197,94,0.25);
-  border-radius: 6px;
-  color: #7cc0ac;
-  font-size: 0.82rem;
-}
-
-.adm-reinforce-btn {
-  padding: 8px 16px;
-  font-size: 0.82rem;
-  font-weight: 600;
-  cursor: pointer;
-  background: #1a3a1a;
-  color: #7cc0ac;
-  border: 1px solid #2d5a2d;
-  border-radius: 6px;
-  transition: background 0.15s;
-  align-self: flex-start;
-}
-.adm-reinforce-btn:hover:not(:disabled) { background: #1e4a1e; }
-.adm-reinforce-btn:disabled { opacity: 0.5; cursor: not-allowed; }
-
-/* Comandante */
-.adm-commander-card {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  margin: 0 20px 14px;
-  padding: 12px 16px;
-  background: linear-gradient(135deg, rgba(226, 181, 74,0.08) 0%, rgba(31,41,55,0.9) 100%);
-  border: 1px solid rgba(226, 181, 74,0.3);
-  border-radius: 8px;
-}
-.adm-commander-avatar {
-  width: 44px;
-  height: 44px;
-  background: rgba(226, 181, 74,0.15);
-  border: 1px solid rgba(226, 181, 74,0.4);
-  border-radius: 50%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  color: #e2b54a;
-  flex-shrink: 0;
-}
-.adm-commander-info {
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-  flex: 1;
-  min-width: 0;
-}
-.adm-commander-name {
-  font-size: 0.95rem;
-  font-weight: 700;
-  color: #e2b54a;
-  font-family: 'Alegreya Sans', 'Segoe UI', sans-serif;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.adm-commander-link {
-  background: none;
-  border: none;
-  padding: 0;
-  cursor: pointer;
-  text-align: left;
-  text-decoration: underline;
-  text-decoration-color: rgba(226, 181, 74, 0.35);
-  text-underline-offset: 2px;
-  transition: color 0.15s, text-decoration-color 0.15s;
-}
-.adm-commander-link:hover {
-  color: #fde68a;
-  text-decoration-color: rgba(253, 230, 138, 0.7);
-}
-.adm-commander-meta {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  flex-wrap: wrap;
-}
-.adm-commander-level {
-  font-size: 0.75rem;
-  color: #9b8f7d;
-  background: #1f2937;
-  padding: 2px 8px;
-  border-radius: 4px;
-  border: 1px solid #3a2e24;
-}
-.adm-commander-buff {
-  font-size: 0.75rem;
-  color: #7cc0ac;
-  background: rgba(34,197,94,0.1);
-  padding: 2px 8px;
-  border-radius: 4px;
-  border: 1px solid rgba(34,197,94,0.25);
-}
-.adm-commander-captive {
-  font-size: 0.75rem;
-  color: #e07a63;
-  background: rgba(239,68,68,0.1);
-  padding: 2px 8px;
-  border-radius: 4px;
-  border: 1px solid rgba(239,68,68,0.25);
-}
-.adm-commander-guard-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-.adm-commander-guard-label {
-  font-size: 0.72rem;
-  color: #8a7e6c;
-  white-space: nowrap;
-}
-.adm-commander-guard-bar-wrap {
-  flex: 1;
-  height: 6px;
-  background: #1f2937;
-  border-radius: 3px;
-  overflow: hidden;
-  max-width: 120px;
-}
-.adm-commander-guard-bar-fill {
-  height: 100%;
-  border-radius: 3px;
-  transition: width 0.3s;
-}
-.adm-commander-guard-count {
-  font-size: 0.72rem;
-  color: #9b8f7d;
-  white-space: nowrap;
-}
-
-/* Subrow always hidden on desktop */
-.adm-tr-bars { display: none; }
-
-/* Cost-inline label: hidden on desktop, shown on mobile */
-.adm-unit-cost-mobile {
-  display: none;
-  font-size: 0.7rem;
-  color: #e2b54a;
-  margin-left: 4px;
-}
-
-/* Reinforce input base */
-.adm-reinforce-input {
-  width: 64px;
-}
-
-/* ── Mobile ─────────────────────────────────────────────────────────── */
-@media (max-width: 600px) {
-  .adm-backdrop {
-    align-items: flex-end;
-    padding: 0;
-  }
-
-  .adm-box {
-    max-width: 100vw;
-    width: 100vw;
-    max-height: 92dvh;
-    border-radius: 14px 14px 0 0;
-    margin: 0;
-    overflow-y: auto;
-  }
-
-  .adm-table-wrap {
-    max-height: min(38vh, 240px);
-    overflow-y: auto;
-    overflow-x: auto;
-    padding: 0 10px 8px;
-  }
-
-  .adm-table {
-    min-width: 0;
-    font-size: 0.78rem;
-  }
-
-  /* Troops table only: hide Exp (3), Moral (4), Estamina (5), Atq (6), Estado (7) */
-  .adm-table:not(.adm-table-reinforce) th:nth-child(3),
-  .adm-table:not(.adm-table-reinforce) td:nth-child(3),
-  .adm-table:not(.adm-table-reinforce) th:nth-child(4),
-  .adm-table:not(.adm-table-reinforce) td:nth-child(4),
-  .adm-table:not(.adm-table-reinforce) th:nth-child(5),
-  .adm-table:not(.adm-table-reinforce) td:nth-child(5),
-  .adm-table:not(.adm-table-reinforce) th:nth-child(6),
-  .adm-table:not(.adm-table-reinforce) td:nth-child(6),
-  .adm-table:not(.adm-table-reinforce) th:nth-child(7),
-  .adm-table:not(.adm-table-reinforce) td:nth-child(7) {
-    display: none;
-  }
-
-  /* Show subrow with bars */
-  .adm-tr-bars { display: table-row; }
-
-  .adm-td-bars-row {
-    padding: 0 4px 8px;
-    border-bottom: 1px solid #0d1117;
-  }
-
-  .adm-bars-inline {
-    display: flex;
-    gap: 10px;
-  }
-
-  .adm-bar-item {
-    flex: 1;
-    display: flex;
-    flex-direction: column;
-    gap: 3px;
-  }
-
-  .adm-bar-item-label {
-    font-size: 0.62rem;
-    color: #4b5563;
-    text-transform: uppercase;
-    letter-spacing: 1px;
-    font-weight: 700;
-  }
-
-  .adm-td-num { padding: 6px 4px; }
-  .adm-td-name { padding: 6px 4px; }
-
-  /* Reinforce table: hide cost column, show inline cost, widen input */
-  .adm-table-reinforce .adm-col-cost { display: none; }
-  .adm-unit-cost-mobile { display: inline; }
-  .adm-reinforce-input { width: 80px; }
-
-  /* Licenciar: stack input above button */
-  .adm-dismiss-ctrl {
-    flex-direction: column;
-    gap: 3px;
-  }
-  .adm-dismiss-input { width: 56px; }
-  .adm-td-dismiss { padding: 6px 4px; }
-
-  .adm-section-label { padding: 10px 12px 4px; }
-
-  .adm-provisions {
-    padding: 6px 12px 12px;
-    gap: 8px;
-  }
-  .adm-prov-item { min-width: 0; padding: 8px 12px; flex: 1; }
-
-  .adm-reinforce-wrap {
-    padding: 0 12px calc(16px + env(safe-area-inset-bottom, 0px));
-  }
-
-  .adm-reinforce-blocked { margin: 0 12px 10px; }
-
-  .adm-btn-close { margin: 0 12px 14px; }
-
-  .adm-commander-card { margin: 0 12px 12px; }
+@media (max-width: 720px) {
+  .ard-backdrop { padding: 0; }
+  .ard { max-height: 100%; height: 100%; border-radius: 0; }
+  .ard-head { padding: 14px 16px 12px; }
+  .ard-body { padding: 14px 16px 20px; }
+  .ard-ledger > div { padding: 10px 12px; }
+  .ard-ledger-value { font-size: 1.15rem; }
+  .ard-unit-main { grid-template-columns: 1fr auto; gap: 10px 12px; }
+  .ard-meters { grid-column: 1 / -1; grid-row: 2; }
+  .ard-dismiss { margin: 0 12px 12px; }
 }
 </style>
