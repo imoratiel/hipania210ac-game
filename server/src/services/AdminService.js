@@ -78,34 +78,46 @@ class AdminService {
     }
     async UpdateConfig(req, res) {
         try {
-            const { turn_interval_minutes } = req.body;
-            if (!turn_interval_minutes) return res.status(400).json({ success: false, message: 'turn_interval_minutes requerido' });
+            // The admin view sends seconds; older callers send minutes
+            const { turn_interval_minutes, turn_interval_seconds } = req.body;
+            if (!turn_interval_minutes && !turn_interval_seconds) {
+                return res.status(400).json({ success: false, message: 'Indica la duración del turno' });
+            }
 
-            const minutes = parseFloat(turn_interval_minutes);
+            const minutes = turn_interval_seconds
+                ? parseFloat(turn_interval_seconds) / 60
+                : parseFloat(turn_interval_minutes);
             if (isNaN(minutes) || minutes < 1 || minutes > 60) {
                 return res.status(400).json({ success: false, message: 'El intervalo debe estar entre 1 y 60 minutos' });
             }
 
-            const seconds  = Math.round(minutes * 60);
+            const seconds    = Math.round(minutes * 60);
             const intervalMs = seconds * 1000;
 
-            // Next boundary for the new interval — engine will fire there first
+            // The engine is already waiting for the next boundary of the CURRENT interval.
+            // Move the epoch so that boundary becomes current_turn + 1 under the new interval:
+            // turn numbering continues (no reset) and no turns are skipped.
             const { msUntilNextBoundary } = require('../utils/gameCalendar');
-            const nextBoundaryMs = Date.now() + msUntilNextBoundary(intervalMs);
+            const oldIntervalMs  = Math.max(2, CONFIG.gameplay?.turn_duration_seconds || 60) * 1000;
+            const nextBoundaryMs = Date.now() + msUntilNextBoundary(oldIntervalMs);
+            const { rows } = await pool.query('SELECT current_turn FROM world_state WHERE id = 1');
+            const currentTurn = Number(rows[0]?.current_turn) || 0;
             const nextBoundaryTs = new Date(nextBoundaryMs).toISOString();
+            const epochTs = new Date(nextBoundaryMs - currentTurn * intervalMs).toISOString();
 
-            Logger.action(`Actualizando intervalo de turnos a ${minutes}min (${seconds}s), nuevo epoch: ${nextBoundaryTs}`, req.user.player_id);
+            Logger.action(`Actualizando intervalo de turnos a ${minutes}min (${seconds}s), epoch: ${epochTs}`, req.user.player_id);
 
             await AdminModel.UpsertConfig('gameplay', 'turn_duration_seconds', seconds);
-            await pool.query(
-                `UPDATE world_state SET game_epoch_timestamp = $1, current_turn = 0 WHERE id = 1`,
-                [nextBoundaryTs]
-            );
+            await pool.query('UPDATE world_state SET game_epoch_timestamp = $1 WHERE id = 1', [epochTs]);
 
-            Logger.action(`Configuración actualizada: ${minutes}min/turno, epoch=${nextBoundaryTs}`, req.user.player_id);
+            // The engine and TurnService read the in-memory CONFIG: apply it without a restart
+            CONFIG.gameplay = CONFIG.gameplay || {};
+            CONFIG.gameplay.turn_duration_seconds = seconds;
+
+            Logger.action(`Configuración actualizada: ${minutes}min/turno, siguiente turno ${currentTurn + 1} a las ${nextBoundaryTs}`, req.user.player_id);
             res.json({
                 success: true,
-                message: `Intervalo actualizado a ${minutes} min. El primer turno será a las ${new Date(nextBoundaryMs).toUTCString()}.`
+                message: `Turnos de ${minutes} min. El turno ${currentTurn + 1} será a las ${new Date(nextBoundaryMs).toLocaleTimeString('es-ES', { timeZone: 'Europe/Madrid' })}.`
             });
         } catch (error) {
             Logger.error(error, { endpoint: '/admin/config', method: 'POST', userId: req.user?.player_id, payload: req.body });
