@@ -1,374 +1,340 @@
-# Referencia de Juego — Mediev H3
+# Referencia de juego: Hispania 210 a.C.
 
-> Documento de referencia para el motor de chat de IA. Contiene todas las mecánicas, reglas y valores numéricos del juego.
+Reglas y valores tal como están **en el código** a 22-12-2026. Si una regla parece un error, está apuntada en [docs/REVISION_JUEGO.md](docs/REVISION_JUEGO.md); aquí se describe lo que pasa hoy, no lo que debería pasar.
 
----
-
-## 1. Concepto General
-
-Mediev H3 es un juego de estrategia por turnos ambientado en la Edad Media. Los jugadores controlan un reino medieval compuesto por hexágonos (tecnología H3), reclutan tropas, construyen edificios, exploran territorios y conquistan nuevas tierras.
-
-- El mundo es un mapa hexagonal continuo de resolución H3 nivel 8.
-- El tiempo avanza por **turnos** que se ejecutan automáticamente.
-- Un año de juego tiene 180 turnos (días).
+Fuentes principales: `server/src/config/constants.js`, `server/src/logic/turn_engine.js`, `server/src/services/*`, y las tablas `terrain_types`, `unit_types`, `buildings` y `noble_ranks`.
 
 ---
 
-## 2. Territorios y Mapa
+## 1. Concepto
 
-### Tipos de Terreno
-
-| Terreno | Comida | Madera | Piedra | Hierro | Pesca | Coste movimiento |
-|---|---|---|---|---|---|---|
-| Mar | 0 | 0 | 0 | 0 | 0 | Infranqueable |
-| Costa | 10 | 5 | 5 | 0 | 85 | 1.0 |
-| Río | 90 | 10 | 0 | 0 | 50 | 1.5 |
-| Tierras de Cultivo | 100 | 5 | 0 | 0 | 0 | 1.0 |
-| Tierras de Secano | 55 | 15 | 10 | 5 | 0 | 1.0 |
-| Estepas | 35 | 5 | 5 | 5 | 0 | 1.0 |
-| Pantanos | 30 | 15 | 0 | 10 | 40 | 3.0 |
-| Bosque | 20 | 100 | 10 | 0 | 0 | 2.0 |
-| Espesuras | 10 | 120 | 20 | 0 | 0 | 3.0 |
-| Colinas | 10 | 20 | 60 | 60 | 0 | 2.0 |
-| Oteros | 15 | 10 | 80 | 40 | 0 | 2.0 |
-| Alta Montaña | 0 | 5 | 100 | 100 | 0 | 5.0 |
-| Asentamiento | 0 | 0 | 0 | 0 | 0 | 1.0 |
-| Agua interior | 0 | 0 | 0 | 0 | 70 | 5.0 |
-
-El Mar es completamente infranqueable para ejércitos terrestres.
-
-### Colonización
-
-- **Primer feudo**: No requiere adyacencia. Se convierte automáticamente en la Capital. No tiene período de gracia.
-- **Feudos posteriores**: Se obtienen por conquista. Requieren adyacencia a territorio propio existente.
-- Coste de fundar capital: **100 oro**.
-- Al fundar capital, se reclaman automáticamente los hexágonos adyacentes libres como feudos adicionales.
+- Estrategia multijugador por turnos en la Península Ibérica del 210 a.C.
+- Cuatro culturas: Roma (1), Cartago (2), Íberos (3) y Celtas (4).
+- Mapa de hexágonos **H3 de resolución 7** generado a partir de ESA WorldCover y SRTM.
+- **1 turno = 1 día de juego.** Los turnos se ejecutan solos, alineados con el reloj (`turn_duration_seconds` en `world_state`).
+- **Ventana de campaña:** solo se puede atacar un ejército entre las 12:00 y las 24:00, hora de España. De 00:00 a 12:00 hay tregua (`gameCalendar.isCampaignSeason`).
 
 ---
 
-## 3. Población y Recursos
+## 2. Inicio de partida
 
-### Límites de Población por Terreno
+- **Oro inicial:** 1.000.000, o 2.000.000 si se elige un personaje aleatorio (`STARTING_GOLD`). Si `NODE_ENV` no es `production` se multiplica por 100.
+- **Territorio inicial:** el reino crece desde la capital hasta el `min_fiefs_required` del rango 2 de su cultura (unos 50 feudos) y se proclama una comarca inicial (`playerInit.js`).
+- **Ejército inicial y familia** según la cultura.
+- Primera colonización manual (exilio o reinicio): gratis, sin adyacencia, e incluye el anillo 2 alrededor de la capital.
 
-| Tipo de feudo | Capacidad máxima |
+---
+
+## 3. Terreno
+
+| id | Terreno | Coste de movimiento | Comida | `defense_bonus`* |
+|---|---|---|---|---|
+| 1 | Mar | infranqueable (salvo flotas) | 0 | 0 |
+| 2 | Costa | 1 | 90 | 0 |
+| 4 | Río | infranqueable sin puente | 0 | 20 |
+| 5 | Pantanos | 5 | 40 | 10 |
+| 6 | Tierras de cultivo | 1 | 100 | 0 |
+| 7 | Secano | 1 | 80 | 5 |
+| 8 | Estepas | 1 | 60 | 0 |
+| 9 | Bosque | 3 | 50 | 30 |
+| 11 | Cerros | 3 | 50 | 40 |
+| 12 | Colinas | 3 | 60 | 30 |
+| 13 | Alta montaña | 10 | 30 | 80 |
+| 15 | Puente | 1 | 0 | 200 |
+
+\* `defense_bonus` **no se usa en combate** hoy. Los modificadores de terreno del combate salen de `unit_terrain_modifiers`.
+
+Flotas: mar 1, costa 5, tierra infranqueable.
+
+---
+
+## 4. Unidades
+
+Coste en oro, mantenimiento (`gold_upkeep`) en oro al mes y comida (`food_consumption`) como factor de consumo.
+
+| Cultura | Unidad | Clase | Atq | Def | PV | Vel | Coste | Mant. | Comida |
+|---|---|---|---|---|---|---|---|---|---|
+| Roma | Hastati | INFANTRY_1 | 7 | 6 | 5 | 3 | 120 | 6 | 1 |
+| Roma | Triarii | INFANTRY_2 | 6 | 9 | 7 | 2 | 300 | 15 | 1 |
+| Roma | Equites | CAVALRY_1 | 4 | 4 | 6 | 5 | 100 | 5 | 2 |
+| Roma | Auxilia | CAVALRY_2 | 7 | 6 | 7 | 4 | 180 | 9 | 2 |
+| Roma | Velites | ARCHER_1 | 8 | 3 | 4 | 3 | 90 | 4 | 1 |
+| Roma | Sagitarii | ARCHER_2 | 6 | 4 | 4 | 3 | 80 | 4 | 1 |
+| Roma | Pretorianos | INFANTRY_ELITE | 10 | 9 | 10 | 2 | 1000 | 50 | 1 |
+| Roma | Onagro | SIEGE | 1 | 1 | 1 | 1 | 1200 | 250 | 1 |
+| Cartago | Infantería Libia | INFANTRY_1 | 7 | 7 | 5 | 3 | 150 | 7 | 1 |
+| Cartago | Mercenarios Galos | INFANTRY_2 | 9 | 4 | 6 | 4 | 400 | 20 | 1 |
+| Cartago | Caballería Numida | CAVALRY_1 | 5 | 3 | 6 | 7 | 100 | 5 | 2 |
+| Cartago | Caballería Hispana | CAVALRY_2 | 7 | 6 | 7 | 4 | 450 | 22 | 2 |
+| Cartago | Honderos Baleares | ARCHER_1 | 8 | 3 | 4 | 4 | 90 | 5 | 1 |
+| Cartago | Arqueros Fenicios | ARCHER_2 | 6 | 6 | 4 | 3 | 200 | 10 | 1 |
+| Cartago | Elefantes | INFANTRY_ELITE | 12 | 8 | 30 | 3 | 1200 | 50 | 4 |
+| Cartago | Ariete | SIEGE | 1 | 1 | 1 | 1 | 1200 | 250 | 1 |
+| Íberos | Caetrati | INFANTRY_1 | 6 | 5 | 5 | 5 | 100 | 5 | 1 |
+| Íberos | Scutarii | INFANTRY_2 | 8 | 5 | 6 | 4 | 150 | 7 | 1 |
+| Íberos | Jinetes con Lanza | CAVALRY_1 | 6 | 4 | 6 | 6 | 120 | 6 | 2 |
+| Íberos | Jinetes de Élite | CAVALRY_2 | 8 | 6 | 7 | 4 | 400 | 20 | 2 |
+| Íberos | Falarica | ARCHER_1 | 7 | 3 | 4 | 4 | 80 | 4 | 1 |
+| Íberos | Honderos | ARCHER_2 | 6 | 4 | 4 | 5 | 120 | 6 | 1 |
+| Íberos | Devotio | INFANTRY_ELITE | 8 | 8 | 7 | 4 | 900 | 0 | 1 |
+| Íberos | Ariete | SIEGE | 1 | 1 | 1 | 1 | 1200 | 250 | 0 |
+| Celtas | Celtíberos | INFANTRY_1 | 8 | 6 | 5 | 3 | 140 | 7 | 1 |
+| Celtas | Lanceros del Norte | INFANTRY_2 | 5 | 8 | 6 | 2 | 150 | 7 | 1 |
+| Celtas | Lanzahachas | INFANTRY_2 | 8 | 5 | 4 | 3 | 150 | 8 | 1 |
+| Celtas | Cazadores | ARCHER_1 | 7 | 3 | 4 | 5 | 80 | 4 | 1 |
+| Celtas | Caballería Exploración | CAVALRY_1 | 4 | 3 | 5 | 6 | 70 | 4 | 2 |
+| Celtas | Nobles a Caballo | CAVALRY_2 | 9 | 7 | 7 | 4 | 550 | 25 | 2 |
+| Celtas | Carros | INFANTRY_ELITE | 9 | 7 | 12 | 5 | 1200 | 60 | 2 |
+| Celtas | Ariete | SIEGE | 1 | 1 | 1 | 1 | 1200 | 250 | 0 |
+
+Las unidades de asedio no tienen ninguna regla especial: en combate valen lo que dicen sus estadísticas.
+
+Multiplicador de estamina por clase: CAVALRY_1 ×0,5, CAVALRY_2 ×0,7, ELITE ×1,1, SIEGE ×1,2. El descuento de caballería se pierde en terreno con coste mayor que 1.
+
+---
+
+## 5. Reclutamiento
+
+- **Dónde:** en la capital, o en un feudo con edificio militar completado (conservación por encima del 20 %).
+- **Red de población:** búsqueda en anchura de hasta 10 hexágonos por feudos propios y puentes, **solo dentro de la misma comarca** (`recruitmentNetwork.js`).
+- **Población disponible por feudo:** `min(15 % de la población, población − 500)`. Se recupera en 30 turnos. Primero se descuenta del feudo que recluta.
+- **Límite de ejércitos:** `noble_ranks.army_limit` (2/3/4/6/8/10 según el rango). Las guarniciones y las flotas no cuentan.
+- El servidor **no comprueba la cultura** de la unidad (ver revisión).
+
+---
+
+## 6. Movimiento y estamina
+
+- **Orden de mover:** A* sobre el coste de terreno, con un máximo de 100 hexágonos de distancia. Las guarniciones no se mueven.
+- **Avance por turno:** hasta la velocidad de la unidad más lenta.
+- **Gasto de estamina por hexágono:** `max(1, coste del terreno) × 2 × multiplicador de clase`. El terreno **no reduce los hexágonos por turno**, solo la estamina.
+- **Agotamiento:** si una unidad llega a 0, el ejército queda en `force_rest` y se detiene. Se libera al llegar a 25.
+- **Recuperación:** +4 por turno parado, hasta 100. La moral sube +1 por turno en un feudo propio.
+- **Moverse durante la recuperación tras una batalla:** −10 de moral y −5 % de tropas, una vez.
+- **Trabajadores:** en línea recta, a su velocidad (el constructor, 1 por turno); pueden cruzar el mar.
+- **Personajes:** en línea recta, 3 hexágonos por turno, sin comprobar el terreno.
+
+Ejemplo con velocidad 3: en llano se avanzan unos 1,2 hexágonos por turno de media; en bosque, 0,55; en montaña, 0,19.
+
+---
+
+## 7. Combate
+
+Archivo: `services/CombatService.js`.
+
+### Cómo se inicia
+- **Ataque a un ejército concreto** (`attackSpecificArmy`): exige la ventana de campaña y no haber actuado ese turno (cooldown de 1 turno).
+- **Ataque manual** (`manualAttack`): solo exige el cooldown.
+- **Conquista de feudos:** ver la sección 8.
+- **Coaliciones:** los ejércitos del mismo jugador en el hexágono se suman. Se suman también terceros con alianza, mercenariado, clientela o devotio con uno de los bandos.
+
+### Fórmula
+- **Ataque total:**
+  `ATK = Σ cantidad · ataque · (1 + mod. terreno de ataque) · peso de counter · max(0,1, moral/100) · max(0,1, estamina/100)`
+  - ×1,05 con devotio.
+  - ×(1 + 0,02 · floor(nivel/10)) por el mejor personaje.
+  - ×0,5 si el ejército está aislado (sin feudo propio o libre a radio 1).
+- **Defensa media** del bando contrario: `avgDEF = Σ cantidad · defensa · (1 + mod. terreno de defensa) · edificio · moral · estamina / cantidad total`.
+  - **Edificio:** fortificación de nivel 1, ×1,10 para infantería y ×1,25 para arqueros; fortaleza, ×1,20 / ×1,50. Ambos escalan con la conservación.
+  - **Defensor:** ×1,15.
+- **Tasa de bajas:** `rate = min(1, (ATK / cantidad enemiga) · (1 − avgDEF/(avgDEF + 3)) · 0,10 / PV medio enemigo)`.
+- **Resultado:** **empate** si la diferencia absoluta entre las dos tasas es menor que 0,02; si no, gana la tasa mayor. **No hay aleatoriedad.**
+
+### Consecuencias
+- **Bajas:** `ceil(cantidad · rate)` por pila. Todas son muertes, no hay heridos. Entre fuerzas parecidas muere un 4–10 %.
+- **Umbrales entre tropas iguales:** el atacante gana con al menos 1,31:1; el defensor gana por debajo de 0,84:1; entre medias, empate.
+- **Botín:** entre el 25 y el 75 % de las provisiones del perdedor, según el ratio de fuerzas.
+- **Moral:** +5 el ganador, −5 el perdedor.
+- **XP de tropa:** se acumula, pero no afecta al combate.
+- **Estamina según el ratio de fuerzas:**
+  - ratio ≤ 1,5 (gran batalla): estamina como máximo 20, y se recupera durante 4 turnos;
+  - estamina ≥ 50: sin cambios;
+  - resto: −20.
+- **Retirada:**
+  - El atacante derrotado se queda donde está y pierde su ruta.
+  - El defensor derrotado se mueve a un hexágono adyacente libre, el más cercano a su capital.
+  - Si está en la capital, la mantiene.
+  - Si no tiene a dónde ir, se destruye.
+- **Personajes:**
+  - Comandante del ejército perdedor:
+    - si el ejército se destruye, 25 % de captura;
+    - si no, huye a la capital.
+  - Personaje solo con su guardia: unidad virtual con ATK 22, DEF 9 y PV 10.
+  - XP de personaje: +5 al ganar, +2 al perder o empatar.
+
+### Milicia
+Los feudos sin ejército se defienden con una milicia (`calcMilitiaPower`, ±15 % aleatorio). La milicia no tiene en cuenta el terreno ni las fortificaciones.
+
+---
+
+## 8. Conquista y territorio
+
+- **Colonizar un feudo libre:** 100 de oro. Tiene que ser adyacente a territorio propio; no hay tope.
+- **Conquistar:** con un ejército en el feudo enemigo, contra su guarnición o su milicia. `conquerFief` aplica un cooldown de 3 turnos (ver revisión).
+- **Periodo de gracia (`grace_turns`):** hoy solo impide reforzar en ese feudo; no protege de la conquista.
+- **Capital:**
+  - Conquistar la capital de un reino transfiere todas sus comarcas y feudos.
+  - Conquistar la capital de una comarca transfiere la comarca entera.
+- **Comarcas (señoríos):**
+  - Para proclamar hace falta una fortaleza en la capital y feudos contiguos libres entre `min_fiefs_required` y `max_fiefs_limit` del rango 2 (por defecto 40).
+  - Con los datos actuales (mínimo 50) no se puede proclamar a mano.
+  - La comarca fija su tasa de impuestos (1–15 %).
+  - Los feudos fuera de una comarca no pagan impuestos.
+- **Rangos nobiliarios:** se recalculan el día 25 según el número de comarcas (0/3/6/9/14/20). Se sube como mucho un nivel al mes; la degradación es inmediata. Solo afectan a `army_limit` y `fleet_limit` (2/2/2/3/3/4).
+
+---
+
+## 9. Economía
+
+### Calendario (por fecha del juego)
+
+| Cuándo | Qué |
 |---|---|
-| Capital del jugador | 6.000 habitantes |
-| Llanura / Costa | 2.000 habitantes |
-| Resto de terrenos | 1.000 habitantes |
+| Cada turno | Construcciones, obras de trabajadores, exploraciones, movimiento, recuperación, cooldowns, movimiento de personajes, resistencia |
+| Día 1 | Reparto de comida en la comarca, comida civil, felicidad, rebelión, producción mensual, mercado, irradiación cultural |
+| Día 2 | Soldadas y consumo militar de comida |
+| Día 5 | Deterioro de edificios (**desactivado**) |
+| Día 10 | Impuestos y tributos |
+| Día 25 | Rangos nobiliarios |
+| Días 75 y 180 del año | Cosecha |
+| Cada 30 turnos | Censo |
+| Cada 5 turnos | Bots (tras el COMMIT) |
 
-Terrenos considerados llanura/costa: tierras de cultivo, tierras de secano, estepas, costa, llanura, pradera, planicie, prado.
+### Ingresos
+- **Cosecha:** `floor(población · 0,1 · 300)` = población × 30 por feudo, dos veces al año. Hoy se abona **dos veces**: a `gold_stored` del feudo y al tesoro del jugador.
+- **Impuestos (día 10):** `floor(gold_stored · tasa de la comarca / 100)`, solo en feudos dentro de una comarca. Tasa por defecto 10 %, ajustable entre 1 y 15. +15 % con mercado.
+- **Mercado de comida:**
+  - Precio medio `10 · 50.000 / reserva`, acotado entre 0,5 y 50, con ±10 %.
+  - Toda la orden se paga al precio previo a la operación.
+- **Botín de conquista:**
+  - Se toma entre el 10 y el 30 % de la comida y el oro del feudo.
+  - De lo tomado, entre el 40 y el 60 % va a las provisiones del ejército.
 
-### Crecimiento de Población
+### Gastos
+- **Soldadas (día 2):** Σ cantidad · `gold_upkeep`.
+  - En casa se pagan desde el tesoro; fuera, desde las provisiones de oro del ejército.
+  - Sin pagar (solo fuera de casa): −1 % de tropas.
+- **Comida militar:** cantidad · `food_consumption` · 0,03 al mes.
+  - En casa come de la comarca; fuera, de sus provisiones.
+  - Con hambre: −2 % de tropas.
+- **Comida civil (día 1):** floor(población/100) · 3, después de repartir la comida dentro de la comarca.
+- **Reclutar:** el coste de la unidad (tabla de la sección 4).
+- **Hambruna en el mercado:** −15 % del tesoro.
 
-- Se calcula en el **censo** cada 30 turnos.
-- Con comida suficiente: `población = MIN(capacidad, FLOOR(población × 1.01))` → +1% cada censo.
-- Sin comida (`food_stored ≤ 0`): `población = MAX(200, FLOOR(población × 0.95))` → −5% por hambruna.
-- La población **nunca baja de 200** habitantes (mínimo garantizado).
+### Edificios
 
-### Consumo de Comida
+Los costes son en oro y los tiempos en turnos.
 
-- Los habitantes consumen comida de las reservas del feudo cada turno.
-- Fórmula: `FLOOR(población / 100) × 0.1` raciones por turno.
+| Tipo | Coste | Tiempo | Requisito |
+|---|---|---|---|
+| Militar (Castrum, Cuartel de Mercenarios, Escuela de Guerreros, Campo Tribal) | 50.000 | 15 | — |
+| Militar nivel 2 (Castellum, Ciudadela Púnica, Oppida, Castro) | 100.000 | 45 | Militar de nivel 1 + constructor |
+| Templo (Juno, Baal, Neton, Claro Sagrado) | 30.000 | 15 | — |
+| Económico (Foro, Factoría Comercial, Lonja de Metales, Feria de Ganado) | 30.000 | 20 | — |
+| Puerto (Portus, Cothon, Emporio, Embarcadero) | 150.000 | 60 | Costa |
 
-### Recursos Almacenados
+- **Mantenimiento:** los edificios no tienen.
+- **Reparar:** cuesta `(100 − conservación) %` del coste.
+- **Granja:** cuesta `3000 · 2^nivel`, hasta el nivel 5, y da +10 % de comida por nivel.
+- **Trabajador:** 1000.
+- **Puente:** 50.000 y 30 turnos; consume a los trabajadores.
+- **Acceso a cantera:** 20.000 al mes.
 
-Cada feudo tiene almacén propio de: Comida 🌾, Madera 🌲, Piedra ⛰️, Hierro ⛏️, Oro 🪙.
+### Población y felicidad
+- **Censo (cada 30 turnos):** +1 % de población; −5 % si la comida está a 0 o menos (mínimo 500).
+- **Topes:** 6 M / 2 M / 1 M (`constants.js:163`).
+- **Variación mensual de la felicidad:**
 
----
+  | Condición | Efecto |
+  |---|---|
+  | Tasa ≤ 5 % | +4 |
+  | Tasa > 10 % | −4 |
+  | Sin comida | −15 |
+  | Comida para menos de 6 meses | −3 |
+  | Comida para más de 24 meses | +2 |
+  | Guarnición | +1 |
+  | Zona de guerra | −10 |
 
-## 4. Sistema Económico
-
-### Producción Mensual (Día 1 de cada mes, cada 30 turnos)
-
-Produce madera, piedra, hierro y pesca (comida constante):
-- Madera: `wood_output × (1 + nivel_leñador × 0.20)`
-- Piedra: `stone_output × (1 + nivel_mina × 0.20)`
-- Hierro: `iron_output × (1 + nivel_mina × 0.20)`
-- Pesca (comida): `fishing_output` (sin multiplicador, siempre constante)
-
-### Cosecha Estacional (Turnos 75 y 180 de cada año)
-
-Ocurre dos veces al año:
-- Comida agrícola: `food_output × (1 + nivel_granja × 0.20)`
-- Oro: `FLOOR(población × 0.1)` por feudo
-
-Si la comida almacenada cae por debajo del consumo previsto del siguiente turno, se activa la **Cosecha Milagrosa**: multiplicador aleatorio entre 2.0× y 4.0× sobre la producción agrícola.
-
-### Consumo Militar (Cada turno)
-
-Las tropas consumen raciones por turno:
-1. Primero consumen de las **provisiones del ejército** (`armies.food_provisions`).
-2. Si se agotan, consumen del **almacén de comida del feudo** donde están estacionadas (solo si es feudo propio).
-3. Si ambas fuentes se agotan → alerta de **Hambruna Militar**.
-
----
-
-## 5. Edificios de Feudo
-
-Cada feudo puede tener un único edificio a la vez.
-
-### Catálogo de Edificios
-
-| Edificio | Tipo | Coste (oro) | Turnos construcción | Requisito previo | Bono |
-|---|---|---|---|---|---|
-| Cuartel | Militar | 5.000 | 15 | Ninguno | Permite reclutar |
-| Iglesia | Religioso | 3.000 | 20 | Ninguno | +5% comida |
-| Mercado | Económico | 4.000 | 20 | Ninguno | +10% comida |
-| Fortaleza | Militar | 15.000 | 60 | Cuartel | Permite reclutar |
-
-### Reglas de Construcción
-
-- Solo un edificio por feudo. No se puede construir si ya hay uno (completado o en construcción).
-- La **Fortaleza** requiere que el feudo ya tenga un **Cuartel** completado.
-- Edificios base (Cuartel, Iglesia, Mercado) no requieren prerequisito.
-- Un edificio en construcción se completa automáticamente al llegar el turno final; se envía notificación al jugador.
-
-### Ampliación de Edificios
-
-- Cuando el feudo tiene un edificio completado que tiene mejora disponible (ej. Cuartel → Fortaleza), aparece el botón **"Ampliar edificio"**.
-- La ampliación reemplaza el edificio actual con la versión mejorada. El edificio anterior deja de existir.
-
-### Mejoras de Infraestructura (Sistema legacy)
-
-Además de los edificios de feudo, existen mejoras de nivel en territorio:
-- **Granja**: requiere terreno con producción de comida > 0.
-- **Leñador**: requiere terreno con producción de madera > 0.
-- **Mina**: requiere recurso descubierto (hay que explorar primero).
-- **Puerto**: solo en terreno costero.
-
-Coste de mejora (escala exponencial): `100 × 2^nivel_actual` oro.
-Puerto: `10.000 × 2^nivel_actual` oro.
-
-Cada nivel añade **+20%** de producción del recurso correspondiente.
+  Solo influye en el riesgo de rebelión.
 
 ---
 
-## 6. Exploración y Recursos Mineros
+## 10. Personajes y dinastía
 
-- Coste: **100 oro**.
-- Duración: **5 turnos**.
-- Solo los terrenos de **Montaña** (Alta Montaña, Colinas, Oteros) pueden contener recursos mineros.
-- En cualquier otro terreno, el resultado es siempre "Sin recursos".
+Archivos: `logic/character_lifecycle.js` y `services/CharacterService.js`. El ciclo de vida es mensual y solo afecta a los humanos.
 
-### Probabilidad de Descubrimiento (solo Montaña/Colinas)
+- **Edad:** se cumple años en el mes de nacimiento.
+- **Probabilidad anual de muerte por edad:**
 
-| Resultado | Probabilidad |
-|---|---|
-| Oro | 2% |
-| Hierro | 3% |
-| Piedra | 20% |
-| Sin recursos | 75% |
+  | Edad | Probabilidad |
+  |---|---|
+  | 50 o más | 2 % |
+  | 60 o más | 8 % |
+  | 70 o más | 20 % |
+  | 80 o más | 40 % |
+  | 90 o más | 65 % |
 
-Hasta que un feudo sea explorado, sus recursos mineros son desconocidos. La mina no puede construirse sin explorar primero.
-
----
-
-## 7. Reclutamiento de Tropas
-
-### Dónde se Puede Reclutar
-
-Solo se puede reclutar en:
-1. La **Capital** del jugador.
-2. Un feudo con **edificio militar completado** (Cuartel o Fortaleza).
-
-No se puede reclutar en feudos ordinarios sin edificio militar.
-
-### Pool de Población (Red de Suministro)
-
-La población disponible para reclutar en un feudo no se limita al feudo en sí:
-- Se calcula la **red conectada**: todos los feudos contiguos del mismo jugador dentro de un radio máximo de **10 hexágonos** (BFS).
-- Los feudos más allá de esa distancia no contribuyen al pool, aunque sean contiguos.
-- Por cada feudo en la red: `población reclutable = MAX(0, población_actual - 200)`.
-- El total reclutable = suma de toda la red.
-- La deducción se aplica empezando por el feudo de reclutamiento y luego los vecinos más cercanos (orden BFS).
-
-### Catálogo de Unidades
-
-| Unidad | Ataque | HP | Velocidad | Detección | Mantenimiento oro | Consumo comida | Coste reclutamiento |
-|---|---|---|---|---|---|---|---|
-| Milicia | 5 | 30 | 2 | 1 | 0,50 | 0,1 | 25 oro |
-| Soldados | 12 | 80 | 2 | 2 | 1,50 | 0,1 | 100 oro + 3 hierro |
-| Lanceros | 10 | 90 | 2 | 2 | 1,50 | 0,1 | 80 oro + 1 madera + 1 hierro |
-| Arqueros | 13 | 50 | 2 | 3 | 2,00 | 0,1 | 120 oro + 2 madera |
-| Ballesteros | 16 | 55 | 2 | 2 | 3,00 | 0,1 | 150 oro + 2 madera + 1 hierro |
-| Caballería Ligera | 14 | 75 | 4 | 4 | 4,00 | 0,2 | 250 oro + 1 hierro |
-| Caballería Pesada | 22 | 130 | 3 | 2 | 6,00 | 0,3 | 500 oro + 2 hierro |
-| Explorador | 1 | 40 | 5 | 6 | 1,50 | 0,1 | 100 oro |
-| Ariete | 5 | 200 | 1 | 1 | 8,00 | 0,1 | 200 oro + 10 madera |
-| Catapulta | 35 | 210 | 1 | 1 | 22,00 | 0,1 | 600 oro + 10 madera + 50 hierro |
+- **Nacimientos:** en el mes 1, con un 60 % de probabilidad.
+  - Padres de entre 18 y 45 años, con menos de 2 hijos menores.
+  - Nacimiento forzado a los 40 años.
+  - Familia máxima de 7 + nivel del rango.
+- **Sucesión:** con la muerte natural pasa al heredero. La ejecución y la muerte durante una captura **no** activan la sucesión.
+- **Bono de combate:** floor(nivel/10) · 2 %, hasta un 20 %.
+- **Subir de nivel:** cuesta nivel · 10 XP.
+- **Captura:**
+  - 3 % de muerte en el intento.
+  - Combate contra la guardia: tropas · ataque frente a guardia · 22.
+  - Probabilidad de captura según las tropas atacantes: 40 % con más de 100, 10 % con más de 10.
+  - Fuga: 0,4 % por turno; desde prisión, nunca.
+  - El rescate es libre y la ejecución, gratis.
+- **Adopción:** solo con menos de 3 adultos; el adoptado tiene entre 16 y 35 años y nivel 10. No cuesta oro, aunque la interfaz dice 100.000.
 
 ---
 
-## 8. Ejércitos y Movimiento
+## 11. Diplomacia
 
-### Límite de Ejércitos
+Tratados en `sql/062`. Los pagos se hacen el día 10, de `from` a `to`.
 
-- Fórmula: `2 + FLOOR(número_de_feudos / 10)`.
-- Base garantizada: **2 ejércitos** siempre disponibles.
-- Cada 10 feudos adicionales se desbloquea 1 ejército más.
+| Tratado | Pago | Efecto real hoy |
+|---|---|---|
+| Alianza | — | +5 de moral y entrada en coalición |
+| Mercenariado | mínimo 100 fijo | +5 de moral y coalición. Paga quien propone (invertido) |
+| Clientela | 10 % de los impuestos | +5 de moral y coalición |
+| Devotio (solo Íberos y Celtas, irrompible) | 5 % | +5 % de ataque y coalición |
+| Rehenes | 2 % | coalición en un solo sentido |
+| Tributo | 5–10 % de los impuestos | paga quien propone (invertido) |
+| Hospitium | — | ninguno |
+| Guerra | — | solo bloquea nuevos tratados |
 
-### Puntos de Movimiento (PM)
-
-- PM del ejército = **velocidad mínima** de todas las unidades que lo componen.
-- Por turno el ejército puede avanzar hasta que agote sus PM o llegue al destino.
-- **Coste de stamina**: 10 puntos por hexágono.
-- **Máximo de hexágonos por turno**: 4 (independiente del PM).
-- Si el ejército tiene alguna unidad con `force_rest = TRUE` → PM = 0, sin movimiento posible.
-
-### Costes de Movimiento por Terreno
-
-| Terreno | Coste de movimiento |
-|---|---|
-| Costa, Tierras cultivo, Estepas, Secano, Asentamiento | 1,0 |
-| Río | 1,5 |
-| Bosque, Colinas, Oteros | 2,0 |
-| Pantanos | 3,0 |
-| Alta Montaña, Agua interior | 5,0 |
-| Mar | Infranqueable (−1) |
-
-Si al final de un turno el ejército tiene PM insuficientes para cruzar el siguiente hex, pero tiene al menos 0,1 de stamina: entra en **Último Esfuerzo** — avanza pero su stamina queda a 0 y entra en `force_rest`.
-
-### Stamina
-
-- Stamina máxima: **100**.
-- Coste por hexágono: **10**.
-- Recuperación en reposo: **+4 por turno**.
-- Estado `force_rest`: se activa cuando la stamina baja del **25%** durante el movimiento. Bloquea todo movimiento hasta recuperar.
-- Estado `recovering`: se activa tras el Último Esfuerzo. Dura **1 turno**.
-
-### Niebla de Guerra
-
-- Cada feudo propio revela **2 hexágonos** a su alrededor.
-- El rango de detección de cada ejército = `detection_range` máximo de sus unidades.
-- El Explorador tiene detección 6 (máxima del juego), ideal para espionaje.
+- Romper un tratado cuesta −10 de reputación; la reputación no se usa para nada.
+- Antes de un combate **no se comprueba** la relación entre los jugadores.
 
 ---
 
-## 9. Combate y Conquista
+## 12. Flotas, trabajadores y mercado
 
-### Conquista de Feudo (vs. Milicia)
-
-Para conquistar un feudo debe haber un ejército propio en ese hexágono **sin ejércitos enemigos presentes**. Si hay enemigos, hay que derrotarlos primero.
-
-**Poder de la milicia defensora:**
-- `milicianos = FLOOR(población × 0.1) + (nivel_defensa × 10)`
-- Poder defensor = `milicianos × 3 × varianza(0.85–1.15)`
-
-**Resultado:**
-- Victoria: ratio atacante/defensor ≥ 1,1
-- Derrota: ratio ≤ 0,9
-- Empate: ratio entre 0,9 y 1,1 (territorio cambia de manos igual)
-
-**Bajas:**
-- Atacante en victoria: 5–15% de bajas.
-- Atacante en derrota: 20–35% de bajas.
-- Milicia en victoria atacante: 70–100% de bajas.
-- Milicia en derrota atacante: 30–50% de bajas.
-
-**Experiencia:** Las unidades supervivientes ganan XP = `(milicianos muertos × 1 + propios muertos × 2) / supervivientes`.
-
-### Combate P2P (Ejército vs. Ejército)
-
-Cuando dos ejércitos de distintos jugadores se encuentran en el mismo hexágono, el jugador atacante puede iniciar combate.
-
-### Período de Gracia
-
-- Los feudos recién conquistados tienen **3 turnos de gracia**.
-- Durante la gracia: no se puede reconquistar inmediatamente.
-- El contador decrece 1 por turno automáticamente.
-- Los feudos con gracia activa no pueden reforzarse con tropas.
-
-### Derrumbe de Capital (Efecto Dominó)
-
-Cuando se conquista la **Capital** de un jugador:
-1. Se buscan todos los feudos del jugador dentro de **5 saltos BFS** de la capital caída.
-2. Todos esos feudos pasan automáticamente al conquistador (sin combate adicional).
-3. Cada feudo transferido recibe `grace_turns = 3`.
-4. Si el jugador pierde todos sus feudos → entra en **Exilio**.
-
-### Sucesión de Capital
-
-Si el jugador conserva feudos tras perder la capital:
-- El feudo con mayor población se convierte automáticamente en la nueva capital.
+- **Flotas:** hace falta un puerto. El máximo lo marca `fleet_limit` del rango y se comprueba la cultura. No tienen mantenimiento ni estamina. Pueden embarcar ejércitos, personajes y trabajadores.
+- **Trabajadores:** construyen puentes. Destruir un puente lleva 15 turnos y exige más de 1000 tropas. Demoler un edificio propio también exige más de 1000 tropas.
+- **Mercado:** compraventa de comida contra una reserva común (ver la sección 9).
 
 ---
 
-## 10. Estado de Exilio
+## 13. Bots
 
-Cuando un jugador pierde absolutamente todos sus feudos:
-- Queda marcado como `is_exiled = TRUE`.
-- Puede colonizar **cualquier hexágono libre** del mapa sin requisito de adyacencia (igual que la primera colonización).
-- Al colonizar un nuevo feudo, el exilio se cancela y el jugador retoma su reino desde cero.
+Archivo: `services/AIManagerService.js`. Actúan cada 5 turnos, una acción por ciclo. Usan un proxy LLM o un perfil fijo (agricultor, expansionista o equilibrado).
 
----
-
-## 11. Sistema de Turnos
-
-### Cada Turno (continuo)
-
-1. Consumo de comida de los habitantes.
-2. Decremento de períodos de gracia de feudos.
-3. Avance de construcciones de edificios (−1 turno restante).
-4. Movimiento automático de ejércitos con destino asignado.
-5. Recuperación de stamina y estado `recovering` de ejércitos.
-6. Consumo militar de comida (provisiones → almacén del feudo → alerta).
-7. Procesado de exploraciones completadas.
-
-### Cada 30 Turnos (censo mensual)
-
-- Producción mensual de recursos (madera, piedra, hierro, pesca).
-- Crecimiento o decrecimiento de población.
-
-### Turnos 75 y 180 de cada año (cosecha)
-
-- Producción agrícola estacional.
-- Producción de oro por población.
-- Posible Cosecha Milagrosa de emergencia.
+- Para conquistar, teletransportan su mayor ejército al objetivo y lo devuelven si pierden. Un empate cuenta como victoria.
+- No pagan el coste de reclamar ni respetan cooldowns, la ventana de campaña ni el periodo de gracia.
+- No combaten contra ejércitos.
+- Los expansionistas atacan a humanos sin estar en guerra.
 
 ---
 
-## 12. Espionaje
+## 14. Herramientas de administración
 
-- Requiere tener un **Explorador** en el mismo hexágono que el ejército enemigo.
-- Coste: 100 raciones de las provisiones del ejército explorador.
-- Si el ejército no tiene provisiones: coste alternativo de **1.000 oro** del jugador.
-- Resultado: se revela la composición y estado del ejército enemigo.
-
----
-
-## 13. Restricciones y Reglas Especiales
-
-| Situación | Restricción |
-|---|---|
-| Feudo con `grace_turns > 0` | No se puede reforzar ni ser reconquistado |
-| Ejército con `force_rest = TRUE` | Movimiento bloqueado hasta recuperar stamina |
-| Ejército con `recovering > 0` | Movimiento bloqueado durante ese turno |
-| Ejército con enemigos en el hex | No se puede conquistar el feudo hasta derrotarlos |
-| Población = 200 | No se puede reclutar más ni decrece por hambruna |
-| Feudo sin Cuartel/Fortaleza y no es capital | No se puede reclutar en ese feudo |
-| Edificio en construcción | No cuenta como "completado" para reclutamiento ni para prerequisitos |
-| Mina sin exploración previa | No se puede construir |
-| Puerto en terreno no costero | No se puede construir |
-
----
-
-## 14. Mensajería
-
-Los jugadores pueden enviarse mensajes directos. Los mensajes del sistema (cosecha, construcción completada, territorio perdido, etc.) tienen remitente `NULL` y aparecen como notificaciones automáticas.
-
----
-
-## 15. Glosario
-
-| Término | Definición |
-|---|---|
-| Feudo | Hexágono controlado por un jugador |
-| Capital | Feudo principal del jugador; tiene cap. de población 6.000 |
-| Grace turns | Turnos de inmunidad tras conquista |
-| Force rest | Estado de descanso forzado por agotamiento de stamina |
-| Recovering | Estado post-esfuerzo que bloquea el siguiente turno |
-| BFS | Búsqueda en amplitud; define conectividad de feudos |
-| PM | Puntos de movimiento por turno |
-| Stamina | Resistencia de una tropa; se recupera en reposo |
-| Pool de reclutamiento | Suma de población reclutable de todos los feudos conectados |
-| Red conectada | Conjunto de feudos adyacentes y contiguos del mismo jugador |
+```bash
+node server/admin_tools.js forceTurn
+node server/admin_tools.js forceHarvest
+node server/admin_tools.js forceExploration
+node server/admin_tools.js forceMonthlyProduction
+```

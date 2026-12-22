@@ -1,3 +1,5 @@
+> **Obsoleto (22-12-2026).** Este documento describe una versión antigua. Las reglas actuales están en [GAME_REFERENCE.md](../GAME_REFERENCE.md) y los problemas conocidos en [REVISION_JUEGO.md](REVISION_JUEGO.md).
+
 # Algoritmo de Economía Alimentaria — Mediev H3
 
 > Archivo de referencia técnica. Fuente: `server/src/logic/turn_engine.js`

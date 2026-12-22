@@ -22,14 +22,31 @@ El mapa se genera a partir de datos reales de la Península Ibérica usando la c
 ## Características del juego
 
 - **Colonización** de feudos en mapa hexagonal generado desde datos reales
-- **Ejércitos** con movimiento, estamina, reclutamiento y combate en coalición
-- **Edificios** por feudo (militares, económicos, religiosos, marítimos) con sistema de conservación
-- **Flotas navales** con embarco/desembarco de ejércitos y personajes
-- **Personajes** con árbol genealógico, herencia y bonificaciones de combate
-- **Diplomacia** entre jugadores (alianza, clientela, devotio, rehenes, mercenariado)
+- **Ejércitos** con movimiento por A*, estamina, reclutamiento por red de población y combate en coalición
+- **Edificios** por feudo (militares, económicos, religiosos, portuarios) con conservación y reparación
+- **Flotas** con embarque y desembarque de ejércitos y personajes
+- **Personajes** con árbol genealógico, sucesión, captura y bonificaciones de combate
+- **Diplomacia** entre jugadores: alianza, clientela, devotio, rehenes, mercenariado, tributo (parcial: varios efectos aún no aplican)
 - **Cultura** de los feudos irradiada por templos (Romanos, Cartagineses, Íberos, Celtas)
-- **Motor de turnos** automático con cosecha, producción, deterioro de edificios y movimientos
-- **Señoríos** con fronteras dinámicas calculadas sobre H3
+- **Comarcas (señoríos)** con fronteras calculadas sobre H3, impuestos propios y rangos nobiliarios
+- **Mercado** de comida con precio según la reserva
+- **Bots** con perfiles de comportamiento
+- **Motor de turnos** automático: cosecha, impuestos, soldadas, censo, felicidad, rebeliones y movimientos
+
+> El deterioro de edificios y la exploración de recursos existen en el código pero están desactivados.
+
+---
+
+## Documentación
+
+| Documento | Contenido |
+|---|---|
+| [GAME_REFERENCE.md](GAME_REFERENCE.md) | Reglas y valores actuales del juego (terreno, unidades, combate, economía, turnos) |
+| [docs/REVISION_JUEGO.md](docs/REVISION_JUEGO.md) | Lista priorizada de bugs y propuestas de balance |
+| [docs/DB_SCHEMA.md](docs/DB_SCHEMA.md) | Esquema de base de datos |
+| [docs/AUTHENTICATION.md](docs/AUTHENTICATION.md) | Autenticación (JWT en cookie, Google OAuth) |
+
+Los documentos `docs/*_algorithm.md` y `docs/movement_system.md` describen versiones antiguas y se conservan como histórico.
 
 ---
 
@@ -131,7 +148,7 @@ cp config.example.py config.py
 python extractor.py
 ```
 
-El extractor clasifica cada hexágono H3 por tipo de terreno (Mar, Costa, Llanura, Río, Pantano, Bosque, Colinas, Montaña) usando datos de elevación SRTM y análisis de vecindad.
+El extractor clasifica cada hexágono H3 por tipo de terreno (ver tabla de terrenos en GAME_REFERENCE.md) usando datos de elevación SRTM y análisis de vecindad.
 
 ---
 

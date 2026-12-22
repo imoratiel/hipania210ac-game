@@ -1,3 +1,5 @@
+> **Obsoleto (22-12-2026).** Este documento describe una versión antigua. Las reglas actuales están en [GAME_REFERENCE.md](../GAME_REFERENCE.md) y los problemas conocidos en [REVISION_JUEGO.md](REVISION_JUEGO.md).
+
 # Economía de Oro
 
 El oro sigue un flujo en dos niveles:
