@@ -14,116 +14,29 @@
     </div>
 
     <!-- Empty -->
-    <div v-else-if="!characters.length" class="char-empty">
+    <div v-else-if="!living.length" class="char-empty">
       <p>No tienes personajes activos.</p>
-      <button class="char-btn char-btn-primary" @click="openAdopt">⚔️ Incorporar</button>
+      <button class="char-btn char-btn-primary" @click="openAdopt">Adoptar un miembro</button>
     </div>
 
-    <!-- ── ÁRBOL GENEALÓGICO ─────────────────────────── -->
-    <div v-else class="char-tree">
-
-      <!-- GENERACIÓN 0: Líder -->
-      <div class="tree-gen tree-gen0" v-if="mainCharacter">
-        <div
-          class="tree-node node-leader"
-          :class="{ 'node-deployed': mainCharacter.army_id }"
-          @click="openProfile(mainCharacter)"
-          :data-selected="selectedId === mainCharacter.id"
-        >
-          <div class="node-crown">👑</div>
-          <div class="node-fullname">{{ mainCharacter.name }}</div>
-          <div class="node-badges">
-            <span class="badge badge-age">Edad {{ mainCharacter.age }}</span>
-            <span class="badge badge-level">Nv.{{ displayLevel(mainCharacter.level) }}</span>
-            <span v-if="mainCharacter.army_id" class="badge badge-war">⚔</span>
-          </div>
-        </div>
-      </div>
-
-      <!-- Conector vertical hacia gen1 -->
-      <div v-if="mainCharacter && gen1.length" class="tree-vline"></div>
-
-      <!-- GENERACIÓN 1: hijos directos del líder (heredero + otros adultos + niños) -->
-      <div v-if="gen1.length" class="tree-gen tree-gen1">
-        <div class="tree-hline"></div>
-        <div
-          v-for="char in gen1"
-          :key="char.id"
-          class="tree-branch"
-        >
-          <div class="branch-vline"></div>
-          <div
-            class="tree-node"
-            :class="nodeClass(char)"
-            :data-selected="selectedId === char.id"
-            @click="openProfile(char)"
-          >
-            <div class="node-icon">{{ nodeIcon(char) }}</div>
-            <div class="node-fullname">{{ char.name }}</div>
-            <div class="node-badges">
-              <span class="badge badge-age">Edad {{ char.age }}</span>
-              <span v-if="char.age >= 16" class="badge badge-level">Nv.{{ displayLevel(char.level) }}</span>
-              <span v-if="char.is_heir" class="badge badge-heir">{{ char.gender === 'F' ? 'Heredera' : 'Heredero' }}</span>
-              <span v-if="char.army_id" class="badge badge-war">⚔</span>
-            </div>
-
-          </div>
-        </div>
-      </div>
-
-      <!-- PANEL DE ACCIONES del personaje seleccionado -->
-      <transition name="action-slide">
-        <div v-if="selected" class="char-actions-panel">
-          <div class="actions-header">
-            <span class="actions-name">{{ selected.name }}</span>
-            <span v-if="selected.combat_buff_pct > 0" class="actions-buff">+{{ selected.combat_buff_pct }}% combate</span>
-          </div>
-
-          <!-- Ver en mapa (solo adultos con posición) -->
-          <div v-if="selected.h3_index && selected.age >= 16" class="actions-row">
-            <button class="char-btn char-btn-secondary char-btn-xs" @click="emit('focus-hex', selected.h3_index)">
-              🗺️ Ver en mapa
-            </button>
-          </div>
-
-          <div v-if="selected.age >= 16" class="actions-row">
-            <!-- Ejército -->
-            <button
-              v-if="selected.army_id"
-              class="char-btn char-btn-secondary char-btn-xs"
-              :disabled="assigningArmy"
-              @click="removeCommander(selected)"
-            >
-              Retirar del ejército
-            </button>
-            <button
-              v-else
-              class="char-btn char-btn-secondary char-btn-xs"
-              :disabled="assigningArmy || !armies.length"
-              @click="openAssignArmy(selected)"
-            >
-              Asignar a ejército
-            </button>
-
-            <!-- Heredero -->
-            <button
-              v-if="!selected.is_main_character && !selected.is_heir"
-              class="char-btn char-btn-secondary char-btn-xs"
-              @click="setHeir(selected)"
-            >
-              Designar heredero
-            </button>
-          </div>
-        </div>
-      </transition>
-
-      <!-- ── ADOPCIÓN ────────────────────────────────── -->
-      <div v-if="canAdopt" class="adopt-row">
-        <button class="char-btn char-btn-primary char-btn-xs" @click="openAdopt">
-          ⚔️ Adoptar Nuevo Miembro
-        </button>
-      </div>
-
+    <!-- ── FAMILY TREE (real parentage) ─────────────────── -->
+    <div v-else class="stemma">
+      <ul class="stemma-forest">
+        <DynastyNode
+          v-for="root in familyTree"
+          :key="root.char.id"
+          :node="root"
+          :armies="armies"
+          :busy="assigningArmy"
+          :can-adopt="canAdopt"
+          @open-profile="openProfile"
+          @focus-hex="(h) => emit('focus-hex', h)"
+          @set-heir="setHeir"
+          @assign-army="openAssignArmy"
+          @remove-commander="removeCommander"
+          @adopt="openAdopt"
+        />
+      </ul>
     </div>
 
     <!-- ── ASSIGN ARMY MODAL ───────────────────────────── -->
@@ -284,6 +197,7 @@ import {
   rejectRansom,
 } from '@/services/mapApi.js';
 import CharacterProfileModal from './CharacterProfileModal.vue';
+import DynastyNode from './DynastyNode.vue';
 
 const props = defineProps({
   armies: { type: Array, default: () => [] },
@@ -295,7 +209,6 @@ const emit = defineEmits(['refresh', 'focus-hex']);
 const characters  = ref([]);
 const loading     = ref(false);
 const error       = ref(null);
-const selectedId  = ref(null);
 
 // ── Profile modal ────────────────────────────────────────
 const profileShow    = ref(false);
@@ -330,50 +243,71 @@ const adopting       = ref(false);
 const adoptMsg       = ref(null);
 
 // ── Computed ─────────────────────────────────────────────
-const mainCharacter = computed(() =>
-  characters.value.find(c => c.is_main_character) ?? null
-);
+/** Living members (dead characters stay in the list only as ancestors) */
+const living = computed(() => characters.value.filter(c => (c.health ?? 0) > 0));
 
-/** Todos los no-líder: hijos directos + heredero + otros adultos + niños */
-const gen1 = computed(() => {
-  if (!mainCharacter.value) return characters.value.filter(c => !c.is_main_character);
-  // Heredero primero, luego adultos, luego niños; dentro de cada grupo por nivel DESC
-  return characters.value
-    .filter(c => !c.is_main_character)
-    .sort((a, b) => {
-      const rank = c => c.is_heir ? 0 : c.age >= 16 ? 1 : 2;
-      const rankDiff = rank(a) - rank(b);
-      if (rankDiff !== 0) return rankDiff;
-      return (b.level ?? 1) - (a.level ?? 1);
-    });
+const adultCount = computed(() => living.value.filter(c => c.age >= 16).length);
+const canAdopt   = computed(() => adultCount.value < 3);
+
+/**
+ * Builds the family tree from real parentage.
+ * Living members hang from their actual parent; dead ancestors are kept only
+ * where they join two or more living branches. Adopted members (no parent)
+ * hang from the head of the family.
+ * @returns {Array<{char:Object, kids:Array, dead:boolean, adopted:boolean}>} roots
+ */
+const familyTree = computed(() => {
+  const byId   = new Map(characters.value.map(c => [c.id, c]));
+  const leader = living.value.find(c => c.is_main_character) ?? null;
+  const isAdopted = c => !c.is_main_character && c.parent_character_id == null;
+
+  // Every living member plus all of their known ancestors
+  const included = new Set();
+  for (const c of living.value) {
+    if (isAdopted(c) && leader) continue;
+    let cur = c;
+    while (cur && !included.has(cur.id)) {
+      included.add(cur.id);
+      cur = byId.get(cur.parent_character_id);
+    }
+  }
+
+  const nodes = new Map();
+  const nodeOf = (c) => {
+    if (!nodes.has(c.id)) nodes.set(c.id, { char: c, kids: [], dead: (c.health ?? 0) <= 0, adopted: false });
+    return nodes.get(c.id);
+  };
+  let roots = [];
+  for (const id of included) {
+    const c = byId.get(id);
+    const parent = byId.get(c.parent_character_id);
+    if (parent && included.has(parent.id)) nodeOf(parent).kids.push(nodeOf(c));
+    else roots.push(nodeOf(c));
+  }
+  if (leader) {
+    for (const c of living.value.filter(isAdopted)) {
+      nodeOf(leader).kids.push({ ...nodeOf(c), adopted: true });
+    }
+  }
+
+  // Drop dead ancestors that do not join branches (a single line of descent)
+  const trim = (node) => {
+    while (node.dead && node.kids.length === 1) node = node.kids[0];
+    node.kids = node.kids.map(trim);
+    return node;
+  };
+  roots = roots.map(trim);
+
+  // Order: heir first, then older before younger
+  const sortKids = (node) => {
+    node.kids.sort((a, b) => (b.char.is_heir - a.char.is_heir) || (b.char.age - a.char.age));
+    node.kids.forEach(sortKids);
+  };
+  roots.forEach(sortKids);
+  // The branch holding the head of the family goes first
+  const holdsLeader = (n) => n.char.is_main_character || n.kids.some(holdsLeader);
+  return roots.sort((a, b) => holdsLeader(b) - holdsLeader(a));
 });
-
-const selected    = computed(() => characters.value.find(c => c.id === selectedId.value) ?? null);
-const adultCount  = computed(() => characters.value.filter(c => c.age >= 16).length);
-const canAdopt    = computed(() => adultCount.value < 3);
-
-
-/** Nivel mostrado: floor(level / 10), rango 0–10 */
-const displayLevel = level => Math.floor((level ?? 1) / 10);
-
-const nodeIcon = char => {
-  const f = char.gender === 'F';
-  if (char.is_main_character) return f ? '👸' : '👑';
-  if (char.is_heir)           return f ? '👸' : '🤴';
-  if (char.age < 16)          return f ? '👧' : '👦';
-  return f ? '♀️' : '♂️';
-};
-
-const nodeClass = char => {
-  if (char.is_heir)  return 'node-heir';
-  if (char.age < 16) return 'node-child';
-  return 'node-adult';
-};
-
-// ── Select ────────────────────────────────────────────────
-const selectChar = char => {
-  selectedId.value = selectedId.value === char.id ? null : char.id;
-};
 
 // ── Load ─────────────────────────────────────────────────
 const load = async () => {
@@ -388,9 +322,6 @@ const load = async () => {
     characters.value  = data.characters ?? [];
     captives.value    = captivesData.captives ?? [];
     ransomRequests.value = ransomData.requests ?? [];
-    if (selectedId.value && !characters.value.find(c => c.id === selectedId.value)) {
-      selectedId.value = null;
-    }
   } catch (e) {
     error.value = e?.response?.data?.message ?? 'Error al cargar personajes';
   } finally {
@@ -564,241 +495,25 @@ const rejectRansomRequest = async (r) => {
 }
 @keyframes char-spin { to { transform: rotate(360deg); } }
 
-/* ── Tree layout ─────────────────────────────────────── */
-.char-tree {
+/* ── Family tree container (nodes are styled in DynastyNode.vue) ── */
+.stemma {
   width: 100%;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 0;
+  padding: 12px 0 8px;
+  overflow-x: auto;
 }
-
-/* Generation rows */
-.tree-gen {
+.stemma-forest {
   display: flex;
   justify-content: center;
-  gap: 6px;
-  width: 100%;
+  gap: 24px;
+  width: max-content;
+  min-width: 100%;
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
-
-/* Vertical line from gen0 down */
-.tree-vline {
-  width: 2px;
-  height: 16px;
-  background: rgba(184, 134, 59,0.35);
-  flex-shrink: 0;
-}
-
-/* Horizontal connector spanning gen1 */
-.tree-gen1 {
-  position: relative;
-  padding-top: 0;
-  padding-left: 55px;
-  padding-right: 55px;
-}
-
-.tree-hline {
-  position: absolute;
-  top: 0;
-  left: 55px;
-  right: 55px;
-  height: 2px;
-  background: rgba(184, 134, 59,0.35);
-}
-
-/* Each branch in gen1 */
-.tree-branch {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 0;
-}
-
-.branch-vline {
-  width: 2px;
-  height: 14px;
-  background: rgba(184, 134, 59,0.35);
-}
-
-/* ── Node cards ──────────────────────────────────────── */
-.tree-node {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  padding: 10px 12px 9px;
-  border-radius: 10px;
-  border: 1px solid rgba(184, 134, 59,0.2);
-  background: rgba(0,0,0,0.28);
-  cursor: pointer;
-  transition: border-color 0.15s, background 0.15s, transform 0.1s;
-  width: 110px;
-  min-width: 110px;
-  user-select: none;
-}
-
-.tree-node:hover {
-  border-color: rgba(184, 134, 59,0.5);
-  background: rgba(184, 134, 59,0.07);
-  transform: translateY(-1px);
-}
-
-.tree-node[data-selected="true"] {
-  border-color: #b8863b;
-  background: rgba(184, 134, 59,0.12);
-  box-shadow: 0 0 10px rgba(184, 134, 59,0.25);
-}
-
-/* Leader node — slightly larger */
-.node-leader {
-  width: 130px;
-  min-width: 130px;
-  border-color: rgba(184, 134, 59,0.4);
-  background: rgba(184, 134, 59,0.06);
-}
-
-.node-heir {
-  border-color: rgba(184, 134, 59,0.35);
-}
-
-.node-child {
-  border-color: rgba(100,140,200,0.25);
-  background: rgba(80,120,180,0.06);
-}
-
-.node-deployed {
-  border-color: rgba(255,140,100,0.4) !important;
-  background: rgba(255,100,60,0.06) !important;
-}
-
-/* Icons */
-.node-crown {
-  font-size: 1.5rem;
-  line-height: 1;
-  margin-bottom: 4px;
-}
-
-.node-icon {
-  font-size: 1.3rem;
-  line-height: 1;
-  margin-bottom: 4px;
-}
-
-/* Name — una sola línea completa */
-.node-fullname {
-  font-size: 0.82rem;
-  font-weight: 700;
-  color: #e9dcc4;
-  text-align: center;
-  line-height: 1.3;
-  word-break: break-word;
-  max-width: 100%;
-  margin-bottom: 4px;
-}
-
-
-/* Badges row */
-.node-badges {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 3px;
-  margin-top: 2px;
-}
-
-.badge {
-  font-size: 0.68rem;
-  padding: 2px 6px;
-  border-radius: 4px;
-  line-height: 1.4;
-  font-weight: 600;
-}
-
-.badge-age {
-  background: rgba(184, 134, 59,0.15);
-  color: #a89070;
-}
-
-.badge-level {
-  background: rgba(120,100,200,0.2);
-  color: #b0a0e0;
-}
-
-.badge-heir {
-  background: rgba(184, 134, 59,0.25);
-  color: #b8863b;
-}
-
-.badge-war {
-  background: rgba(255,100,80,0.2);
-  color: #ff9e9e;
-}
-
-/* ── Actions panel ───────────────────────────────────── */
-.char-actions-panel {
-  margin-top: 12px;
-  width: 100%;
-  background: rgba(0,0,0,0.25);
-  border: 1px solid rgba(184, 134, 59,0.2);
-  border-radius: 8px;
-  padding: 8px 10px;
-}
-
-.actions-header {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-bottom: 6px;
-}
-
-.actions-name {
-  font-size: 0.78rem;
-  font-weight: 700;
-  color: #e9dcc4;
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.actions-buff {
-  font-size: 0.65rem;
-  color: #b0a0e0;
-  background: rgba(120,100,200,0.15);
-  padding: 1px 5px;
-  border-radius: 3px;
-  flex-shrink: 0;
-}
-
-.actions-row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 5px;
-}
-
-/* ── Adopt row ───────────────────────────────────────── */
-.adopt-row {
-  margin-top: 14px;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  width: 100%;
-}
-
-.adopt-hint {
-  font-size: 0.68rem;
-  color: #7a6040;
-}
-
-/* ── Transition ──────────────────────────────────────── */
-.action-slide-enter-active,
-.action-slide-leave-active {
-  transition: opacity 0.15s, transform 0.15s;
-}
-.action-slide-enter-from,
-.action-slide-leave-to {
-  opacity: 0;
-  transform: translateY(-4px);
+@media (max-width: 640px) {
+  .stemma { overflow-x: visible; }
+  .stemma-forest { flex-direction: column; width: 100%; gap: 16px; }
 }
 
 /* ── Buttons ─────────────────────────────────────────── */

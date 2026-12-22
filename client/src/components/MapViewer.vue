@@ -1083,7 +1083,7 @@
     <div v-if="activeOverlay === 'characters'" class="game-overlay title-overlay">
       <div class="overlay-container">
         <div class="overlay-header">
-          <h1 class="overlay-title">👑 Personajes y Dinastía</h1>
+          <h1 class="overlay-title">Personajes y Dinastía</h1>
           <button class="overlay-close" @click="closeOverlay" title="Cerrar">✕</button>
         </div>
         <div class="overlay-content">
@@ -3803,7 +3803,8 @@ const fetchAndRenderCharacters = async () => {
   try {
     // ── Own characters ────────────────────────────────────────────────────────
     const data = await mapApi.getMyCharacters();
-    _char_cache = data.characters ?? [];
+    // The API also returns deceased members (for the family tree): the map only shows the living
+    _char_cache = (data.characters ?? []).filter(c => (c.health ?? 0) > 0);
 
     // Draw routes for moving characters
     for (const char of _char_cache) {
