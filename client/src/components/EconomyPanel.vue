@@ -1,167 +1,160 @@
 <template>
-  <div class="eco-overlay">
-    <div class="eco-container">
+  <div class="eco">
 
-      <!-- Header -->
-      <div class="eco-header">
-        <h1 class="eco-title">💰 Panel de Economía</h1>
-        <button class="eco-close" @click="$emit('close')" title="Cerrar">✕</button>
+    <!-- ── Ledger: treasury and holdings ─────────────────────── -->
+    <div v-if="loadingSummary" class="eco-state">Consultando las cuentas del reino…</div>
+    <div v-else-if="summaryError" class="eco-state eco-state-error">
+      {{ summaryError }}
+      <button type="button" class="eco-btn eco-btn-quiet" @click="fetchSummary">Reintentar</button>
+    </div>
+    <dl v-else class="eco-ledger">
+      <div class="ledger-item ledger-treasury">
+        <dt>Tesoro</dt>
+        <dd class="ledger-value eco-gold">{{ fmt(playerGold) }}</dd>
+        <dd class="ledger-note">oro disponible</dd>
       </div>
+      <div class="ledger-item">
+        <dt>Próxima recaudación</dt>
+        <dd class="ledger-value eco-gold">≈ {{ fmt(nextCollection) }}</dd>
+        <dd class="ledger-note">el día 10 de cada mes</dd>
+      </div>
+      <div class="ledger-item">
+        <dt>Oro en los territorios</dt>
+        <dd class="ledger-value">{{ fmt(summary.total_gold) }}</dd>
+        <dd class="ledger-note">base de los impuestos</dd>
+      </div>
+      <div class="ledger-item">
+        <dt>Comida almacenada</dt>
+        <dd class="ledger-value">{{ fmt(summary.total_food) }}</dd>
+      </div>
+      <div class="ledger-item">
+        <dt>Población</dt>
+        <dd class="ledger-value">{{ fmt(summary.total_population) }}</dd>
+        <dd class="ledger-note">en {{ fmt(summary.fief_count) }} {{ summary.fief_count === 1 ? 'territorio' : 'territorios' }}</dd>
+      </div>
+    </dl>
 
-      <!-- Content -->
-      <div class="eco-content">
+    <div class="eco-body">
 
-        <!-- Left Sidebar -->
-        <div class="eco-sidebar">
-
-          <!-- Resource Summary -->
-          <div class="eco-card">
-            <h4 class="eco-card-title">📦 Recursos Totales</h4>
-            <div v-if="loadingSummary" class="eco-loading">Cargando...</div>
-            <div v-else-if="summaryError" class="eco-error">{{ summaryError }}</div>
-            <template v-else>
-              <div class="res-list">
-                <div class="res-row"><span>🌾 Comida</span><strong>{{ fmt(summary.total_food) }}</strong></div>
-                <!-- DISABLED: wood/stone/iron hidden
-                <div class="res-row"><span>🌲 Madera</span><strong>{{ fmt(summary.total_wood) }}</strong></div>
-                <div class="res-row"><span>⛰️ Piedra</span><strong>{{ fmt(summary.total_stone) }}</strong></div>
-                <div class="res-row"><span>⛏️ Hierro</span><strong>{{ fmt(summary.total_iron) }}</strong></div>
-                -->
-                <div class="res-row eco-gold-row"><span>💰 Oro (territorios)</span><strong class="gold">{{ fmt(summary.total_gold) }}</strong></div>
-                <div class="res-row"><span>👥 Población</span><strong>{{ summary.total_population ?? 0 }}</strong></div>
-              </div>
-              <p class="eco-fiefs-note">{{ summary.fief_count }} territorio{{ summary.fief_count !== 1 ? 's' : '' }} bajo tu dominio</p>
-            </template>
-          </div>
-
-          <!-- Global Tax Rate -->
-          <div class="eco-card">
-            <h4 class="eco-card-title">📊 Impuesto Global</h4>
-            <p class="eco-hint">Se aplica a todas las comarcas.</p>
-            <div class="eco-tax-row">
-              <input type="range" min="1" max="15" step="1"
-                v-model.number="localTaxRate" class="eco-tax-slider" />
-              <span class="eco-tax-value">{{ localTaxRate }}%</span>
-            </div>
-            <div class="eco-tax-marks-row">
-              <div class="eco-tax-marks">
-                <span style="left:7px">1%</span>
-                <span style="left:calc(28.571% + 3px)">5%</span>
-                <span style="left:calc(64.286% - 2px)">10%</span>
-                <span style="left:calc(100% - 7px)">15%</span>
-              </div>
-              <div class="eco-tax-marks-spacer"></div>
-            </div>
-            <button class="eco-save-btn" style="margin-top:10px"
-              :disabled="savingTax || !isDirtyTax" @click="saveTax">
-              <span v-if="savingTax">⏳ Emitiendo...</span>
-              <span v-else-if="saveOkTax">✅ Edicto emitido</span>
-              <span v-else>📜 Edicto Fiscal</span>
-            </button>
-            <div v-if="saveErrTax" class="eco-save-error">❌ {{ saveErrTax }}</div>
-          </div>
-
-          <!-- Tithe Settings -->
-          <div class="eco-card">
-            <h4 class="eco-card-title">⛪ {{ titheLabel }}</h4>
-            <p class="eco-hint">
-              El <strong>10%</strong> de la comida de cada centuria
-              se transfiere a la capital cada mes.
-            </p>
-            <label class="eco-toggle-row">
-              <span class="eco-toggle-label">{{ localTitheActive ? `${titheLabel} activo` : `${titheLabel} inactivo` }}</span>
-              <div class="eco-toggle" :class="{ 'eco-toggle--on': localTitheActive }"
-                @click="!savingTithe && (localTitheActive = !localTitheActive)">
-                <div class="eco-toggle-thumb"></div>
-              </div>
-            </label>
-            <button class="eco-save-btn" style="margin-top:10px"
-              :disabled="savingTithe || !isDirtyTithe" @click="saveTithe">
-              <span v-if="savingTithe">⏳ Emitiendo...</span>
-              <span v-else-if="saveOkTithe">✅ Edicto emitido</span>
-              <span v-else>⛪ Edicto del Diezmo</span>
-            </button>
-            <div v-if="saveErrTithe" class="eco-save-error">❌ {{ saveErrTithe }}</div>
-          </div>
-
+      <!-- ── Comarcas: one tax rate each ─────────────────────── -->
+      <section class="eco-divisions" aria-labelledby="eco-divisions-title">
+        <div class="eco-section-head">
+          <h2 id="eco-divisions-title" class="eco-section-title">Comarcas</h2>
+          <p class="eco-section-text">
+            Cada comarca cobra su propia tasa sobre el oro guardado en sus territorios.
+          </p>
         </div>
 
-        <!-- Comarcas List -->
-        <div class="eco-main">
-          <div class="eco-table-header">
-            <h3 class="eco-table-title">🏛️ Tus Comarcas</h3>
-            <p class="eco-table-hint">
-              Gestiona la recaudación de cada Comarca de forma independiente.
-            </p>
-          </div>
+        <div v-if="loadingDivisions" class="eco-state">Cargando comarcas…</div>
+        <div v-else-if="divisionsError" class="eco-state eco-state-error">
+          {{ divisionsError }}
+          <button type="button" class="eco-btn eco-btn-quiet" @click="fetchDivisions">Reintentar</button>
+        </div>
+        <div v-else-if="divisions.length === 0" class="eco-state">
+          Aún no has proclamado ninguna comarca, así que tus territorios no pagan impuestos.
+          Proclama una desde el mapa para empezar a recaudar.
+        </div>
 
-          <div v-if="loadingDivisions" class="eco-loading eco-loading-center">Cargando comarcas...</div>
-          <div v-else-if="divisionsError" class="eco-error eco-error-center">{{ divisionsError }}</div>
-          <div v-else-if="divisions.length === 0" class="eco-empty">
-            Aún no has proclamado ninguna Comarca.
-          </div>
-          <div v-else class="pagus-list">
-            <div
-              v-for="div in divisions"
-              :key="div.id"
-              class="pagus-card"
-            >
-              <!-- Card header -->
-              <div class="pagus-header">
-                <div class="pagus-rank-badge">{{ div.territory_name }}</div>
-                <h4 class="pagus-name">{{ div.name }}</h4>
-                <span class="pagus-title">{{ div.rank_title_male }}</span>
-              </div>
+        <ul v-else class="division-list">
+          <li v-for="div in divisions" :key="div.id" class="division">
+            <div class="division-id">
+              <h3 class="division-name">{{ div.name }}</h3>
+              <p class="division-kind">{{ div.territory_name }}</p>
+            </div>
 
-              <!-- Stats row -->
-              <div class="pagus-stats">
-                <div class="pagus-stat">
-                  <span class="pstat-label">🏰 Territorios</span>
-                  <span class="pstat-value">{{ div.fief_count }}</span>
-                </div>
-                <div class="pagus-stat">
-                  <span class="pstat-label">👥 Población</span>
-                  <span class="pstat-value">{{ div.total_population ?? 0 }}</span>
-                </div>
-                <div class="pagus-stat">
-                  <span class="pstat-label">💰 Oro</span>
-                  <span class="pstat-value gold">{{ fmt(div.total_gold) }}</span>
-                </div>
-                <div class="pagus-stat">
-                  <span class="pstat-label">🌾 Comida</span>
-                  <span class="pstat-value">{{ fmt(div.total_food) }}</span>
-                </div>
-              </div>
+            <dl class="division-stats">
+              <div><dt>Territorios</dt><dd>{{ fmt(div.fief_count) }}</dd></div>
+              <div><dt>Población</dt><dd>{{ fmt(div.total_population) }}</dd></div>
+              <div><dt>Oro</dt><dd class="eco-gold">{{ fmt(div.total_gold) }}</dd></div>
+              <div><dt>Comida</dt><dd>{{ fmt(div.total_food) }}</dd></div>
+            </dl>
 
-              <!-- Tax slider -->
-              <div class="pagus-tax">
-                <div class="pagus-tax-header">
-                  <span class="pagus-tax-label">{{ taxLabelFor(div.rank_culture_id) }} <span class="pagus-tax-hint">(Impuestos)</span></span>
-                  <span class="pagus-tax-rate">{{ divTaxRates[div.id] ?? div.tax_rate }}%</span>
-                </div>
-                <input
-                  type="range" min="1" max="15" step="1"
-                  :value="divTaxRates[div.id] ?? div.tax_rate"
-                  @input="divTaxRates[div.id] = Number($event.target.value)"
-                  class="pagus-tax-slider"
-                />
-                <div class="pagus-tax-hints"><span>1%</span><span>15%</span></div>
-                <div v-if="divTaxMsg[div.id]" class="pagus-tax-msg" :class="divTaxMsg[div.id].type">
-                  {{ divTaxMsg[div.id].text }}
-                </div>
+            <div class="division-tax">
+              <TaxRateControl
+                :model-value="rateOf(div)"
+                :label="taxLabelFor(div.rank_culture_id)"
+                :disabled="!!divTaxSaving[div.id]"
+                @update:model-value="(v) => { divTaxRates[div.id] = v; divTaxMsg[div.id] = null; }"
+              />
+              <div class="division-tax-foot">
+                <span class="division-estimate">
+                  ≈ <strong class="eco-gold">{{ fmt(estimateFor(div, rateOf(div))) }}</strong> de oro al mes
+                </span>
                 <button
-                  class="pagus-tax-btn"
-                  :disabled="divTaxSaving[div.id] || (divTaxRates[div.id] ?? div.tax_rate) == div.tax_rate"
+                  v-if="rateOf(div) !== Number(div.tax_rate)"
+                  type="button"
+                  class="eco-btn"
+                  :disabled="!!divTaxSaving[div.id]"
                   @click="saveDivisionTax(div)"
-                >
-                  {{ divTaxSaving[div.id] ? 'Guardando...' : `Aplicar ${taxLabelFor(div.rank_culture_id)}` }}
-                </button>
+                >{{ divTaxSaving[div.id] ? 'Aplicando…' : `Aplicar ${rateOf(div)}%` }}</button>
+                <span
+                  v-else-if="divTaxMsg[div.id]"
+                  class="eco-feedback"
+                  :class="`eco-feedback-${divTaxMsg[div.id].type}`"
+                  role="status"
+                >{{ divTaxMsg[div.id].text }}</span>
               </div>
             </div>
-          </div>
-        </div>
+          </li>
+        </ul>
 
-      </div>
+        <p v-if="untaxedFiefs > 0" class="eco-note">
+          {{ fmt(untaxedFiefs) }} {{ untaxedFiefs === 1 ? 'territorio no pertenece' : 'territorios no pertenecen' }}
+          a ninguna comarca y no {{ untaxedFiefs === 1 ? 'paga' : 'pagan' }} impuestos.
+        </p>
+      </section>
+
+      <!-- ── Edicts: realm-wide decisions ────────────────────── -->
+      <aside class="eco-edicts" aria-labelledby="eco-edicts-title">
+        <h2 id="eco-edicts-title" class="eco-section-title">Edictos</h2>
+
+        <section class="edict">
+          <h3 class="edict-title">Edicto fiscal</h3>
+          <p class="edict-text">
+            Fija la misma tasa en todas las comarcas. También marca la felicidad de los
+            territorios que no pertenecen a ninguna.
+          </p>
+          <TaxRateControl
+            v-model="localTaxRate"
+            label="Tasa para todo el reino"
+            :disabled="savingTax || loadingSummary"
+          />
+          <div class="edict-foot">
+            <button type="button" class="eco-btn" :disabled="savingTax || !isDirtyTax" @click="saveTax">
+              {{ savingTax ? 'Emitiendo…' : 'Emitir edicto fiscal' }}
+            </button>
+            <span v-if="saveOkTax" class="eco-feedback eco-feedback-success" role="status">Edicto emitido</span>
+            <span v-if="saveErrTax" class="eco-feedback eco-feedback-error" role="alert">{{ saveErrTax }}</span>
+          </div>
+        </section>
+
+        <section class="edict">
+          <h3 class="edict-title">{{ titheLabel }}</h3>
+          <p class="edict-text">
+            El día 10 de cada mes, el 10% de la comida de cada territorio pasa a la capital de
+            su comarca o, si no tiene, a tu capital.
+          </p>
+          <label class="edict-switch">
+            <input
+              v-model="localTitheActive"
+              type="checkbox"
+              role="switch"
+              class="edict-switch-input"
+              :disabled="savingTithe || loadingSummary"
+            />
+            <span class="edict-switch-track" aria-hidden="true"><span class="edict-switch-thumb"></span></span>
+            <span class="edict-switch-label">{{ localTitheActive ? 'Activo' : 'Inactivo' }}</span>
+          </label>
+          <div class="edict-foot">
+            <button type="button" class="eco-btn" :disabled="savingTithe || !isDirtyTithe" @click="saveTithe">
+              {{ savingTithe ? 'Emitiendo…' : !isDirtyTithe ? 'Emitir edicto' : localTitheActive ? 'Emitir edicto: activar' : 'Emitir edicto: suspender' }}
+            </button>
+            <span v-if="saveOkTithe" class="eco-feedback eco-feedback-success" role="status">Edicto emitido</span>
+            <span v-if="saveErrTithe" class="eco-feedback eco-feedback-error" role="alert">{{ saveErrTithe }}</span>
+          </div>
+        </section>
+      </aside>
+
     </div>
   </div>
 </template>
@@ -170,15 +163,15 @@
 import { ref, computed, reactive, onMounted, watch } from 'vue';
 import { getEconomySummary, updateEconomySettings, getPlayerDivisions, updateDivisionTax } from '../services/mapApi.js';
 import { getTaxLabel, getTitheLabel } from '../utils/culturalLabels.js';
+import TaxRateControl from './TaxRateControl.vue';
 
 const props = defineProps({
   playerCultureId: { type: Number, default: null },
 });
+defineEmits(['close', 'gold-updated']);
 
-const taxLabelFor   = (cultureId) => getTaxLabel(cultureId);
-const titheLabel    = computed(() => getTitheLabel(props.playerCultureId));
-
-const emit = defineEmits(['close', 'gold-updated']);
+const taxLabelFor = (cultureId) => getTaxLabel(cultureId);
+const titheLabel  = computed(() => getTitheLabel(props.playerCultureId));
 
 // ── Summary state ─────────────────────────────────────────
 const loadingSummary = ref(true);
@@ -188,26 +181,26 @@ const summary = ref({
   total_food: 0, total_wood: 0, total_stone: 0,
   total_iron: 0, total_gold: 0, total_population: 0,
 });
+const playerGold = ref(0);
 
 const serverTitheActive = ref(false);
 const localTitheActive  = ref(false);
 const serverTaxRate     = ref(10);
 const localTaxRate      = ref(10);
 
-const savingTax   = ref(false);
-const saveOkTax   = ref(false);
-const saveErrTax  = ref('');
-const savingTithe = ref(false);
-const saveOkTithe = ref(false);
+const savingTax    = ref(false);
+const saveOkTax    = ref(false);
+const saveErrTax   = ref('');
+const savingTithe  = ref(false);
+const saveOkTithe  = ref(false);
 const saveErrTithe = ref('');
 
-// ── Divisions (Pagus) state ────────────────────────────────
+// ── Divisions state ───────────────────────────────────────
 const loadingDivisions = ref(true);
 const divisionsError   = ref('');
 const divisions        = ref([]);
-const playerGold       = ref(0);
 
-// Per-division tax editing: { [id]: rate }
+// Per-division pending rate, saving flag and feedback: { [id]: … }
 const divTaxRates  = reactive({});
 const divTaxSaving = reactive({});
 const divTaxMsg    = reactive({});
@@ -215,8 +208,26 @@ const divTaxMsg    = reactive({});
 // ── Computed ──────────────────────────────────────────────
 const isDirtyTax   = computed(() => localTaxRate.value !== serverTaxRate.value);
 const isDirtyTithe = computed(() => localTitheActive.value !== serverTitheActive.value);
+
+const rateOf = (div) => Number(divTaxRates[div.id] ?? div.tax_rate);
+
+// Same rounding as tax_collector: floor per territory, so this is an upper estimate
+const estimateFor = (div, rate) => Math.floor((Number(div.total_gold) || 0) * rate / 100);
+
+/** Expected gold on the next collection with the rates already in force */
+const nextCollection = computed(() =>
+  divisions.value.reduce((sum, d) => sum + estimateFor(d, Number(d.tax_rate)), 0));
+
+/** Territories outside any comarca pay no tax */
+const untaxedFiefs = computed(() => {
+  if (loadingSummary.value || loadingDivisions.value) return 0;
+  const inDivisions = divisions.value.reduce((sum, d) => sum + (Number(d.fief_count) || 0), 0);
+  return Math.max(0, (Number(summary.value.fief_count) || 0) - inDivisions);
+});
+
 // ── Helpers ───────────────────────────────────────────────
-const fmt = (n) => Number(n ?? 0).toLocaleString('es-ES');
+// Group thousands also in 4-digit figures so columns read alike (9.800 next to 125.430)
+const fmt = (n) => Number(n ?? 0).toLocaleString('es-ES', { useGrouping: 'always' });
 
 // ── Methods ───────────────────────────────────────────────
 async function fetchSummary() {
@@ -232,7 +243,7 @@ async function fetchSummary() {
       serverTaxRate.value     = data.settings.tax_rate ?? 10;
       localTaxRate.value      = data.settings.tax_rate ?? 10;
     } else {
-      summaryError.value = data.message || 'Error al cargar datos';
+      summaryError.value = data.message || 'Error al cargar las cuentas';
     }
   } catch (err) {
     summaryError.value = err?.response?.data?.message || 'Error de conexión';
@@ -259,16 +270,16 @@ async function fetchDivisions() {
 }
 
 async function saveDivisionTax(div) {
-  const rate = divTaxRates[div.id] ?? div.tax_rate;
+  const rate = rateOf(div);
   divTaxSaving[div.id] = true;
   divTaxMsg[div.id]    = null;
   try {
     await updateDivisionTax(div.id, rate);
-    div.tax_rate         = rate;
-    divTaxMsg[div.id]    = { type: 'success', text: `${taxLabelFor(div.rank_culture_id)} actualizado: ${rate}%` };
+    div.tax_rate      = rate;
+    divTaxMsg[div.id] = { type: 'success', text: `Tasa aplicada: ${rate}%` };
     setTimeout(() => { divTaxMsg[div.id] = null; }, 2500);
   } catch (err) {
-    divTaxMsg[div.id] = { type: 'error', text: err?.response?.data?.message || 'Error al guardar.' };
+    divTaxMsg[div.id] = { type: 'error', text: err?.response?.data?.message || 'No se pudo aplicar la tasa' };
   } finally {
     divTaxSaving[div.id] = false;
   }
@@ -283,15 +294,15 @@ async function saveTax() {
     const data = await updateEconomySettings({ tax_rate: localTaxRate.value });
     if (data.success) {
       serverTaxRate.value = localTaxRate.value;
-      // Sincronizar sliders de cada pagus en la UI
+      // The server applies the rate to every comarca: mirror it here
       divisions.value.forEach(div => {
         div.tax_rate = localTaxRate.value;
-        divTaxRates[div.id] = localTaxRate.value;
+        delete divTaxRates[div.id];
       });
       saveOkTax.value = true;
       setTimeout(() => { saveOkTax.value = false; }, 2500);
     } else {
-      saveErrTax.value = data.message || 'Error al guardar';
+      saveErrTax.value = data.message || 'No se pudo emitir el edicto';
     }
   } catch (err) {
     saveErrTax.value = err?.response?.data?.message || 'Error de conexión';
@@ -312,7 +323,7 @@ async function saveTithe() {
       saveOkTithe.value = true;
       setTimeout(() => { saveOkTithe.value = false; }, 2500);
     } else {
-      saveErrTithe.value = data.message || 'Error al guardar';
+      saveErrTithe.value = data.message || 'No se pudo emitir el edicto';
     }
   } catch (err) {
     saveErrTithe.value = err?.response?.data?.message || 'Error de conexión';
@@ -321,8 +332,8 @@ async function saveTithe() {
   }
 }
 
-watch(localTitheActive, () => { saveOkTithe.value = false; });
-watch(localTaxRate,     () => { saveOkTax.value   = false; });
+watch(localTitheActive, () => { saveOkTithe.value = false; saveErrTithe.value = ''; });
+watch(localTaxRate,     () => { saveOkTax.value   = false; saveErrTax.value = ''; });
 
 onMounted(() => {
   fetchSummary();
@@ -331,702 +342,252 @@ onMounted(() => {
 </script>
 
 <style scoped>
-/* ── Overlay ─────────────────────────────────────────────── */
-.eco-overlay {
-  position: fixed;
-  inset: 0;
-  z-index: 9000;
-  background: rgba(5, 3, 1, 0.88);
-  display: flex;
-  align-items: stretch;
-  justify-content: center;
-  padding: 20px;
-}
-
-.eco-container {
-  background: radial-gradient(ellipse at top left, #1e1508 0%, #120d05 100%);
-  border: 1px solid #5d4e37;
-  border-radius: 12px;
+.eco {
   display: flex;
   flex-direction: column;
-  width: 100%;
-  max-width: 1200px;
-  overflow: hidden;
-  box-shadow: 0 0 60px rgba(0,0,0,0.8), 0 0 0 1px #3d2e1a;
-}
-
-/* ── Header ──────────────────────────────────────────────── */
-.eco-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 16px 24px;
-  border-bottom: 1px solid #3d2e1a;
-  background: rgba(0,0,0,0.3);
-  flex-shrink: 0;
-}
-
-.eco-title {
-  font-family: 'Alegreya Sans', 'Segoe UI', sans-serif;
-  font-size: 1.3rem;
-  color: #b8863b;
-  letter-spacing: 3px;
-  text-transform: uppercase;
-  margin: 0;
-  text-shadow: 0 0 20px rgba(201,168,76,0.3);
-}
-
-.eco-close {
-  background: none;
-  border: 1px solid #5d4e37;
-  border-radius: 6px;
-  color: #8b7355;
-  width: 32px;
-  height: 32px;
-  cursor: pointer;
-  font-size: 1rem;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  transition: all 0.15s;
-}
-.eco-close:hover { background: rgba(255,255,255,0.05); color: #b8863b; border-color: #b8863b; }
-
-/* ── Layout ──────────────────────────────────────────────── */
-.eco-content {
-  display: flex;
-  flex: 1;
-  overflow: hidden;
-}
-
-/* ── Sidebar ─────────────────────────────────────────────── */
-.eco-sidebar {
-  width: 280px;
-  flex-shrink: 0;
-  border-right: 1px solid #3d2e1a;
+  gap: 24px;
+  height: 100%;
+  min-height: 0;
   overflow-y: auto;
+  padding-right: 4px;
+  color: var(--bone);
+  font-family: var(--font-text);
+}
+
+.eco-gold { color: var(--gold); }
+
+/* ── Ledger ───────────────────────────────────────────────── */
+.eco-ledger {
+  display: grid;
+  grid-template-columns: 1.3fr repeat(4, 1fr);
+  margin: 0;
+  background: var(--umbra);
+  border: 1px solid var(--umbra-line);
+  border-radius: 4px;
+}
+.ledger-item {
   display: flex;
   flex-direction: column;
-  gap: 0;
+  gap: 2px;
+  padding: 16px 20px;
+  min-width: 0;
 }
-
-.eco-card {
-  padding: 16px;
-  border-bottom: 1px solid #2a1f0e;
-}
-.eco-card:last-child { border-bottom: none; }
-
-.eco-card-title {
-  font-family: 'Alegreya Sans', 'Segoe UI', sans-serif;
-  font-size: 0.68rem;
-  letter-spacing: 2px;
-  text-transform: uppercase;
-  color: #7c5c1e;
+.ledger-item + .ledger-item { border-left: 1px solid var(--umbra-line); }
+.ledger-item dt { font-size: 0.9rem; color: var(--stone); }
+.ledger-item dd { margin: 0; }
+.ledger-value {
+  font-size: 1.5rem;
   font-weight: 700;
-  margin: 0 0 12px;
+  line-height: 1.2;
+  color: var(--bone);
+  font-variant-numeric: tabular-nums;
+}
+.ledger-treasury .ledger-value { font-size: 2rem; }
+.ledger-note { font-size: 0.85rem; color: var(--stone); }
+
+/* ── Body: comarcas + edicts ─────────────────────────────── */
+.eco-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 320px;
+  gap: 28px;
+  align-items: start;
 }
 
-/* Resources list */
-.res-list {
+.eco-section-head { margin-bottom: 14px; }
+.eco-section-title {
+  margin: 0 0 4px;
+  font-family: var(--font-text);
+  font-size: 1.2rem;
+  font-weight: 700;
+  color: var(--bone);
+}
+.eco-section-text { margin: 0; font-size: 0.95rem; color: var(--stone); max-width: 64ch; }
+
+.eco-state {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  padding: 18px 20px;
+  border: 1px dashed var(--umbra-line);
+  border-radius: 4px;
+  color: var(--stone);
+  line-height: 1.5;
+}
+.eco-state-error { color: var(--minium-text); border-style: solid; }
+
+/* ── Comarca rows ─────────────────────────────────────────── */
+.division-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
   display: flex;
   flex-direction: column;
-  gap: 5px;
+  gap: 12px;
 }
-.res-row {
-  display: flex;
-  justify-content: space-between;
+.division {
+  display: grid;
+  grid-template-columns: minmax(140px, 1fr) minmax(0, 1.6fr) minmax(220px, 1.3fr);
+  gap: 20px;
   align-items: center;
-  font-size: 0.82rem;
-  color: #a89070;
-  font-family: 'Alegreya Sans', 'Segoe UI', sans-serif;
-  padding: 4px 0;
-  border-bottom: 1px solid rgba(255,255,255,0.03);
+  padding: 16px 20px;
+  background: var(--umbra);
+  border: 1px solid var(--umbra-line);
+  border-radius: 4px;
 }
-.res-row strong { color: #e9dcc4; font-size: 0.85rem; }
-.eco-gold-row strong.gold { color: #e2b54a; }
+.division-name {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 1.05rem;
+  font-weight: 600;
+  color: var(--bone);
+  overflow-wrap: anywhere;
+}
+.division-kind { margin: 2px 0 0; font-size: 0.88rem; color: var(--stone); }
 
-.eco-fiefs-note {
-  margin: 10px 0 0;
-  font-size: 0.72rem;
-  color: #5d4e37;
-  font-style: italic;
-  font-family: 'Alegreya Sans', 'Segoe UI', sans-serif;
+.division-stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px 16px;
+  margin: 0;
+}
+.division-stats dt { font-size: 0.82rem; color: var(--stone); }
+.division-stats dd {
+  margin: 0;
+  font-size: 1.05rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
 }
 
-/* Hint text */
-.eco-hint {
-  font-size: 0.77rem;
-  color: #8b7355;
-  line-height: 1.5;
-  font-family: 'Alegreya Sans', 'Segoe UI', sans-serif;
-  margin: 0 0 10px;
-}
-.eco-hint strong { color: #b8863b; }
-
-/* Slider */
-.eco-slider-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-.eco-slider-label {
-  font-size: 0.72rem;
-  color: #5d4e37;
-  font-family: 'Alegreya Sans', 'Segoe UI', sans-serif;
-  min-width: 20px;
-  text-align: center;
-}
-.eco-slider {
-  flex: 1;
-  -webkit-appearance: none;
-  appearance: none;
-  height: 5px;
-  border-radius: 3px;
-  background: linear-gradient(to right, #b8863b 0%, #b8863b calc(var(--pct, 44%)), #3d2e1a calc(var(--pct, 44%)));
-  outline: none;
-  cursor: pointer;
-}
-.eco-slider::-webkit-slider-thumb {
-  -webkit-appearance: none;
-  width: 14px;
-  height: 14px;
-  border-radius: 50%;
-  background: #e2b54a;
-  border: 2px solid #120d05;
-  cursor: pointer;
-}
-.eco-slider:disabled { opacity: 0.5; cursor: not-allowed; }
-
-.eco-slider-value {
-  margin-top: 6px;
-  font-size: 0.78rem;
-  color: #8b7355;
-  font-family: 'Alegreya Sans', 'Segoe UI', sans-serif;
-}
-.eco-estimate {
-  margin-top: 6px;
-  font-size: 0.78rem;
-  color: #8b7355;
-  font-family: 'Alegreya Sans', 'Segoe UI', sans-serif;
-}
-.eco-estimate .gold { color: #e2b54a; }
-
-/* Toggle */
-.eco-toggle-row {
+.division-tax-foot {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 12px;
+  min-height: 34px;
+  margin-top: 6px;
+}
+.division-estimate { font-size: 0.9rem; color: var(--stone); }
+
+.eco-note {
+  margin: 14px 0 0;
+  font-size: 0.92rem;
+  color: var(--stone);
+}
+
+/* ── Edicts ───────────────────────────────────────────────── */
+.eco-edicts {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.eco-edicts > .eco-section-title { margin-bottom: 2px; }
+.edict {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px 18px;
+  background: var(--umbra);
+  border: 1px solid var(--umbra-line);
+  border-radius: 4px;
+}
+.edict-title {
+  margin: 0;
+  font-family: var(--font-text);
+  font-size: 1.02rem;
+  font-weight: 700;
+  color: var(--bone);
+}
+.edict-text { margin: 0; font-size: 0.9rem; line-height: 1.45; color: var(--stone); }
+.edict-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+
+/* Switch: a real checkbox, styled */
+.edict-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
   cursor: pointer;
-  user-select: none;
+  width: fit-content;
 }
-.eco-toggle-label {
-  font-size: 0.80rem;
-  color: #a89070;
-  font-family: 'Alegreya Sans', 'Segoe UI', sans-serif;
+.edict-switch-input {
+  position: absolute;
+  opacity: 0;
+  width: 1px;
+  height: 1px;
 }
-.eco-toggle {
+.edict-switch-track {
+  position: relative;
   width: 40px;
   height: 22px;
   border-radius: 11px;
-  background: #3d2e1a;
-  border: 1px solid #5d4e37;
-  position: relative;
-  cursor: pointer;
-  transition: background 0.2s;
-  flex-shrink: 0;
+  background: var(--umbra-line);
+  transition: background 0.15s;
 }
-.eco-toggle--on { background: #7c5c1e; border-color: #b8863b; }
-.eco-toggle-thumb {
+.edict-switch-thumb {
   position: absolute;
   top: 3px;
   left: 3px;
-  width: 14px;
-  height: 14px;
+  width: 16px;
+  height: 16px;
   border-radius: 50%;
-  background: #8b7355;
-  transition: left 0.2s, background 0.2s;
+  background: var(--bone);
+  transition: transform 0.15s;
 }
-.eco-toggle--on .eco-toggle-thumb { left: 21px; background: #e2b54a; }
+.edict-switch-input:checked + .edict-switch-track { background: var(--verdigris); }
+.edict-switch-input:checked + .edict-switch-track .edict-switch-thumb { transform: translateX(18px); }
+.edict-switch-input:focus-visible + .edict-switch-track { outline: 2px solid var(--bronze-light); outline-offset: 2px; }
+.edict-switch-input:disabled + .edict-switch-track { opacity: 0.5; }
+.edict-switch-label { font-size: 0.95rem; color: var(--bone); }
 
-/* Actions card */
-.eco-actions-card { padding-top: 12px; }
-.eco-save-btn {
-  width: 100%;
-  padding: 9px;
-  background: #2d1f0a;
-  border: 1px solid #b8863b;
-  border-radius: 6px;
-  color: #e2b54a;
-  font-size: 0.80rem;
-  font-family: 'Alegreya Sans', 'Segoe UI', sans-serif;
-  letter-spacing: 1px;
+/* ── Buttons and feedback ─────────────────────────────────── */
+.eco-btn {
+  padding: 7px 16px;
+  background: var(--bronze);
+  border: 1px solid var(--bronze);
+  border-radius: 3px;
+  color: var(--umbra-deep);
+  font-family: var(--font-text);
+  font-size: 0.92rem;
+  font-weight: 700;
   cursor: pointer;
   transition: background 0.15s;
 }
-.eco-save-btn:hover:not(:disabled) { background: #3d2d10; }
-.eco-save-btn:disabled { opacity: 0.5; cursor: not-allowed; }
-
-.eco-save-error {
-  margin-top: 8px;
-  font-size: 0.78rem;
-  color: #e07a63;
-  font-family: 'Alegreya Sans', 'Segoe UI', sans-serif;
-}
-
-/* ── Main table area ─────────────────────────────────────── */
-.eco-main {
-  flex: 1;
-  overflow: hidden;
-  display: flex;
-  flex-direction: column;
-  padding: 20px;
-  gap: 12px;
-}
-
-.eco-table-header {}
-.eco-table-title {
-  font-family: 'Alegreya Sans', 'Segoe UI', sans-serif;
-  font-size: 1rem;
-  color: #b8863b;
-  margin: 0 0 4px;
-  letter-spacing: 1px;
-}
-.eco-table-hint {
-  font-family: 'Alegreya Sans', 'Segoe UI', sans-serif;
-  font-size: 0.78rem;
-  color: #8b7355;
-  margin: 0;
-}
-.eco-table-hint strong { color: #b8863b; }
-
-.eco-table-wrap {
-  flex: 1;
-  overflow-y: auto;
-  border: 1px solid #3d2e1a;
-  border-radius: 8px;
-}
-
-.eco-table {
-  width: 100%;
-  border-collapse: collapse;
-  font-family: 'Alegreya Sans', 'Segoe UI', sans-serif;
-  table-layout: fixed;
-}
-
-/* Column widths */
-.col-feudo   { width: 180px; }
-.col-terreno  { width: 110px; }
-.col-pop      { width: 80px; }
-.col-food     { width: 90px; }
-.col-autonomy { width: 90px; }
-.col-farm     { width: 90px; }
-.col-cost     { width: 110px; }
-.col-action   { width: 110px; }
-
-.autonomy-val      { font-weight: 600; }
-.autonomy-val.autonomy-ok  { color: #4f8f7f; }
-.autonomy-val.autonomy-low { color: #e07a63; }
-
-.eco-table thead th {
-  background: #1a1208;
-  color: #7c5c1e;
-  font-size: 0.68rem;
-  text-transform: uppercase;
-  letter-spacing: 1.5px;
-  font-weight: 700;
-  padding: 10px 12px;
-  border-bottom: 1px solid #3d2e1a;
-  border-right: 1px solid #2a1f0e;
-  text-align: left;
-  position: sticky;
-  top: 0;
-  z-index: 1;
-}
-.eco-table thead th:last-child { border-right: none; }
-
-.eco-table tbody tr {
-  border-bottom: 1px solid #2a1f0e;
-  transition: background 0.1s;
-}
-.eco-table tbody tr:hover { background: rgba(201,168,76,0.04); }
-.eco-table tbody tr.row-capital { background: rgba(201,168,76,0.06); }
-.eco-table tbody tr.row-capital:hover { background: rgba(201,168,76,0.10); }
-
-.eco-table tbody td {
-  padding: 9px 12px;
-  border-right: 1px solid #2a1f0e;
-  color: #c8b898;
-  font-size: 0.82rem;
-  vertical-align: middle;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.eco-table tbody td:last-child { border-right: none; }
-
-.td-feudo { color: #e9dcc4; }
-.td-terrain { color: #a89070; font-size: 0.78rem; }
-.td-number { text-align: right; color: #a89070; font-variant-numeric: tabular-nums; }
-
-.capital-badge { margin-right: 4px; }
-.feudo-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-
-.farm-level { font-weight: 700; color: #c8b898; }
-.farm-level.level-max { color: #e2b54a; }
-
-.level-max-text { font-size: 0.75rem; color: #5d4e37; }
-.no-farm-text { font-size: 0.75rem; color: #5d4e37; }
-.cost-val { font-variant-numeric: tabular-nums; color: #a89070; }
-
-/* Upgrade button */
-.upgrade-btn {
-  padding: 5px 10px;
-  background: #2d1f0a;
-  border: 1px solid #b8863b;
-  border-radius: 5px;
-  color: #e2b54a;
-  font-size: 0.75rem;
-  font-family: 'Alegreya Sans', 'Segoe UI', sans-serif;
-  cursor: pointer;
-  transition: background 0.15s;
-  white-space: nowrap;
-}
-.upgrade-btn:hover:not(:disabled) { background: #3d2d10; }
-.upgrade-btn:disabled, .upgrade-btn--disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
-  border-color: #5d4e37;
-  color: #8b7355;
-}
-
-/* Gold bar */
-.eco-gold-bar {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 10px 14px;
-  background: rgba(0,0,0,0.25);
-  border: 1px solid #3d2e1a;
-  border-radius: 6px;
-  flex-shrink: 0;
-}
-.eco-gold-label {
-  font-family: 'Alegreya Sans', 'Segoe UI', sans-serif;
-  font-size: 0.78rem;
-  color: #8b7355;
-}
-.eco-gold-val {
-  font-family: 'Alegreya Sans', 'Segoe UI', sans-serif;
-  font-size: 0.95rem;
-  font-weight: 700;
-  color: #e2b54a;
-}
-
-/* Feedback messages */
-.eco-upgrade-error {
-  font-family: 'Alegreya Sans', 'Segoe UI', sans-serif;
-  font-size: 0.80rem;
-  color: #e07a63;
-  padding: 6px 10px;
-  background: rgba(239,68,68,0.08);
-  border: 1px solid rgba(239,68,68,0.2);
-  border-radius: 5px;
-  flex-shrink: 0;
-}
-.eco-upgrade-ok {
-  font-family: 'Alegreya Sans', 'Segoe UI', sans-serif;
-  font-size: 0.80rem;
-  color: #7cc0ac;
-  padding: 6px 10px;
-  background: rgba(134,239,172,0.08);
-  border: 1px solid rgba(134,239,172,0.2);
-  border-radius: 5px;
-  flex-shrink: 0;
-}
-
-.eco-loading { color: #8b7355; font-style: italic; font-size: 0.82rem; font-family: 'Alegreya Sans', 'Segoe UI', sans-serif; }
-.eco-error   { color: #e07a63; font-size: 0.82rem; font-family: 'Alegreya Sans', 'Segoe UI', sans-serif; }
-.eco-loading-center, .eco-error-center {
-  text-align: center;
-  padding: 40px;
-  flex: 1;
-}
-
-/* Terrain filter */
-.terrain-filter-list {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-.terrain-btn {
-  width: 100%;
-  text-align: left;
-  padding: 6px 10px;
+.eco-btn:hover:not(:disabled) { background: var(--bronze-light); border-color: var(--bronze-light); }
+.eco-btn:disabled {
   background: transparent;
-  border: 1px solid #3d2e1a;
-  border-radius: 5px;
-  color: #8b7355;
-  font-family: 'Alegreya Sans', 'Segoe UI', sans-serif;
-  font-size: 0.80rem;
-  cursor: pointer;
-  transition: all 0.12s;
+  border-color: var(--umbra-line);
+  color: var(--stone);
+  cursor: not-allowed;
 }
-.terrain-btn:hover { background: rgba(255,255,255,0.04); color: #c8b898; }
-.terrain-btn.active {
-  background: rgba(201,168,76,0.12);
-  border-color: #b8863b;
-  color: #e2b54a;
-  font-weight: 600;
+.eco-btn-quiet {
+  background: transparent;
+  color: var(--bronze-light);
+  border-color: var(--umbra-line);
 }
 
-/* ── Pagus cards ─────────────────────────────────────────── */
-.pagus-list {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-  overflow-y: auto;
-  padding-right: 4px;
-}
+.eco-feedback { font-size: 0.9rem; }
+.eco-feedback-success { color: var(--verdigris-text); }
+.eco-feedback-error   { color: var(--minium-text); }
 
-.pagus-card {
-  background: rgba(255,255,255,0.03);
-  border: 1px solid #3d2e1a;
-  border-radius: 8px;
-  padding: 16px;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
+/* ── Responsive ───────────────────────────────────────────── */
+@media (max-width: 1180px) {
+  .division { grid-template-columns: minmax(0, 1fr) minmax(220px, 1fr); }
+  .division-id { grid-column: 1 / -1; }
 }
-
-.pagus-header {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  flex-wrap: wrap;
+@media (max-width: 980px) {
+  .eco-ledger { grid-template-columns: repeat(3, 1fr); }
+  .ledger-item + .ledger-item { border-left: 0; }
+  .ledger-item { border-bottom: 1px solid var(--umbra-line); }
+  .ledger-treasury { grid-column: 1 / -1; }
+  .eco-body { grid-template-columns: 1fr; }
 }
-.pagus-rank-badge {
-  background: rgba(201,168,76,0.15);
-  border: 1px solid #c9a84c55;
-  border-radius: 4px;
-  color: #b8863b;
-  font-size: 0.72rem;
-  font-family: 'Alegreya Sans', 'Segoe UI', sans-serif;
-  letter-spacing: 0.5px;
-  padding: 2px 7px;
-  text-transform: uppercase;
-}
-.pagus-name {
-  font-family: 'Alegreya Sans', 'Segoe UI', sans-serif;
-  font-size: 1rem;
-  color: #e9dcc4;
-  margin: 0;
-  flex: 1;
-}
-.pagus-title {
-  font-size: 0.75rem;
-  color: #8b7355;
-  font-style: italic;
-}
-
-.pagus-stats {
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 8px;
-}
-.pagus-stat {
-  background: rgba(0,0,0,0.2);
-  border-radius: 6px;
-  padding: 8px 10px;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-.pstat-label {
-  font-size: 0.70rem;
-  color: #7a6a50;
-  font-family: 'Alegreya Sans', 'Segoe UI', sans-serif;
-}
-.pstat-value {
-  font-size: 0.88rem;
-  color: #c8b898;
-  font-weight: 600;
-  font-family: 'Alegreya Sans', 'Segoe UI', sans-serif;
-}
-.pstat-value.gold { color: #f4c430; }
-
-.pagus-tax {
-  border-top: 1px solid #2a2010;
-  padding-top: 12px;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-.pagus-tax-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-}
-.pagus-tax-label {
-  font-size: 0.78rem;
-  color: #a0916e;
-  font-family: 'Alegreya Sans', 'Segoe UI', sans-serif;
-  text-transform: uppercase;
-  letter-spacing: 0.5px;
-}
-.pagus-tax-hint {
-  font-size: 0.70rem;
-  color: #5a4a30;
-  text-transform: none;
-  letter-spacing: 0;
-  font-style: italic;
-}
-.pagus-tax-rate {
-  font-size: 0.95rem;
-  color: #f4c430;
-  font-weight: 700;
-  font-family: 'Alegreya Sans', 'Segoe UI', sans-serif;
-}
-.pagus-tax-slider {
-  width: 100%;
-  accent-color: #b8863b;
-  cursor: pointer;
-}
-.pagus-tax-hints {
-  display: flex;
-  justify-content: space-between;
-  font-size: 0.68rem;
-  color: #5a4a30;
-  font-family: 'Alegreya Sans', 'Segoe UI', sans-serif;
-}
-.pagus-tax-msg {
-  font-size: 0.76rem;
-  font-family: 'Alegreya Sans', 'Segoe UI', sans-serif;
-  padding: 4px 8px;
-  border-radius: 4px;
-}
-.pagus-tax-msg.success { color: #7cc0ac; background: rgba(111,207,151,0.08); }
-.pagus-tax-msg.error   { color: #e07a63; background: rgba(224, 122, 99,0.08); }
-
-.pagus-tax-btn {
-  align-self: flex-start;
-  padding: 5px 14px;
-  background: rgba(201,168,76,0.12);
-  border: 1px solid #c9a84c55;
-  border-radius: 5px;
-  color: #b8863b;
-  font-size: 0.78rem;
-  font-family: 'Alegreya Sans', 'Segoe UI', sans-serif;
-  letter-spacing: 0.5px;
-  cursor: pointer;
-  transition: background 0.15s;
-}
-.pagus-tax-btn:hover:not(:disabled) { background: rgba(201,168,76,0.22); }
-.pagus-tax-btn:disabled { opacity: 0.4; cursor: not-allowed; }
-
-.eco-empty {
-  text-align: center;
-  color: #5a4a30;
-  font-style: italic;
-  font-family: 'Alegreya Sans', 'Segoe UI', sans-serif;
-  margin-top: 40px;
-}
-
-.eco-tax-row {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  margin-top: 8px;
-}
-.eco-tax-slider {
-  flex: 1;
-  accent-color: #b8863b;
-  cursor: pointer;
-}
-.eco-tax-value {
-  font-size: 1.1rem;
-  font-weight: 700;
-  color: #b8863b;
-  min-width: 38px;
-  text-align: right;
-}
-.eco-tax-marks-row {
-  display: flex;
-  gap: 10px;
-  margin-top: 2px;
-}
-.eco-tax-marks {
-  flex: 1;
-  position: relative;
-  height: 14px;
-  font-size: 0.7rem;
-  color: rgba(184, 134, 59,0.5);
-}
-.eco-tax-marks span {
-  position: absolute;
-  transform: translateX(-50%);
-}
-.eco-tax-marks-spacer {
-  min-width: 38px;
-}
-
-/* ── Mobile ─────────────────────────────────────────────── */
-@media (max-width: 768px), (max-height: 480px) and (orientation: landscape) {
-  .eco-overlay {
-    padding: 0;
-    top: 48px;
-  }
-
-  .eco-container {
-    border-radius: 0;
-    border: none;
-    max-width: 100%;
-  }
-
-  .eco-header {
-    padding: 8px 12px;
-  }
-
-  .eco-title {
-    font-size: 0.85rem;
-    letter-spacing: 1px;
-  }
-
-  .eco-content {
-    flex-direction: column;
-    overflow-y: auto;
-  }
-
-  .eco-sidebar {
-    width: 100%;
-    border-right: none;
-    border-bottom: 1px solid #3d2e1a;
-    overflow-y: visible;
-    flex-direction: row;
-    flex-wrap: wrap;
-    gap: 0;
-  }
-
-  /* Ocultar recursos totales en móvil — prioridad al impuesto y diezmo */
-  .eco-sidebar .eco-card:first-child {
-    display: none;
-  }
-
-  /* Cards de impuesto y diezmo en horizontal */
-  .eco-sidebar .eco-card {
-    flex: 1 1 160px;
-    padding: 10px 12px;
-    border-right: 1px solid #3d2e1a;
-  }
-
-  .eco-card-title {
-    font-size: 0.78rem;
-    margin-bottom: 6px;
-  }
-
-  .eco-main {
-    overflow-y: visible;
-    padding: 12px;
-    gap: 8px;
-  }
+@media (max-width: 640px) {
+  .eco { gap: 16px; overflow-y: visible; height: auto; }
+  .eco-ledger { grid-template-columns: repeat(2, 1fr); }
+  .ledger-item { padding: 12px 14px; }
+  .ledger-value { font-size: 1.2rem; }
+  .ledger-treasury .ledger-value { font-size: 1.6rem; }
+  .division { grid-template-columns: 1fr; gap: 14px; padding: 14px; }
+  .division-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 </style>

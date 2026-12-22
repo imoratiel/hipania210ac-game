@@ -1258,13 +1258,22 @@
       </div>
     </div>
 
-    <!-- Full-Screen Economy Overlay -->
-    <EconomyPanel
-      v-if="activeOverlay === 'economy'"
-      :playerCultureId="currentUser?.culture_id ?? null"
-      @close="closeOverlay"
-      @gold-updated="onGoldUpdated"
-    />
+    <!-- Economy Overlay -->
+    <div v-if="activeOverlay === 'economy'" class="game-overlay title-overlay">
+      <div class="overlay-container">
+        <div class="overlay-header">
+          <h1 class="overlay-title">Economía</h1>
+          <button class="overlay-close" @click="closeOverlay" title="Cerrar" aria-label="Cerrar">✕</button>
+        </div>
+        <div class="overlay-content overlay-content-single">
+          <EconomyPanel
+            :playerCultureId="currentUser?.culture_id ?? null"
+            @close="closeOverlay"
+            @gold-updated="onGoldUpdated"
+          />
+        </div>
+      </div>
+    </div>
 
     <!-- Battle Summary Modal -->
     <BattleSummaryModal
@@ -12733,6 +12742,12 @@ onBeforeUnmount(() => {
   grid-template-columns: 1fr 1.5fr 1fr;
   gap: 25px;
   overflow: hidden;
+}
+
+/* Panels that manage their own layout (e.g. Economy) */
+.overlay-content.overlay-content-single {
+  display: block;
+  min-height: 0;
 }
 
 /* Column Styling */
