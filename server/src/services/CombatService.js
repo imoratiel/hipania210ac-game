@@ -252,18 +252,15 @@ class CombatService {
                     perdidos: Math.ceil(t.quantity * lossRate)
                 }));
 
-            // 10. Mensaje de resultado
-            const lootLine = battle.loot
-                ? ` · Botín: 💰${battle.loot.gold} 🍖${battle.loot.food} 🌲${battle.loot.wood}`
-                : '';
+            // 10. Mensaje de resultado (el botín viaja aparte en `loot`)
 
             let message;
             if (result === 'draw') {
                 message = 'Ambos ejércitos mantienen sus posiciones. Nadie avanza.';
             } else if (result === 'victory') {
-                if (enemyBattle.destroyed)            message = `¡"${enemyBattle.name}" ha sido aniquilado!` + lootLine;
-                else if (enemyBattle.retreat?.retreated) message = `"${enemyBattle.name}" huye hasta ${enemyBattle.retreat.newHex}.` + lootLine;
-                else                                  message = 'El enemigo ha sido derrotado.' + lootLine;
+                if (enemyBattle.destroyed)            message = `¡"${enemyBattle.name}" ha sido aniquilado!`;
+                else if (enemyBattle.retreat?.retreated) message = `"${enemyBattle.name}" huye hasta ${enemyBattle.retreat.newHex}.`;
+                else                                  message = 'El enemigo ha sido derrotado.';
                 if (battle.rebelDesertion?.deserted > 0) {
                     message += ` Tus exploradores reportan que muchos campesinos han abandonado la rebelión tras esa amarga derrota.`;
                 }
@@ -297,6 +294,7 @@ class CombatService {
                     Milicia:  enemyDesglose
                 },
                 message,
+                loot: battle.loot ?? null,
                 experience_gained: playerBattle.xp
             });
 

@@ -2,96 +2,76 @@
   <Teleport to="body">
     <Transition name="bsm-fade">
       <div v-if="show" class="bsm-backdrop" @click.self="$emit('close')">
-        <div class="bsm-box" :class="`bsm-${battle.result}`" role="dialog" aria-modal="true">
+        <div
+          class="bsm-box"
+          :class="`bsm-${resultKey}`"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="bsm-verdict"
+        >
+          <!-- Verdict -->
+          <header class="bsm-header">
+            <span class="bsm-seal" v-html="iconSvg('attack', 26)"></span>
+            <div class="bsm-heading">
+              <h2 id="bsm-verdict" class="bsm-verdict">{{ verdictLabel }}</h2>
+              <p v-if="place" class="bsm-place">{{ place }}</p>
+            </div>
+          </header>
 
-          <!-- Decoración lateral -->
-          <div class="bsm-deco bsm-deco-left">⚔</div>
-          <div class="bsm-deco bsm-deco-right">⚔</div>
+          <!-- Both sides, face to face -->
+          <div class="bsm-sides">
+            <section class="bsm-side bsm-side-own" aria-label="Tus bajas">
+              <h3 class="bsm-side-name">Tus tropas</h3>
+              <p class="bsm-total">
+                <strong>{{ fmt(battle.attacker_losses) }}</strong>
+                {{ lossWord(battle.attacker_losses) }}
+              </p>
+              <ul v-if="ownRows.length" class="bsm-units">
+                <li v-for="row in ownRows" :key="row.nombre" :class="{ 'bsm-unit-zero': !row.perdidos }">
+                  <span class="bsm-unit-name">{{ row.nombre }}</span>
+                  <span class="bsm-unit-loss">{{ row.perdidos ? `−${fmt(row.perdidos)}` : 'sin bajas' }}</span>
+                </li>
+              </ul>
+            </section>
 
-          <!-- Header épico -->
-          <div class="bsm-header">
-            <div class="bsm-crest">{{ resultCrest }}</div>
-            <h1 class="bsm-title" :class="`bsm-title-${battle.result}`">{{ resultLabel }}</h1>
-            <p class="bsm-fief">{{ fiefLabel }}</p>
+            <section class="bsm-side bsm-side-enemy" :aria-label="`Bajas de ${enemyName}`">
+              <h3 class="bsm-side-name bsm-proper">{{ enemyName }}</h3>
+              <p class="bsm-total">
+                <strong>{{ fmt(battle.defender_losses) }}</strong>
+                {{ lossWord(battle.defender_losses) }}<template v-if="battle.militia_count">
+                  de {{ fmt(battle.militia_count) }} milicianos</template>
+              </p>
+              <ul v-if="enemyRows.length" class="bsm-units">
+                <li v-for="row in enemyRows" :key="row.nombre" :class="{ 'bsm-unit-zero': !row.perdidos }">
+                  <span class="bsm-unit-name">{{ row.nombre }}</span>
+                  <span class="bsm-unit-loss">{{ row.perdidos ? `−${fmt(row.perdidos)}` : 'sin bajas' }}</span>
+                </li>
+              </ul>
+            </section>
           </div>
 
-          <!-- Bloque atacante -->
-          <div class="bsm-divider"><span>⚔ TUS TROPAS</span></div>
-          <div class="bsm-table-wrap">
-            <table class="bsm-table">
-              <thead>
-                <tr>
-                  <th class="bsm-th-unit">Unidad</th>
-                  <th class="bsm-th-num">Perdidos</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr
-                  v-for="row in groupedAttacker"
-                  :key="row.nombre"
-                  :class="{ 'bsm-row-zero': row.perdidos === 0 }"
-                >
-                  <td class="bsm-td-unit">{{ row.nombre }}</td>
-                  <td class="bsm-td-num" :class="row.perdidos > 0 ? 'bsm-red' : 'bsm-zero'">
-                    {{ row.perdidos > 0 ? `−${row.perdidos}` : '—' }}
-                  </td>
-                </tr>
-              </tbody>
-              <tfoot>
-                <tr class="bsm-tfoot">
-                  <td>TOTAL BAJAS</td>
-                  <td class="bsm-td-num bsm-red">{{ battle.attacker_losses > 0 ? `−${battle.attacker_losses}` : '—' }}</td>
-                </tr>
-              </tfoot>
-            </table>
+          <!-- Aftermath -->
+          <div class="bsm-aftermath">
+            <p v-if="message" class="bsm-message">{{ message }}</p>
+            <dl v-if="lootItems.length || battle.experience_gained > 0" class="bsm-gains">
+              <div v-if="lootItems.length" class="bsm-gain">
+                <dt>Botín</dt>
+                <dd>
+                  <span v-for="item in lootItems" :key="item.label" class="bsm-loot-item">
+                    {{ item.label }} <strong :class="{ 'bsm-gold': item.key === 'gold' }">{{ fmt(item.value) }}</strong>
+                  </span>
+                </dd>
+              </div>
+              <div v-if="battle.experience_gained > 0" class="bsm-gain">
+                <dt>Experiencia</dt>
+                <dd><strong>+{{ fmt(battle.experience_gained) }}</strong></dd>
+              </div>
+            </dl>
           </div>
 
-          <!-- Bloque milicia / ejército enemigo -->
-          <div class="bsm-divider"><span>{{ battle.defender_label ?? '🛡 MILICIA DEL FEUDO' }}</span></div>
-          <div class="bsm-table-wrap">
-            <table class="bsm-table">
-              <thead>
-                <tr>
-                  <th class="bsm-th-unit">Unidad</th>
-                  <th class="bsm-th-num">Perdidos</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr
-                  v-for="row in groupedDefender"
-                  :key="row.nombre"
-                  :class="{ 'bsm-row-zero': row.perdidos === 0 }"
-                >
-                  <td class="bsm-td-unit">{{ row.nombre }}</td>
-                  <td class="bsm-td-num" :class="row.perdidos > 0 ? 'bsm-orange' : 'bsm-zero'">
-                    {{ row.perdidos > 0 ? `−${row.perdidos}` : '—' }}
-                  </td>
-                </tr>
-              </tbody>
-              <tfoot>
-                <tr class="bsm-tfoot">
-                  <td>TOTAL BAJAS</td>
-                  <td class="bsm-td-num bsm-orange">{{ battle.defender_losses > 0 ? `−${battle.defender_losses}` : '—' }}</td>
-                </tr>
-              </tfoot>
-            </table>
-          </div>
-
-          <!-- Frase de resultado -->
-          <div class="bsm-outcome">
-            <span class="bsm-outcome-icon">{{ resultOutcomeIcon }}</span>
-            <span class="bsm-outcome-text">{{ battle.message }}</span>
-          </div>
-
-          <!-- Experiencia ganada -->
-          <div v-if="battle.experience_gained > 0" class="bsm-exp">
-            <span class="bsm-exp-icon">⭐</span>
-            <span class="bsm-exp-text">Tus tropas han ganado <strong>+{{ battle.experience_gained }}</strong> de experiencia</span>
-          </div>
-
-          <!-- Botón cerrar -->
-          <button class="bsm-btn" @click="$emit('close')">Cerrar</button>
-
+          <footer class="bsm-footer">
+            <button ref="closeBtn" type="button" class="bsm-btn" @click="$emit('close')">Cerrar</button>
+          </footer>
         </div>
       </div>
     </Transition>
@@ -99,8 +79,9 @@
 </template>
 
 <script setup>
-import { computed, watch, onUnmounted } from 'vue';
+import { computed, watch, nextTick, ref, onUnmounted } from 'vue';
 import * as h3 from 'h3-js';
+import { iconSvg } from '../utils/icons.js';
 
 const props = defineProps({
   show:   { type: Boolean, default: false },
@@ -108,39 +89,61 @@ const props = defineProps({
 });
 const emit = defineEmits(['close']);
 
+const closeBtn = ref(null);
+
+// Strip emoji the server still puts in labels and messages (the panel uses its own iconography)
+const EMOJI_RE = /[\p{Extended_Pictographic}\u{1F1E6}-\u{1F1FF}]\uFE0F?/gu;
+const clean = (text) => (text ?? '').replace(EMOJI_RE, '').replace(/\s{2,}/g, ' ').trim();
+
+const fmt = (n) => Number(n || 0).toLocaleString('es-ES');
+const lossWord = (n) => (Number(n) === 1 ? 'baja' : 'bajas');
+
+const resultKey = computed(() => (['victory', 'defeat', 'draw'].includes(props.battle?.result)
+  ? props.battle.result
+  : 'draw'));
+
+const verdictLabel = computed(() => ({
+  victory: 'Victoria',
+  defeat:  'Derrota',
+  draw:    'Tablas',
+}[resultKey.value]));
+
 const H3_RE = /^[0-9a-fA-F]{15,16}$/;
-const fiefLabel = computed(() => {
-  const name = props.battle?.fief_name;
-  if (!name || !H3_RE.test(name)) return name;
-  const [lat, lng] = h3.cellToLatLng(name);
-  const fmtLat = `${Math.abs(lat).toFixed(2)}°${lat >= 0 ? 'N' : 'S'}`;
-  const fmtLng = `${Math.abs(lng).toFixed(2)}°${lng >= 0 ? 'E' : 'O'}`;
-  return `${fmtLat}, ${fmtLng}`;
+const formatCell = (cell) => {
+  const [lat, lng] = h3.cellToLatLng(cell);
+  return `${Math.abs(lat).toFixed(2)}° ${lat >= 0 ? 'N' : 'S'}, ${Math.abs(lng).toFixed(2)}° ${lng >= 0 ? 'E' : 'O'}`;
+};
+
+// Army attacks send fief_name as `<h3> · vs "<army>"`; conquests send the fief name
+const parsedFief = computed(() => {
+  const raw = props.battle?.fief_name ?? '';
+  const vs = raw.match(/^([0-9a-fA-F]{15,16})\s*·\s*vs\s*"(.*)"$/);
+  if (vs) return { cell: vs[1], name: null, opponent: vs[2] };
+  if (H3_RE.test(raw)) return { cell: raw, name: null, opponent: null };
+  return { cell: null, name: raw || null, opponent: null };
 });
 
-const resultLabel = computed(() => ({
-  victory: 'VICTORIA',
-  defeat:  'DERROTA',
-  draw:    'TABLAS',
-}[props.battle?.result] ?? '—'));
+const place = computed(() => {
+  const { cell, name } = parsedFief.value;
+  if (name) return `Batalla en ${name}`;
+  if (cell) return `Batalla en ${formatCell(cell)}`;
+  return '';
+});
 
-const resultCrest = computed(() => ({
-  victory: '🏆',
-  defeat:  '💀',
-  draw:    '⚖️',
-}[props.battle?.result] ?? '⚔️'));
+const enemyName = computed(() => {
+  const label = clean(props.battle?.defender_label);
+  if (label) return label;
+  if (parsedFief.value.opponent) return parsedFief.value.opponent;
+  return parsedFief.value.name ? `Milicia de ${parsedFief.value.name}` : 'Milicia del feudo';
+});
 
-const resultOutcomeIcon = computed(() => ({
-  victory: '🏴',
-  defeat:  '🏳️',
-  draw:    '⚔️',
-}[props.battle?.result] ?? ''));
+// Messages may name cells by raw H3 index (e.g. retreat targets): show coordinates instead
+const message = computed(() => clean(props.battle?.message)
+  .replace(/\b[0-9a-fA-F]{15}\b/g, (cell) => (h3.isValidCell(cell) ? formatCell(cell) : cell)));
 
 /**
- * Agrupa las filas de desglose por nombre de unidad, sumando las pérdidas.
- * Ordena de mayor a menor pérdida para que las unidades más castigadas aparezcan primero.
+ * Groups loss rows by unit name and sorts the hardest hit first.
  * @param {Array<{nombre:string, perdidos:number}>} rows
- * @returns {Array<{nombre:string, perdidos:number}>}
  */
 function groupLosses(rows = []) {
   const map = new Map();
@@ -152,228 +155,221 @@ function groupLosses(rows = []) {
   return [...map.values()].sort((a, b) => b.perdidos - a.perdidos);
 }
 
-const groupedAttacker = computed(() => groupLosses(props.battle.desglose?.Atacante));
-const groupedDefender = computed(() => groupLosses(props.battle.desglose?.Milicia));
+const ownRows   = computed(() => groupLosses(props.battle?.desglose?.Atacante));
+const enemyRows = computed(() => groupLosses(props.battle?.desglose?.Milicia));
 
-// ── Sonido (hook preparado) ───────────────────────────────────────────────
-// Para activar: descomenta las líneas y coloca los archivos en /public/sounds/
-// const sounds = { victory: '/sounds/fanfare.mp3', defeat: '/sounds/drums.mp3', draw: '/sounds/neutral.mp3' };
-// function playResultSound(result) { try { new Audio(sounds[result])?.play(); } catch(_) {} }
+// Army attacks: loot = { gold, food, wood }. Conquests: loot = { armyGains: { gold_stored, food_stored } }
+const lootItems = computed(() => {
+  const loot = props.battle?.loot;
+  if (!loot) return [];
+  const src = loot.armyGains
+    ? { gold: loot.armyGains.gold_stored, food: loot.armyGains.food_stored }
+    : loot;
+  return [
+    { key: 'gold', label: 'Oro',    value: src.gold },
+    { key: 'food', label: 'Comida', value: src.food },
+    { key: 'wood', label: 'Madera', value: src.wood },
+  ].filter(item => Number(item.value) > 0);
+});
 
-// ── Tecla Escape ─────────────────────────────────────────────────────────
+// ── Keyboard: Escape closes, focus lands on the close button ──────────────
 const handleEsc = (e) => { if (e.key === 'Escape') emit('close'); };
-watch(() => props.show, (val) => {
+watch(() => props.show, async (val) => {
   if (val) {
     document.addEventListener('keydown', handleEsc);
-    // playResultSound(props.battle?.result);   // ← descomentar para sonido
+    await nextTick();
+    closeBtn.value?.focus();
   } else {
     document.removeEventListener('keydown', handleEsc);
   }
-}, { immediate: false });
+});
 onUnmounted(() => document.removeEventListener('keydown', handleEsc));
 </script>
 
 <style scoped>
-/* ── Transición de entrada ─────────────────────────────────────────────── */
-.bsm-fade-enter-active, .bsm-fade-leave-active { transition: opacity 0.25s ease; }
+.bsm-fade-enter-active, .bsm-fade-leave-active { transition: opacity 0.2s ease; }
 .bsm-fade-enter-from, .bsm-fade-leave-to { opacity: 0; }
+@media (prefers-reduced-motion: reduce) {
+  .bsm-fade-enter-active, .bsm-fade-leave-active { transition: none; }
+}
 
-/* ── Fondo ────────────────────────────────────────────────────────────── */
 .bsm-backdrop {
   position: fixed;
   inset: 0;
-  background: radial-gradient(ellipse at center, rgba(0,0,0,0.55) 0%, rgba(0,0,0,0.82) 100%);
+  z-index: 9999;
   display: flex;
   align-items: center;
   justify-content: center;
-  z-index: 9999;
+  padding: 16px;
+  background: rgba(20, 15, 11, 0.72);
 }
 
-/* ── Caja principal ───────────────────────────────────────────────────── */
+/* The result colour lives in one variable: seal, verdict and top edge */
 .bsm-box {
-  position: relative;
+  --result: var(--bronze-light);
   width: 100%;
-  max-width: 460px;
-  border-radius: 12px;
-  overflow: hidden;
-  font-family: 'Alegreya Sans', 'Segoe UI', sans-serif;
-  box-shadow: 0 0 60px rgba(0,0,0,0.9), 0 0 0 1px rgba(255,255,255,0.06);
-  background: #0d0d14;
+  max-width: 520px;
+  max-height: calc(100vh - 32px);
+  overflow-y: auto;
+  background: var(--umbra);
+  border: 1px solid var(--umbra-line);
+  border-top: 4px solid var(--result);
+  border-radius: 4px;
+  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.55);
+  color: var(--bone);
+  font-family: var(--font-text);
 }
+.bsm-victory { --result: var(--verdigris-text); }
+.bsm-defeat  { --result: var(--minium-text); }
+.bsm-draw    { --result: var(--bronze-light); }
 
-/* ── Gradiente lateral por resultado ──────────────────────────────────── */
-.bsm-victory { border-top: 3px solid #22c55e; box-shadow: 0 0 60px rgba(0,0,0,0.9), 0 0 30px rgba(34,197,94,0.25); }
-.bsm-defeat  { border-top: 3px solid #dc2626; box-shadow: 0 0 60px rgba(0,0,0,0.9), 0 0 30px rgba(220,38,38,0.25); }
-.bsm-draw    { border-top: 3px solid #d97706; box-shadow: 0 0 60px rgba(0,0,0,0.9), 0 0 30px rgba(217,119,6,0.25); }
-
-/* ── Decoraciones laterales ───────────────────────────────────────────── */
-.bsm-deco {
-  position: absolute;
-  top: 18px;
-  font-size: 1.1rem;
-  opacity: 0.25;
-  pointer-events: none;
-  user-select: none;
-}
-.bsm-deco-left  { left: 16px;  transform: scaleX(-1); }
-.bsm-deco-right { right: 16px; }
-
-/* ── Header ───────────────────────────────────────────────────────────── */
+/* ── Verdict ──────────────────────────────────────────────────────────── */
 .bsm-header {
-  text-align: center;
-  padding: 28px 24px 18px;
-  background: linear-gradient(180deg, rgba(255,255,255,0.04) 0%, transparent 100%);
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 22px 24px 18px;
 }
-
-.bsm-crest {
-  font-size: 2.8rem;
-  line-height: 1;
-  margin-bottom: 8px;
-  filter: drop-shadow(0 0 12px currentColor);
+.bsm-seal {
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  width: 56px;
+  height: 56px;
+  border: 2px solid var(--result);
+  border-radius: 50%;
+  color: var(--result);
+  background: var(--umbra-deep);
 }
-
-.bsm-title {
-  font-size: 2rem;
-  font-weight: 900;
-  letter-spacing: 6px;
-  text-transform: uppercase;
-  margin: 0 0 6px;
-  line-height: 1;
-}
-.bsm-title-victory { color: #7cc0ac; text-shadow: 0 0 20px rgba(74,222,128,0.7), 0 0 40px rgba(74,222,128,0.3); }
-.bsm-title-defeat  { color: #e07a63; text-shadow: 0 0 20px rgba(224, 122, 99,0.7), 0 0 40px rgba(224, 122, 99,0.3); }
-.bsm-title-draw    { color: #e2b54a; text-shadow: 0 0 20px rgba(226, 181, 74,0.7),  0 0 40px rgba(226, 181, 74,0.3); }
-
-.bsm-fief {
+.bsm-heading { min-width: 0; }
+.bsm-verdict {
   margin: 0;
-  font-size: 0.8rem;
-  letter-spacing: 3px;
-  text-transform: uppercase;
-  color: #8a7e6c;
-  font-family: 'Alegreya Sans', 'Segoe UI', sans-serif;
-}
-
-/* ── Divisor ──────────────────────────────────────────────────────────── */
-.bsm-divider {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 0 20px;
-  margin: 4px 0 0;
-  color: #4b5563;
-  font-family: 'Alegreya Sans', 'Segoe UI', sans-serif;
-  font-size: 0.65rem;
-  letter-spacing: 2px;
-  text-transform: uppercase;
-}
-.bsm-divider::before, .bsm-divider::after {
-  content: '';
-  flex: 1;
-  height: 1px;
-  background: linear-gradient(90deg, transparent, #2d2d4a);
-}
-.bsm-divider::after { background: linear-gradient(90deg, #2d2d4a, transparent); }
-
-/* ── Tabla ────────────────────────────────────────────────────────────── */
-.bsm-table-wrap { padding: 12px 20px 4px; }
-.bsm-table {
-  width: 100%;
-  border-collapse: collapse;
-  font-family: 'Alegreya Sans', 'Segoe UI', sans-serif;
-  font-size: 0.85rem;
-}
-.bsm-th-unit, .bsm-th-num {
-  padding: 6px 8px;
-  color: #4b5563;
-  font-size: 0.7rem;
-  letter-spacing: 1.5px;
-  text-transform: uppercase;
-  border-bottom: 1px solid #1e1e38;
-  font-weight: 600;
-}
-.bsm-th-num { text-align: center; }
-
-.bsm-td-unit {
-  padding: 8px 8px;
-  color: #d1d5db;
-}
-.bsm-td-num {
-  text-align: center;
-  padding: 8px 8px;
+  font-family: var(--font-text);
+  font-size: 2.1rem;
   font-weight: 700;
+  line-height: 1;
+  color: var(--result);
+}
+.bsm-place {
+  margin: 6px 0 0;
+  font-size: 0.92rem;
+  color: var(--stone);
+}
+
+/* ── Sides ────────────────────────────────────────────────────────────── */
+.bsm-sides {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  border-top: 1px solid var(--umbra-line);
+  border-bottom: 1px solid var(--umbra-line);
+}
+.bsm-side {
+  min-width: 0;
+  padding: 16px 20px 18px;
+  border-left: 3px solid transparent;
+}
+.bsm-side + .bsm-side { border-left-color: var(--minium); }
+.bsm-side-own { border-left-color: var(--verdigris); }
+
+.bsm-side-name {
+  margin: 0 0 6px;
+  font-family: var(--font-text);
   font-size: 0.95rem;
+  font-weight: 500;
+  color: var(--stone);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
-.bsm-table tbody tr { border-bottom: 1px solid #13131f; }
-.bsm-table tbody tr:last-child { border-bottom: none; }
+.bsm-proper { font-family: var(--font-display); font-size: 0.9rem; }
 
-/* Fila sin bajas — gris apagado */
-.bsm-row-zero .bsm-td-unit { color: #3a2e24; }
-
-/* Colores de bajas */
-.bsm-red    { color: #e07a63; }
-.bsm-orange { color: #fb923c; }
-.bsm-zero   { color: #3a2e24; }
-
-/* Fila total */
-.bsm-tfoot td {
-  padding: 8px 8px;
-  border-top: 1px solid #2d2d4a;
-  font-family: 'Alegreya Sans', 'Segoe UI', sans-serif;
-  font-size: 0.7rem;
-  letter-spacing: 1.5px;
-  text-transform: uppercase;
-  color: #4b5563;
-  font-weight: 700;
+.bsm-total {
+  margin: 0 0 12px;
+  font-size: 0.92rem;
+  color: var(--stone);
 }
-.bsm-tfoot .bsm-td-num { font-size: 0.9rem; }
-
-/* ── Resultado final ──────────────────────────────────────────────────── */
-.bsm-outcome {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  margin: 16px 20px 8px;
-  padding: 12px 16px;
-  background: rgba(255,255,255,0.03);
-  border: 1px solid #1e1e38;
-  border-radius: 8px;
-  font-family: 'Alegreya Sans', 'Segoe UI', sans-serif;
-}
-.bsm-outcome-icon { font-size: 1.3rem; flex-shrink: 0; }
-.bsm-outcome-text { font-size: 0.9rem; color: #9b8f7d; font-style: italic; }
-
-/* ── Experiencia ganada ───────────────────────────────────────────────── */
-.bsm-exp {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  margin: 0 20px 12px;
-  padding: 10px 14px;
-  background: rgba(226, 181, 74,0.07);
-  border: 1px solid rgba(226, 181, 74,0.2);
-  border-radius: 8px;
-  font-family: 'Alegreya Sans', 'Segoe UI', sans-serif;
-}
-.bsm-exp-icon { font-size: 1.1rem; flex-shrink: 0; }
-.bsm-exp-text { font-size: 0.88rem; color: #d1d5db; }
-.bsm-exp-text strong { color: #e2b54a; }
-
-/* ── Botón cerrar ─────────────────────────────────────────────────────── */
-.bsm-btn {
+.bsm-total strong {
   display: block;
-  width: calc(100% - 40px);
-  margin: 12px 20px 20px;
-  padding: 11px;
-  background: #111827;
-  border: 1px solid #3a2e24;
-  border-radius: 6px;
-  color: #9b8f7d;
-  font-size: 0.85rem;
-  letter-spacing: 2px;
-  text-transform: uppercase;
-  cursor: pointer;
-  font-family: 'Alegreya Sans', 'Segoe UI', sans-serif;
-  transition: background 0.15s, color 0.15s;
+  font-size: 1.9rem;
+  font-weight: 700;
+  line-height: 1.1;
+  color: var(--bone);
 }
-.bsm-btn:hover { background: #1f2937; color: #e5e7eb; }
+
+.bsm-units {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.bsm-units li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 5px 0;
+  border-top: 1px solid rgba(90, 72, 56, 0.45);
+  font-size: 0.9rem;
+}
+.bsm-unit-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.bsm-unit-loss { flex-shrink: 0; font-weight: 700; }
+.bsm-unit-zero { color: var(--stone); }
+.bsm-unit-zero .bsm-unit-loss { font-weight: 400; font-style: italic; }
+
+/* ── Aftermath ────────────────────────────────────────────────────────── */
+.bsm-aftermath { padding: 16px 24px 4px; }
+.bsm-aftermath:empty { display: none; }
+.bsm-message {
+  margin: 0 0 12px;
+  font-size: 1rem;
+  line-height: 1.45;
+  color: var(--bone);
+}
+.bsm-gains { margin: 0 0 12px; }
+.bsm-gain {
+  display: flex;
+  gap: 12px;
+  padding: 4px 0;
+  font-size: 0.92rem;
+}
+.bsm-gain dt { width: 92px; flex-shrink: 0; color: var(--stone); }
+.bsm-gain dd { margin: 0; display: flex; flex-wrap: wrap; gap: 4px 16px; }
+.bsm-gain strong { color: var(--bone); }
+.bsm-gain strong.bsm-gold { color: var(--gold); }
+
+/* ── Footer ───────────────────────────────────────────────────────────── */
+.bsm-footer {
+  display: flex;
+  justify-content: flex-end;
+  padding: 8px 24px 20px;
+}
+.bsm-btn {
+  min-width: 120px;
+  padding: 9px 22px;
+  background: var(--bronze);
+  border: 1px solid var(--bronze);
+  border-radius: 3px;
+  color: var(--umbra-deep);
+  font-family: var(--font-text);
+  font-size: 0.95rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+.bsm-btn:hover { background: var(--bronze-light); border-color: var(--bronze-light); }
+
+/* ── Mobile: sides stack ──────────────────────────────────────────────── */
+@media (max-width: 480px) {
+  .bsm-backdrop { padding: 8px; align-items: flex-end; }
+  .bsm-header { padding: 18px 18px 14px; }
+  .bsm-seal { width: 46px; height: 46px; }
+  .bsm-verdict { font-size: 1.8rem; }
+  .bsm-sides { grid-template-columns: 1fr; }
+  .bsm-side + .bsm-side { border-top: 1px solid var(--umbra-line); }
+  .bsm-aftermath { padding: 14px 18px 4px; }
+  .bsm-footer { padding: 8px 18px 18px; }
+  .bsm-btn { width: 100%; }
+}
 </style>
