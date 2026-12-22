@@ -1,91 +1,62 @@
 <template>
   <div class="bug-overlay" @click.self="onClose">
-    <div class="bug-panel">
+    <div class="bug" role="dialog" aria-modal="true" aria-labelledby="bug-title">
 
-      <div class="bug-header">
-        <span class="bug-title">🐛 Reportar un error</span>
-        <button class="bug-close" @click="onClose">✕</button>
-      </div>
+      <header class="bug-head">
+        <div>
+          <h2 id="bug-title" class="bug-title">Reportar un error</h2>
+          <p v-if="!submitted" class="bug-sub">Cuéntanos qué ha fallado. Con una captura lo encontramos antes.</p>
+        </div>
+        <button type="button" class="bug-close" @click="onClose" aria-label="Cerrar" v-html="iconSvg('close', 18)"></button>
+      </header>
 
-      <!-- Formulario -->
       <template v-if="!submitted">
         <div class="bug-body">
-          <p class="bug-intro">
-            Describe el problema con el mayor detalle posible. Si puedes, adjunta una captura de pantalla.
-          </p>
-
           <div class="bug-field">
-            <label class="bug-label">Descripción del error <span class="optional">(opcional)</span></label>
-            <textarea
-              v-model="message"
-              class="bug-textarea"
-              placeholder="¿Qué ocurrió? ¿Cuándo? ¿Qué esperabas que pasara?"
-              rows="6"
-              maxlength="2000"
-              :disabled="sending"
-            />
-            <span class="bug-char-count">{{ message.length }} / 2000</span>
+            <label for="bug-msg" class="bug-label">Qué ha pasado</label>
+            <textarea id="bug-msg" ref="textArea" v-model="message" class="bug-textarea" rows="6" maxlength="2000" :disabled="sending"
+              placeholder="Qué estabas haciendo, qué esperabas y qué ocurrió en su lugar."></textarea>
+            <span class="bug-count">{{ message.length }} de 2000</span>
           </div>
 
           <div class="bug-field">
-            <label class="bug-label">Captura de pantalla <span class="optional">(opcional)</span></label>
-            <div
-              class="bug-dropzone"
-              :class="{ 'has-file': imageFile, dragging }"
-              @click="fileInput.click()"
-              @dragover.prevent="dragging = true"
-              @dragleave="dragging = false"
-              @drop.prevent="onDrop"
-            >
-              <template v-if="imageFile">
-                <img :src="imagePreview" class="bug-preview-img" alt="preview" />
-                <button class="bug-remove-img" @click.stop="clearImage">✕</button>
-              </template>
-              <template v-else>
-                <span class="dropzone-icon">📎</span>
-                <span class="dropzone-text">Haz clic o arrastra una imagen aquí</span>
-                <span class="dropzone-hint">JPG, PNG, WebP — máx. 5 MB</span>
-              </template>
+            <span class="bug-label" id="bug-img-label">Captura de pantalla</span>
+            <div v-if="imageFile" class="bug-preview">
+              <img :src="imagePreview" class="bug-preview-img" alt="Captura adjunta" />
+              <button type="button" class="bug-btn bug-btn--quiet bug-btn--sm" @click="clearImage">Quitar la captura</button>
             </div>
-            <input
-              ref="fileInput"
-              type="file"
-              accept="image/*"
-              style="display:none"
-              @change="onFileChange"
-            />
+            <button v-else type="button" class="bug-drop" :class="{ dragging }" aria-labelledby="bug-img-label bug-drop-text"
+              @click="fileInput.click()" @dragover.prevent="dragging = true" @dragleave="dragging = false" @drop.prevent="onDrop">
+              <span id="bug-drop-text" class="bug-drop-text">Elige una imagen o arrástrala aquí</span>
+              <span class="bug-drop-hint">JPG, PNG o WebP, hasta 5 MB</span>
+            </button>
+            <input ref="fileInput" type="file" accept="image/*" class="bug-file" tabindex="-1" aria-hidden="true" @change="onFileChange" />
           </div>
 
-          <p v-if="error" class="bug-error">{{ error }}</p>
+          <p v-if="error" class="bug-error" role="alert">{{ error }}</p>
         </div>
 
-        <div class="bug-footer">
-          <button class="bug-cancel" @click="onClose" :disabled="sending">Cancelar</button>
-          <button
-            class="bug-submit"
-            @click="submit"
-            :disabled="sending || (!message.trim() && !imageFile)"
-          >
-            {{ sending ? 'Enviando…' : 'Enviar reporte' }}
+        <footer class="bug-foot">
+          <button type="button" class="bug-btn bug-btn--quiet" @click="onClose" :disabled="sending">Cancelar</button>
+          <button type="button" class="bug-btn bug-btn--primary" @click="submit" :disabled="sending || (!message.trim() && !imageFile)">
+            {{ sending ? 'Enviando…' : 'Enviar el reporte' }}
           </button>
-        </div>
+        </footer>
       </template>
 
-      <!-- Gracias -->
-      <div v-else class="bug-thanks">
-        <div class="thanks-icon">🏛️</div>
-        <h3>¡Gracias por tu aportación!</h3>
-        <p>Tu reporte ha sido recibido. Cada error que reportas ayuda a mejorar Hispania 210 para toda la comunidad.</p>
-        <button class="bug-submit" @click="onClose" style="margin-top:24px;">Cerrar</button>
+      <div v-else class="bug-thanks" role="status">
+        <h3 class="bug-thanks-title">Reporte enviado</h3>
+        <p>Gracias. Lo revisaremos y, si es un error, lo corregiremos en una próxima versión. Verás el arreglo en Novedades.</p>
+        <button type="button" class="bug-btn bug-btn--primary" @click="onClose">Volver al juego</button>
       </div>
-
     </div>
   </div>
 </template>
 
 <script setup>
-import { ref } from 'vue';
+import { ref, onMounted, onUnmounted, nextTick } from 'vue';
 import axios from 'axios';
+import { iconSvg } from '../utils/icons.js';
 
 const emit = defineEmits(['close']);
 
@@ -97,6 +68,11 @@ const dragging     = ref(false);
 const sending      = ref(false);
 const submitted    = ref(false);
 const error        = ref('');
+const textArea     = ref(null);
+
+const onKey = (e) => { if (e.key === 'Escape') onClose(); };
+onMounted(() => { window.addEventListener('keydown', onKey); nextTick(() => textArea.value?.focus()); });
+onUnmounted(() => window.removeEventListener('keydown', onKey));
 
 function onClose() {
   if (!sending.value) emit('close');
@@ -150,10 +126,10 @@ async function submit() {
     if (data.success) {
       submitted.value = true;
     } else {
-      error.value = data.message || 'Error al enviar el reporte.';
+      error.value = data.message || 'No se pudo enviar el reporte.';
     }
   } catch (err) {
-    error.value = err.response?.data?.message || 'Error de conexión. Inténtalo de nuevo.';
+    error.value = err.response?.data?.message || 'No hay conexión con el servidor. Inténtalo de nuevo.';
   } finally {
     sending.value = false;
   }
@@ -162,233 +138,72 @@ async function submit() {
 
 <style scoped>
 .bug-overlay {
-  position: fixed;
-  inset: 0;
-  z-index: 9500;
-  background: rgba(0,0,0,0.6);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 24px;
+  position: fixed; inset: 0; z-index: 9600;
+  display: flex; align-items: center; justify-content: center;
+  padding: 24px; background: rgba(20, 15, 11, 0.72);
 }
-
-.bug-panel {
-  background: #16120a;
-  border: 1px solid rgba(201,168,76,0.3);
-  border-radius: 8px;
-  width: 100%;
-  max-width: 560px;
-  display: flex;
-  flex-direction: column;
-  box-shadow: 0 16px 60px rgba(0,0,0,0.7);
-  overflow: hidden;
+.bug {
+  display: flex; flex-direction: column; width: 100%; max-width: 540px; max-height: min(90vh, 820px);
+  background: var(--umbra); border: 1px solid var(--umbra-line); border-top: 3px solid var(--bronze); border-radius: 4px;
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.6);
+  font-family: var(--font-text); color: var(--bone); font-variant-numeric: lining-nums;
 }
-
-.bug-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 14px 20px;
-  background: #1c1710;
-  border-bottom: 1px solid rgba(201,168,76,0.2);
-  flex-shrink: 0;
-}
-
-.bug-title {
-  font-family: 'Cinzel', 'Georgia', serif;
-  font-size: 0.95rem;
-  color: #b8863b;
-  letter-spacing: 1px;
-}
-
+.bug-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; padding: 18px 22px 14px; border-bottom: 1px solid var(--umbra-line); }
+.bug-title { margin: 0; font-family: var(--font-display); font-size: 1.3rem; font-weight: 600; color: var(--bone); }
+.bug-sub { margin: 4px 0 0; color: var(--stone); }
 .bug-close {
-  background: none;
-  border: none;
-  color: #5a4a30;
-  font-size: 1rem;
-  cursor: pointer;
-  padding: 4px 8px;
-  border-radius: 4px;
-  transition: color 0.15s;
+  display: grid; place-items: center; width: 34px; height: 34px; flex-shrink: 0; padding: 0;
+  background: none; border: 1px solid var(--umbra-line); border-radius: 3px; color: var(--stone); cursor: pointer;
 }
-.bug-close:hover { color: #b8863b; }
+.bug-close:hover { color: var(--bone); border-color: var(--bronze); }
+.bug-body { padding: 16px 22px; overflow-y: auto; display: flex; flex-direction: column; gap: 16px; }
 
-.bug-body {
-  padding: 24px 28px;
-  display: flex;
-  flex-direction: column;
-  gap: 20px;
-}
-
-.bug-intro {
-  font-family: 'Alegreya Sans', 'Segoe UI', sans-serif;
-  font-size: 0.88rem;
-  color: #8a7a58;
-  line-height: 1.6;
-  margin: 0;
-}
-
-.bug-field {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  position: relative;
-}
-
-.bug-label {
-  font-family: 'Cinzel', sans-serif;
-  font-size: 0.72rem;
-  letter-spacing: 1.5px;
-  color: #a09070;
-  text-transform: uppercase;
-}
-
-.required { color: #e07a63; }
-.optional  { color: #5a4a30; font-style: italic; text-transform: none; letter-spacing: 0; font-size: 0.78rem; }
-
+.bug-field { display: flex; flex-direction: column; gap: 6px; }
+.bug-label { font-weight: 700; color: var(--bone); }
 .bug-textarea {
-  background: rgba(0,0,0,0.3);
-  border: 1px solid rgba(201,168,76,0.2);
-  border-radius: 5px;
-  color: #d4c4a0;
-  font-family: 'Alegreya Sans', 'Segoe UI', sans-serif;
-  font-size: 0.92rem;
-  line-height: 1.6;
-  padding: 12px 14px;
-  resize: vertical;
-  transition: border-color 0.15s;
-  min-height: 130px;
+  resize: vertical; min-height: 120px; padding: 10px 12px; line-height: 1.5;
+  background: var(--umbra-deep); border: 1px solid var(--umbra-line); border-radius: 3px;
+  font-family: var(--font-text); font-size: 1rem; color: var(--bone);
 }
-.bug-textarea:focus { outline: none; border-color: rgba(201,168,76,0.5); }
-.bug-textarea:disabled { opacity: 0.5; }
+.bug-textarea::placeholder { color: var(--stone); opacity: 0.8; }
+.bug-textarea:focus { outline: 2px solid var(--bronze); outline-offset: 1px; border-color: var(--bronze); }
+.bug-count { align-self: flex-end; font-size: 0.84rem; color: var(--stone); }
 
-.bug-char-count {
-  font-size: 0.7rem;
-  color: #5a4a30;
-  text-align: right;
-  font-family: 'Alegreya Sans', 'Segoe UI', sans-serif;
+.bug-file { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+.bug-drop {
+  display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 22px 16px;
+  background: var(--umbra-deep); border: 1px dashed var(--umbra-line); border-radius: 4px; cursor: pointer;
+  font-family: var(--font-text);
 }
+.bug-drop:hover, .bug-drop.dragging { border-color: var(--bronze); }
+.bug-drop.dragging { background: var(--umbra-light); }
+.bug-drop-text { color: var(--bronze-light); font-weight: 700; font-size: 1rem; }
+.bug-drop-hint { color: var(--stone); font-size: 0.86rem; }
+.bug-preview { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
+.bug-preview-img { max-width: 100%; max-height: 220px; border: 1px solid var(--umbra-line); border-radius: 3px; }
 
-/* Dropzone */
-.bug-dropzone {
-  border: 1px dashed rgba(201,168,76,0.3);
-  border-radius: 5px;
-  padding: 20px;
-  text-align: center;
-  cursor: pointer;
-  transition: border-color 0.15s, background 0.15s;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 6px;
-  min-height: 90px;
-  justify-content: center;
-  position: relative;
+.bug-error { margin: 0; color: var(--minium-text); }
+.bug-foot { display: flex; justify-content: flex-end; gap: 8px; padding: 14px 22px 18px; border-top: 1px solid var(--umbra-line); }
+
+.bug-thanks { padding: 22px; display: flex; flex-direction: column; align-items: flex-start; gap: 10px; }
+.bug-thanks-title { margin: 0; font-family: var(--font-text); font-size: 1.1rem; font-weight: 700; color: var(--verdigris-text); }
+.bug-thanks p { margin: 0 0 8px; line-height: 1.55; color: var(--bone); max-width: 60ch; }
+
+.bug-btn {
+  display: inline-flex; align-items: center; justify-content: center; padding: 8px 16px;
+  background: none; border: 1px solid var(--bronze); border-radius: 3px; cursor: pointer; white-space: nowrap;
+  font-family: var(--font-text); font-size: 0.95rem; font-weight: 700; color: var(--bronze-light);
 }
-.bug-dropzone:hover,
-.bug-dropzone.dragging { border-color: rgba(201,168,76,0.6); background: rgba(201,168,76,0.04); }
-.bug-dropzone.has-file { border-style: solid; padding: 8px; }
+.bug-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+.bug-btn--sm { padding: 4px 10px; font-size: 0.88rem; }
+.bug-btn--primary { background: var(--bronze); color: var(--umbra-deep); }
+.bug-btn--primary:hover:not(:disabled) { background: var(--bronze-light); }
+.bug-btn--quiet { border-color: var(--umbra-line); color: var(--stone); font-weight: 500; }
+.bug-btn--quiet:hover:not(:disabled) { color: var(--bone); border-color: var(--bronze); }
+.bug-close:focus-visible, .bug-btn:focus-visible, .bug-drop:focus-visible { outline: 2px solid var(--bronze-light); outline-offset: 2px; }
 
-.dropzone-icon { font-size: 1.5rem; }
-.dropzone-text { font-size: 0.85rem; color: #a09070; font-family: 'Alegreya Sans', 'Segoe UI', sans-serif; }
-.dropzone-hint { font-size: 0.72rem; color: #5a4a30; font-family: 'Alegreya Sans', 'Segoe UI', sans-serif; }
-
-.bug-preview-img {
-  max-height: 160px;
-  max-width: 100%;
-  border-radius: 4px;
-  object-fit: contain;
-}
-
-.bug-remove-img {
-  position: absolute;
-  top: 6px;
-  right: 6px;
-  background: rgba(0,0,0,0.7);
-  border: none;
-  color: #e07a63;
-  border-radius: 50%;
-  width: 22px;
-  height: 22px;
-  cursor: pointer;
-  font-size: 0.7rem;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.bug-error {
-  font-size: 0.82rem;
-  color: #e07a63;
-  font-family: 'Alegreya Sans', 'Segoe UI', sans-serif;
-  margin: 0;
-}
-
-/* Footer */
-.bug-footer {
-  display: flex;
-  gap: 10px;
-  justify-content: flex-end;
-  padding: 16px 28px;
-  border-top: 1px solid rgba(201,168,76,0.15);
-  background: #110e07;
-}
-
-.bug-cancel {
-  background: none;
-  border: 1px solid rgba(201,168,76,0.2);
-  border-radius: 5px;
-  color: #8a7a58;
-  font-family: 'Cinzel', serif;
-  font-size: 0.78rem;
-  letter-spacing: 1px;
-  padding: 8px 20px;
-  cursor: pointer;
-  transition: border-color 0.15s, color 0.15s;
-}
-.bug-cancel:hover:not(:disabled) { border-color: rgba(201,168,76,0.4); color: #b8863b; }
-.bug-cancel:disabled { opacity: 0.4; cursor: not-allowed; }
-
-.bug-submit {
-  background: rgba(201,168,76,0.12);
-  border: 1px solid rgba(201,168,76,0.5);
-  border-radius: 5px;
-  color: #f4e8a0;
-  font-family: 'Cinzel', serif;
-  font-size: 0.78rem;
-  letter-spacing: 1px;
-  padding: 8px 24px;
-  cursor: pointer;
-  transition: background 0.15s;
-}
-.bug-submit:hover:not(:disabled) { background: rgba(201,168,76,0.22); }
-.bug-submit:disabled { opacity: 0.4; cursor: not-allowed; }
-
-/* Thanks */
-.bug-thanks {
-  padding: 48px 28px;
-  text-align: center;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 12px;
-}
-
-.thanks-icon { font-size: 3rem; }
-
-.bug-thanks h3 {
-  font-family: 'Cinzel', 'Georgia', serif;
-  color: #f4e8a0;
-  font-size: 1.1rem;
-  margin: 0;
-}
-
-.bug-thanks p {
-  font-family: 'Alegreya Sans', 'Segoe UI', sans-serif;
-  color: #a09070;
-  font-size: 0.9rem;
-  line-height: 1.7;
-  max-width: 380px;
-  margin: 0;
+@media (max-width: 560px) {
+  .bug-overlay { padding: 0; }
+  .bug { max-height: 100%; height: 100%; border-radius: 0; }
 }
 </style>

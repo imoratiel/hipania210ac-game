@@ -1,167 +1,97 @@
 <template>
-  <div class="game-overlay fuero-overlay" @click.self="$emit('close')">
-    <div class="fuero-container">
+  <div class="fro-overlay" @click.self="$emit('close')">
+    <div class="fro" role="dialog" aria-modal="true" aria-labelledby="fro-title">
 
-      <!-- Header -->
-      <div class="fuero-header">
-        <div class="fuero-header-left">
-          <span class="fuero-icon">📜</span>
-          <div>
-            <h2 class="fuero-title">Edictos</h2>
-            <p class="fuero-subtitle">{{ fiefName || h3_index }}</p>
-          </div>
+      <header class="fro-head">
+        <div>
+          <h2 id="fro-title" class="fro-title">Edictos</h2>
+          <p class="fro-sub">{{ fiefName || formatCell(h3_index) }}</p>
         </div>
-        <button class="fuero-close" @click="$emit('close')" title="Cerrar">✕</button>
-      </div>
+        <button type="button" class="fro-close" @click="$emit('close')" aria-label="Cerrar" v-html="iconSvg('close', 18)"></button>
+      </header>
 
-      <!-- Loading state -->
-      <div v-if="loading" class="fuero-loading">
-        <div class="fuero-spinner"></div>
-        <p>Consultando los registros del territorio...</p>
-      </div>
+      <div class="fro-body">
+        <p v-if="loading" class="fro-state">Consultando los registros del territorio…</p>
 
-      <!-- Error state -->
-      <div v-else-if="error" class="fuero-error">
-        <p>⚠️ {{ error }}</p>
-        <button class="fuero-btn fuero-btn-secondary" @click="fetchLaws">Reintentar</button>
-      </div>
+        <div v-else-if="error" class="fro-state fro-state--err">
+          <p>{{ error }}</p>
+          <button type="button" class="fro-btn fro-btn--quiet fro-btn--sm" @click="fetchLaws">Reintentar</button>
+        </div>
 
-      <!-- CASE A: Fief already belongs to a division -->
-      <div v-else-if="lawsData && lawsData.has_division" class="fuero-body">
-        <div class="fuero-division-card">
-          <div class="division-rank-badge">{{ lawsData.division.rank.territory_name }}</div>
-          <h3 class="division-name">{{ lawsData.division.name }}</h3>
+        <!-- A: the fief already belongs to a division -->
+        <template v-else-if="lawsData && lawsData.has_division">
+          <section class="fro-card">
+            <span class="fro-rank">{{ lawsData.division.rank.territory_name }}</span>
+            <h3 class="fro-name">{{ lawsData.division.name }}</h3>
+            <dl class="fro-facts">
+              <div><dt>Título</dt><dd>{{ lawsData.division.rank.title_male }}</dd></div>
+              <div><dt>Capital</dt><dd>{{ formatCell(lawsData.division.capital_h3) }}</dd></div>
+              <div><dt>Territorios</dt><dd>{{ lawsData.division.fief_count }} de {{ lawsData.division.rank.max_fiefs_limit }}</dd></div>
+            </dl>
+          </section>
 
-          <div class="division-stats">
-            <div class="division-stat">
-              <span class="stat-label">Titulo nobiliario</span>
-              <span class="stat-value">{{ lawsData.division.rank.title_male }}</span>
+          <section class="fro-section">
+            <div class="fro-tax-head">
+              <label for="fro-tax" class="fro-label">{{ taxLabel }} de la comarca</label>
+              <span class="fro-tax-value">{{ divisionTaxRate }}%</span>
             </div>
-            <div class="division-stat">
-              <span class="stat-label">Capital</span>
-              <span class="stat-value stat-mono">{{ lawsData.division.capital_h3 }}</span>
+            <input id="fro-tax" v-model.number="divisionTaxRate" type="range" min="1" max="15" step="1" class="fro-range" :style="{ '--fill': taxFill }" />
+            <div class="fro-range-ends"><span>1%</span><span>15%</span></div>
+            <div class="fro-row">
+              <button type="button" class="fro-btn fro-btn--primary" :disabled="taxSaving" @click="saveTax">
+                {{ taxSaving ? 'Guardando…' : `Guardar ${taxLabel.toLowerCase()}` }}
+              </button>
+              <p v-if="taxMsg" class="fro-msg" :class="taxMsg.type === 'error' ? 'is-err' : 'is-ok'" role="status">{{ taxMsg.text }}</p>
             </div>
-            <div class="division-stat">
-              <span class="stat-label">Territorios</span>
-              <span class="stat-value">{{ lawsData.division.fief_count }} / {{ lawsData.division.rank.max_fiefs_limit }}</span>
-            </div>
-          </div>
+          </section>
 
-        </div>
+          <p class="fro-note">Este territorio forma parte de <strong>{{ lawsData.division.name }}</strong> y se rige por los edictos que proclamó su señor.</p>
+          <p class="fro-note">En una comarca cada territorio puede aportar hasta <strong>400 reclutas</strong> (200 si está suelto) y la felicidad sube un <strong>10%</strong>.</p>
+        </template>
 
-        <!-- Tax rate slider -->
-        <div class="fuero-tax-section">
-          <div class="fuero-tax-header">
-            <span class="fuero-label">{{ taxLabel }} de la Comarca</span>
-            <span class="fuero-tax-value">{{ divisionTaxRate }}%</span>
-          </div>
-          <input
-            v-model.number="divisionTaxRate"
-            type="range" min="1" max="15" step="1"
-            class="fuero-tax-slider"
-          />
-          <div class="fuero-tax-hints">
-            <span>1% — Mínimo</span>
-            <span>15% — Máximo</span>
-          </div>
-          <div v-if="taxMsg" class="fuero-result" :class="taxMsg.type">{{ taxMsg.text }}</div>
-          <button class="fuero-btn fuero-btn-primary fuero-btn-sm" :disabled="taxSaving" @click="saveTax">
-            {{ taxSaving ? 'Guardando...' : `Aplicar ${taxLabel}` }}
-          </button>
-        </div>
-
-        <div class="fuero-info-note">
-          <span>🏰</span>
-          <span>Este territorio forma parte del <strong>{{ lawsData.division.name }}</strong>. Los edictos que rigen este territorio han sido proclamados por su señor.</span>
-        </div>
-
-        <div class="fuero-info-note fuero-info-recruit">
-          <span>&#x2694;&#xFE0F;</span>
-          <span>Los territorios de la Comarca permiten reclutar hasta <strong>400 hab.</strong> por territorio. Los territorios libres solo hasta <strong>200 hab.</strong> La felicidad aumenta un <strong>+10%</strong>.</span>
-        </div>
-      </div>
-
-      <!-- CASE B: Free fief — can found a division -->
-      <div v-else-if="lawsData && !lawsData.has_division" class="fuero-body">
-
-        <!-- Not enough contiguous fiefs warning -->
-        <div v-if="!lawsData.can_found" class="fuero-warn">
-          <p>⚠️ Necesitas al menos <strong>{{ lawsData.rank.min_fiefs_required }}</strong> territorios contiguos libres para fundar un {{ lawsData.rank.territory_name }}. Tienes {{ lawsData.contiguous_fiefs.length }} conquistados.</p>
-        </div>
-
-        <template v-else>
-          <!-- Rank info -->
-          <div class="fuero-rank-banner">
-            <div class="rank-banner-icon">⚜️</div>
-            <div>
-              <p class="rank-banner-title">Emitir edicto para el <strong>{{ lawsData.suggested_name }}</strong></p>
-              <p class="rank-banner-sub">Maximo {{ lawsData.rank.max_fiefs_limit }} territorios por {{ lawsData.rank.territory_name }}</p>
-            </div>
-          </div>
-
-          <!-- Fief count summary -->
-          <div class="fuero-fiefs-summary">
-            <span class="fiefs-count-badge">{{ selectedFiefs.size }}</span>
-            <span>El nuevo {{ lawsData.rank.territory_name }} constara de <strong>{{ selectedFiefs.size }} territorios</strong></span>
-          </div>
-
-          <!-- Editable division name -->
-          <div class="fuero-name-field">
-            <label class="fuero-label">Nombre de la Comarca</label>
-            <div class="fuero-name-input-row">
-              <input
-                v-model="customName"
-                type="text"
-                maxlength="100"
-                class="fuero-name-input"
-                placeholder="Nombre de la Comarca..."
-                @blur="refreshProposedName"
-              />
-              <button
-                class="fuero-btn fuero-btn-secondary fuero-btn-sm"
-                :disabled="nameProposing"
-                @click="refreshProposedName"
-                title="Verificar disponibilidad del nombre"
-              >{{ nameProposing ? '...' : '✓' }}</button>
-            </div>
-          </div>
-
-          <!-- Noble title preview -->
-          <div class="fuero-name-preview">
-            <span class="fuero-label">Tu titulo</span>
-            <span class="fuero-name-value">Ahora seras {{ nobleArticle }} {{ nobleTitle }} {{ nameGenitivo }}</span>
-          </div>
-
-          <!-- Validation error -->
-          <p v-if="selectedFiefs.size < lawsData.rank.min_fiefs_required" class="fuero-error-inline">
-            ⚠️ No hay suficientes territorios contiguos ({{ selectedFiefs.size }}/{{ lawsData.rank.min_fiefs_required }}).
+        <!-- B: free fief, a division can be founded -->
+        <template v-else-if="lawsData && !lawsData.has_division">
+          <p v-if="!lawsData.can_found" class="fro-note fro-note--warn">
+            Para fundar el rango de {{ lawsData.rank.territory_name }} hacen falta
+            <strong>{{ lawsData.rank.min_fiefs_required }} territorios contiguos</strong> que no estén ya en una comarca. Ahora tienes {{ lawsData.contiguous_fiefs.length }}.
           </p>
 
-          <!-- Result message -->
-          <div v-if="resultMsg" class="fuero-result" :class="resultMsg.type">
-            {{ resultMsg.text }}
-          </div>
+          <template v-else>
+            <section class="fro-card">
+              <span class="fro-rank">{{ lawsData.rank.territory_name }} por proclamar</span>
+              <h3 class="fro-name">{{ customName || lawsData.suggested_name }}</h3>
+              <p class="fro-card-note">
+                Ahora serás {{ nobleArticle }} {{ nobleTitle }} {{ nameGenitivo }}.
+                Tendrá <strong>{{ selectedFiefs.size }} territorios</strong>, marcados en el mapa (máximo {{ lawsData.rank.max_fiefs_limit }}).
+              </p>
+            </section>
 
-          <!-- Recruitment cap note -->
-          <div class="fuero-info-note fuero-info-recruit">
-            <span>&#x2694;&#xFE0F;</span>
-            <span>Crear una comarca sube el límite de reclutamiento por territorio de <strong>200</strong> a <strong>400 hab.</strong> y aumenta la felicidad un <strong>+10%</strong>.</span>
-          </div>
+            <div class="fro-section">
+              <label for="fro-name" class="fro-label">Nombre</label>
+              <div class="fro-row">
+                <input id="fro-name" v-model="customName" type="text" maxlength="100" class="fro-input"
+                  placeholder="Nombre" @blur="refreshProposedName" />
+                <button type="button" class="fro-btn fro-btn--quiet" :disabled="nameProposing" @click="refreshProposedName">
+                  {{ nameProposing ? 'Comprobando…' : 'Comprobar nombre' }}
+                </button>
+              </div>
+            </div>
 
-          <!-- Confirm button -->
-          <div class="fuero-footer">
-            <button
-              class="fuero-btn fuero-btn-primary"
-              :disabled="proclaiming || selectedFiefs.size < lawsData.rank.min_fiefs_required"
-              @click="proclaim"
-            >
-              <span v-if="proclaiming">Proclamando...</span>
-              <span v-else>⚜️ Proclamar {{ lawsData.rank.territory_name }} ({{ selectedFiefs.size }}/{{ lawsData.rank.min_fiefs_required }} territorios)</span>
-            </button>
-          </div>
+            <p v-if="selectedFiefs.size < lawsData.rank.min_fiefs_required" class="fro-msg is-err">
+              Faltan territorios contiguos: tienes {{ selectedFiefs.size }} de {{ lawsData.rank.min_fiefs_required }}.
+            </p>
+            <p v-if="resultMsg" class="fro-msg" :class="resultMsg.type === 'error' ? 'is-err' : 'is-ok'" role="status">{{ resultMsg.text }}</p>
+
+            <p class="fro-note">Crear una comarca sube el límite de reclutamiento de cada territorio de <strong>200 a 400</strong> y la felicidad un <strong>10%</strong>.</p>
+
+            <div class="fro-foot">
+              <button type="button" class="fro-btn fro-btn--primary" :disabled="proclaiming || selectedFiefs.size < lawsData.rank.min_fiefs_required" @click="proclaim">
+                {{ proclaiming ? 'Proclamando…' : `Proclamar ${customName.trim() || lawsData.suggested_name}` }}
+              </button>
+            </div>
+          </template>
         </template>
       </div>
-
     </div>
   </div>
 </template>
@@ -170,6 +100,8 @@
 import { ref, computed, onMounted, onBeforeUnmount } from 'vue';
 import { getTerritoryLaws, proclaimDivision, proposeDivisionName, updateDivisionTax } from '@/services/mapApi.js';
 import { getTaxLabel } from '@/utils/culturalLabels.js';
+import { cellToLatLng } from 'h3-js';
+import { iconSvg } from '../utils/icons.js';
 
 const props = defineProps({
   h3_index: { type: String, required: true },
@@ -190,6 +122,15 @@ const nameProposing = ref(false);
 const divisionTaxRate = ref(10);
 const taxSaving = ref(false);
 const taxMsg = ref(null);
+
+/** H3 cell → "44.39° N, 4.41° W" */
+function formatCell(h3) {
+  try {
+    const [lat, lng] = cellToLatLng(h3);
+    return `${Math.abs(lat).toFixed(2)}° ${lat >= 0 ? 'N' : 'S'}, ${Math.abs(lng).toFixed(2)}° ${lng >= 0 ? 'E' : 'O'}`;
+  } catch { return h3; }
+}
+const taxFill = computed(() => `${((divisionTaxRate.value - 1) / 14) * 100}%`);
 
 // ─── Computed ─────────────────────────────────────────────────────────────────
 
@@ -239,7 +180,7 @@ async function fetchLaws() {
       emitHighlights();
     }
   } catch (err) {
-    error.value = err?.response?.data?.message || 'Error al consultar los registros del territorio.';
+    error.value = err?.response?.data?.message || 'No se pudieron consultar los registros del territorio.';
   } finally {
     loading.value = false;
   }
@@ -258,9 +199,9 @@ async function saveTax() {
   taxMsg.value = null;
   try {
     await updateDivisionTax(lawsData.value.division.id, divisionTaxRate.value);
-    taxMsg.value = { type: 'success', text: `Tasa actualizada: ${divisionTaxRate.value}%` };
+    taxMsg.value = { type: 'success', text: `Guardado: ${divisionTaxRate.value}% desde la próxima recaudación.` };
   } catch (err) {
-    taxMsg.value = { type: 'error', text: err?.response?.data?.message || 'Error al guardar la tasa.' };
+    taxMsg.value = { type: 'error', text: err?.response?.data?.message || 'No se pudo guardar la tasa.' };
   } finally {
     taxSaving.value = false;
   }
@@ -297,9 +238,9 @@ async function proclaim() {
       name: customName.value.trim() || undefined,
     });
 
-    let text = `¡${data.division.name} proclamado con ${data.division.fief_count} territorios!`;
+    let text = `${data.division.name} queda proclamado con ${data.division.fief_count} territorios.`;
     if (data.name_changed) {
-      text += ` (El nombre "${data.original_name}" ya estaba en uso — se asignó "${data.division.name}" automáticamente.)`;
+      text += ` El nombre «${data.original_name}» ya existía, así que se le ha dado «${data.division.name}».`;
     }
 
     resultMsg.value = { type: 'success', text };
@@ -308,7 +249,7 @@ async function proclaim() {
   } catch (err) {
     resultMsg.value = {
       type: 'error',
-      text: err?.response?.data?.message || 'Error al proclamar la division.',
+      text: err?.response?.data?.message || 'No se pudo proclamar la comarca.',
     };
   } finally {
     proclaiming.value = false;
@@ -333,437 +274,85 @@ onBeforeUnmount(() => {
 </script>
 
 <style scoped>
-.fuero-overlay {
-  position: fixed;
-  inset: 0;
-  background: rgba(0, 0, 0, 0.75);
-  z-index: 3000;
-  display: flex;
-  align-items: center;
-  justify-content: center;
+/* Light scrim: the fiefs of the new division are highlighted on the map behind */
+.fro-overlay {
+  position: fixed; inset: 0; z-index: 3000;
+  display: flex; align-items: center; justify-content: center;
+  padding: 24px; background: rgba(20, 15, 11, 0.4);
 }
-
-.fuero-container {
-  background: linear-gradient(160deg, #1a1208 0%, #0f0a04 100%);
-  border: 1px solid #b8863b;
-  border-radius: 10px;
-  width: min(640px, 96vw);
-  max-height: 88vh;
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-  box-shadow: 0 24px 60px rgba(0,0,0,0.7), 0 0 0 1px rgba(184, 134, 59,0.15);
+.fro {
+  display: flex; flex-direction: column; width: 100%; max-width: 560px; max-height: min(88vh, 820px);
+  background: var(--umbra); border: 1px solid var(--umbra-line); border-top: 3px solid var(--minium); border-radius: 4px;
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.6);
+  font-family: var(--font-text); color: var(--bone); font-variant-numeric: lining-nums;
 }
-
-/* Header */
-.fuero-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 18px 24px;
-  border-bottom: 1px solid rgba(184, 134, 59,0.3);
-  background: rgba(184, 134, 59,0.06);
-  flex-shrink: 0;
+.fro-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; padding: 18px 22px 14px; border-bottom: 1px solid var(--umbra-line); }
+.fro-title { margin: 0; font-family: var(--font-display); font-size: 1.3rem; font-weight: 600; color: var(--bone); }
+.fro-sub { margin: 2px 0 0; color: var(--stone); }
+.fro-close {
+  display: grid; place-items: center; width: 34px; height: 34px; flex-shrink: 0; padding: 0;
+  background: none; border: 1px solid var(--umbra-line); border-radius: 3px; color: var(--stone); cursor: pointer;
 }
+.fro-close:hover { color: var(--bone); border-color: var(--bronze); }
+.fro-body { padding: 16px 22px 22px; overflow-y: auto; display: flex; flex-direction: column; gap: 16px; }
+.fro-state { margin: 0; padding: 14px 16px; border: 1px dashed var(--umbra-line); border-radius: 4px; color: var(--stone); }
+.fro-state--err { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; color: var(--minium-text); border-color: var(--minium); }
+.fro-state--err p { margin: 0; }
 
-.fuero-header-left {
-  display: flex;
-  align-items: center;
-  gap: 14px;
+.fro-card { display: flex; flex-direction: column; gap: 6px; padding: 14px 16px; background: var(--umbra-deep); border: 1px solid var(--umbra-line); border-left: 3px solid var(--minium); border-radius: 3px; }
+.fro-rank { color: var(--minium-text); font-size: 0.9rem; font-weight: 700; }
+.fro-name { margin: 0; font-family: var(--font-display); font-size: 1.35rem; font-weight: 600; line-height: 1.2; color: var(--bone); }
+.fro-card-note { margin: 0; color: var(--stone); line-height: 1.5; }
+.fro-card-note strong { color: var(--bone); }
+.fro-facts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin: 6px 0 0; }
+.fro-facts dt { font-size: 0.86rem; color: var(--stone); }
+.fro-facts dd { margin: 0; font-weight: 700; }
+
+.fro-section { display: flex; flex-direction: column; gap: 8px; }
+.fro-label { font-weight: 700; color: var(--bone); }
+.fro-tax-head { display: flex; justify-content: space-between; align-items: baseline; }
+.fro-tax-value { font-size: 1.4rem; font-weight: 700; color: var(--gold); font-variant-numeric: tabular-nums; }
+.fro-range {
+  -webkit-appearance: none; appearance: none; width: 100%; height: 6px; margin: 6px 0 0; border-radius: 3px; cursor: pointer;
+  background: linear-gradient(to right, var(--bronze) 0 var(--fill), var(--umbra-deep) var(--fill) 100%);
 }
+.fro-range::-webkit-slider-thumb { -webkit-appearance: none; width: 18px; height: 18px; border-radius: 50%; background: var(--bone); border: 2px solid var(--umbra-deep); box-shadow: 0 0 0 1px var(--umbra-line); }
+.fro-range::-moz-range-thumb { width: 16px; height: 16px; border-radius: 50%; background: var(--bone); border: 2px solid var(--umbra-deep); }
+.fro-range:focus-visible { outline: 2px solid var(--bronze-light); outline-offset: 4px; }
+.fro-range-ends { display: flex; justify-content: space-between; font-size: 0.84rem; color: var(--stone); }
+.fro-range-ends span { color: var(--stone); }
 
-.fuero-icon {
-  font-size: 2rem;
-  line-height: 1;
+.fro-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.fro-input {
+  flex: 1; min-width: 180px; padding: 8px 12px; background: var(--umbra-deep); border: 1px solid var(--umbra-line); border-radius: 3px;
+  font-family: var(--font-text); font-size: 1rem; color: var(--bone);
 }
+.fro-input:focus { outline: 2px solid var(--bronze); outline-offset: 1px; border-color: var(--bronze); }
 
-.fuero-title {
-  font-size: 1.25rem;
-  font-weight: 700;
-  color: #e9dcc4;
-  margin: 0 0 2px;
+.fro-note { margin: 0; padding: 10px 14px; background: var(--umbra-deep); border-left: 3px solid var(--umbra-line); color: var(--stone); line-height: 1.5; }
+.fro-note strong { color: var(--bone); }
+.fro-note--warn { border-left-color: var(--bronze); }
+.fro-msg { margin: 0; }
+.fro-msg.is-ok { color: var(--verdigris-text); }
+.fro-msg.is-err { color: var(--minium-text); }
+.fro-foot { display: flex; justify-content: flex-end; }
+
+.fro-btn {
+  display: inline-flex; align-items: center; justify-content: center; padding: 8px 16px;
+  background: none; border: 1px solid var(--bronze); border-radius: 3px; cursor: pointer; white-space: nowrap;
+  font-family: var(--font-text); font-size: 0.95rem; font-weight: 700; color: var(--bronze-light);
 }
+.fro-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+.fro-btn--sm { padding: 4px 10px; font-size: 0.88rem; }
+.fro-btn--primary { background: var(--bronze); color: var(--umbra-deep); }
+.fro-btn--primary:hover:not(:disabled) { background: var(--bronze-light); }
+.fro-btn--quiet { border-color: var(--umbra-line); color: var(--stone); font-weight: 500; }
+.fro-btn--quiet:hover:not(:disabled) { color: var(--bone); border-color: var(--bronze); }
+.fro-close:focus-visible, .fro-btn:focus-visible { outline: 2px solid var(--bronze-light); outline-offset: 2px; }
 
-.fuero-subtitle {
-  font-size: 0.8rem;
-  color: #8a7a5a;
-  margin: 0;
-  font-family: monospace;
-}
-
-.fuero-close {
-  background: rgba(184, 134, 59,0.1);
-  border: 1px solid rgba(184, 134, 59,0.3);
-  color: #b8863b;
-  border-radius: 6px;
-  width: 32px;
-  height: 32px;
-  cursor: pointer;
-  font-size: 1rem;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  transition: all 0.15s;
-}
-.fuero-close:hover {
-  background: rgba(184, 134, 59,0.25);
-}
-
-/* Body */
-.fuero-body {
-  overflow-y: auto;
-  padding: 24px;
-  display: flex;
-  flex-direction: column;
-  gap: 20px;
-}
-
-/* Loading */
-.fuero-loading {
-  padding: 48px 24px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 16px;
-  color: #8a7a5a;
-}
-
-.fuero-spinner {
-  width: 36px;
-  height: 36px;
-  border: 3px solid rgba(184, 134, 59,0.2);
-  border-top-color: #b8863b;
-  border-radius: 50%;
-  animation: spin 0.8s linear infinite;
-}
-
-@keyframes spin { to { transform: rotate(360deg); } }
-
-/* Error */
-.fuero-error {
-  padding: 24px;
-  text-align: center;
-  color: #e07a63;
-}
-
-.fuero-error-inline {
-  color: #e07a63;
-  font-size: 0.85rem;
-  margin: 0;
-}
-
-/* Division card (Case A) */
-.fuero-division-card {
-  background: rgba(184, 134, 59,0.07);
-  border: 1px solid rgba(184, 134, 59,0.25);
-  border-radius: 8px;
-  padding: 20px;
-}
-
-.division-rank-badge {
-  display: inline-block;
-  background: rgba(184, 134, 59,0.2);
-  border: 1px solid rgba(184, 134, 59,0.5);
-  color: #b8863b;
-  font-size: 0.72rem;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
-  padding: 3px 10px;
-  border-radius: 20px;
-  margin-bottom: 10px;
-}
-
-.division-name {
-  font-size: 1.5rem;
-  font-weight: 700;
-  color: #e9dcc4;
-  margin: 0 0 16px;
-}
-
-.division-stats {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 12px;
-}
-
-.division-stat {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.stat-label {
-  font-size: 0.72rem;
-  color: #7a6a4a;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-}
-
-.stat-value {
-  font-size: 0.95rem;
-  color: #e9dcc4;
-  font-weight: 600;
-}
-
-.stat-mono {
-  font-family: monospace;
-  font-size: 0.8rem;
-}
-
-/* Info note */
-.fuero-info-note {
-  display: flex;
-  gap: 10px;
-  background: rgba(255,255,255,0.04);
-  border: 1px solid rgba(255,255,255,0.08);
-  border-radius: 6px;
-  padding: 12px 16px;
-  font-size: 0.85rem;
-  color: #9a8a6a;
-  line-height: 1.5;
-}
-
-.fuero-info-recruit {
-  border-color: rgba(147, 197, 114, 0.2);
-  background: rgba(147, 197, 114, 0.05);
-  color: #8ab87a;
-}
-
-/* Rank banner (Case B) */
-.fuero-rank-banner {
-  display: flex;
-  align-items: flex-start;
-  gap: 14px;
-  background: rgba(184, 134, 59,0.08);
-  border: 1px solid rgba(184, 134, 59,0.3);
-  border-radius: 8px;
-  padding: 14px 18px;
-}
-
-.rank-banner-icon {
-  font-size: 1.6rem;
-  flex-shrink: 0;
-  margin-top: 2px;
-}
-
-.rank-banner-title {
-  margin: 0 0 4px;
-  color: #e9dcc4;
-  font-size: 0.95rem;
-}
-
-.rank-banner-sub {
-  margin: 0;
-  font-size: 0.8rem;
-  color: #8a7a5a;
-}
-
-/* Fiefs summary */
-.fuero-fiefs-summary {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  font-size: 0.88rem;
-  color: #9a8a6a;
-  background: rgba(184, 134, 59,0.06);
-  border: 1px solid rgba(184, 134, 59,0.2);
-  border-radius: 6px;
-  padding: 10px 16px;
-}
-
-.fiefs-count-badge {
-  background: #b8863b;
-  color: #1a1208;
-  font-weight: 700;
-  font-size: 0.8rem;
-  min-width: 26px;
-  height: 26px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  border-radius: 13px;
-  padding: 0 6px;
-  flex-shrink: 0;
-}
-
-.fiefs-min-note {
-  font-size: 0.78rem;
-  color: #5a4a3a;
-}
-
-/* Tax rate slider */
-.fuero-tax-section {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  background: rgba(184, 134, 59,0.06);
-  border: 1px solid rgba(184, 134, 59,0.25);
-  border-radius: 8px;
-  padding: 14px 16px;
-}
-
-.fuero-tax-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-}
-
-.fuero-tax-value {
-  font-size: 1.1rem;
-  font-weight: 700;
-  color: #b8863b;
-}
-
-.fuero-tax-slider {
-  width: 100%;
-  accent-color: #b8863b;
-  cursor: pointer;
-}
-
-.fuero-tax-hints {
-  display: flex;
-  justify-content: space-between;
-  font-size: 0.72rem;
-  color: #5a4a3a;
-}
-
-/* Name input field */
-.fuero-name-field {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.fuero-name-input-row {
-  display: flex;
-  gap: 8px;
-}
-
-.fuero-name-input {
-  flex: 1;
-  background: rgba(184, 134, 59,0.06);
-  border: 1px solid rgba(184, 134, 59,0.3);
-  border-radius: 6px;
-  padding: 8px 12px;
-  color: #e9dcc4;
-  font-size: 0.9rem;
-  font-family: inherit;
-  outline: none;
-  transition: border-color 0.15s;
-}
-
-.fuero-name-input:focus {
-  border-color: #b8863b;
-}
-
-.fuero-name-input::placeholder {
-  color: #5a4a3a;
-}
-
-/* Name preview */
-.fuero-name-preview {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  background: rgba(184, 134, 59,0.06);
-  border: 1px solid rgba(184, 134, 59,0.2);
-  border-radius: 6px;
-  padding: 10px 16px;
-}
-
-.fuero-label {
-  font-size: 0.72rem;
-  font-weight: 600;
-  color: #5a4a3a;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-  white-space: nowrap;
-  flex-shrink: 0;
-}
-
-.fuero-name-value {
-  font-size: 0.95rem;
-  font-weight: 700;
-  color: #b8863b;
-  font-style: italic;
-}
-
-/* Result message */
-.fuero-result {
-  padding: 12px 16px;
-  border-radius: 6px;
-  font-size: 0.88rem;
-}
-
-.fuero-result.success {
-  background: rgba(74,222,128,0.1);
-  border: 1px solid rgba(74,222,128,0.3);
-  color: #7cc0ac;
-}
-
-.fuero-result.error {
-  background: rgba(224, 122, 99,0.1);
-  border: 1px solid rgba(224, 122, 99,0.3);
-  color: #e07a63;
-}
-
-/* Warning */
-.fuero-warn {
-  background: rgba(226, 181, 74,0.08);
-  border: 1px solid rgba(226, 181, 74,0.3);
-  border-radius: 8px;
-  padding: 16px;
-  color: #e2b54a;
-  font-size: 0.88rem;
-}
-
-/* Footer */
-.fuero-footer {
-  display: flex;
-  justify-content: flex-end;
-  padding-top: 8px;
-  border-top: 1px solid rgba(184, 134, 59,0.15);
-}
-
-/* Buttons */
-.fuero-btn {
-  padding: 10px 20px;
-  border-radius: 6px;
-  font-size: 0.9rem;
-  font-weight: 600;
-  cursor: pointer;
-  transition: all 0.15s;
-  border: none;
-}
-
-.fuero-btn:disabled {
-  opacity: 0.4;
-  cursor: not-allowed;
-}
-
-.fuero-btn-primary {
-  background: linear-gradient(135deg, #b8863b, #a07030);
-  color: #1a1208;
-  border: 1px solid #a07030;
-}
-
-.fuero-btn-primary:hover:not(:disabled) {
-  background: linear-gradient(135deg, #d9a75a, #b08040);
-}
-
-.fuero-btn-secondary {
-  background: rgba(184, 134, 59,0.12);
-  border: 1px solid rgba(184, 134, 59,0.35);
-  color: #b8863b;
-}
-
-.fuero-btn-secondary:hover:not(:disabled) {
-  background: rgba(184, 134, 59,0.22);
-}
-
-.fuero-btn-sm {
-  padding: 6px 12px;
-  font-size: 0.78rem;
+@media (max-width: 560px) {
+  .fro-overlay { padding: 0; align-items: flex-end; }
+  .fro { max-height: 80vh; border-radius: 4px 4px 0 0; }
+  .fro-facts { grid-template-columns: 1fr 1fr; }
 }
 </style>

@@ -75,7 +75,7 @@
         <button @click="goToH3Index" class="h3-search-btn">🔍</button>
       </div>
       <button class="bug-report-map-btn" @click="showBugReport = true" title="Reportar un error">
-        <span class="bug-emoji">🐛</span>
+        <span class="bug-emoji" v-html="uiIcon('bug')"></span>
         <span class="bug-btn-label">Reportar error</span>
       </button>
     </div>
@@ -13488,31 +13488,22 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 10px 18px 10px 12px;
-  background: rgba(17, 15, 13, 0.92);
-  border: 1px solid rgba(200, 120, 50, 0.7);
-  border-radius: 5px;
+  padding: 8px 14px 8px 10px;
+  background: var(--umbra);
+  border: 1px solid var(--umbra-line);
+  border-radius: 3px;
   cursor: pointer;
-  backdrop-filter: blur(4px);
-  transition: border-color 0.15s, background 0.15s, box-shadow 0.15s;
-  box-shadow: 0 2px 10px rgba(0,0,0,0.5);
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.5);
+  transition: border-color 0.15s;
 }
-.bug-report-map-btn:hover {
-  background: rgba(40, 25, 10, 0.97);
-  border-color: rgba(240, 150, 60, 1);
-  box-shadow: 0 2px 16px rgba(200,100,30,0.35);
-}
-.bug-emoji {
-  font-size: 22px;
-  line-height: 1;
-  filter: saturate(1.5) brightness(1.15);
-}
+.bug-report-map-btn:hover { border-color: var(--bronze); }
+.bug-report-map-btn:focus-visible { outline: 2px solid var(--bronze-light); outline-offset: 2px; }
+.bug-emoji { display: inline-flex; color: var(--bronze-light); }
 .bug-btn-label {
-  font-size: 13px;
-  color: #d4a070;
-  font-family: 'Alegreya Sans', 'Segoe UI', sans-serif;
-  font-weight: 600;
-  letter-spacing: 0.3px;
+  font-family: var(--font-text);
+  font-size: 0.9rem;
+  font-weight: 700;
+  color: var(--bronze-light);
   white-space: nowrap;
 }
 
