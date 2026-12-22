@@ -1,155 +1,142 @@
 <template>
-  <div class="welcome-overlay" @click.self="() => {}">
-    <div class="welcome-parchment">
+  <div class="wel-overlay">
+    <main class="wel-sheet" role="dialog" aria-modal="true" aria-labelledby="wel-title">
 
-      <!-- Header -->
-      <div class="welcome-crest">⚜️</div>
-      <h1 class="welcome-title">El Destino Llama</h1>
-      <div class="welcome-divider">✦ ✦ ✦</div>
+      <header class="wel-head">
+        <p class="wel-era">Hispania, 210 a.C.</p>
+        <h1 id="wel-title" class="wel-title">Funda tu casa</h1>
+        <p class="wel-intro">
+          Antes de reclamar tierras tienes que decidir de qué pueblo desciendes y qué nombre
+          llevará tu familia. Tu sangre decide qué guerreros te jurarán lealtad.
+        </p>
+      </header>
 
-      <p class="welcome-text">
-        Joven Señor, antes de reclamar tus tierras debes
-        <em>elegir el linaje que guiará tu casa</em>.
-        Tu sangre determinará los guerreros que te jurarán lealtad.
-      </p>
-
-      <!-- ── Culture selector ── -->
-      <div class="culture-section">
-        <div class="culture-section-label">— Elige tu Linaje —</div>
-
-        <div class="culture-grid">
+      <!-- 1. People -->
+      <section class="wel-step" aria-labelledby="wel-s1">
+        <h2 id="wel-s1" class="wel-step-title"><span class="wel-num" aria-hidden="true">I</span>Tu pueblo</h2>
+        <div class="wel-peoples" role="radiogroup" aria-labelledby="wel-s1">
           <button
-            v-for="c in cultures"
+            v-for="(c, i) in cultures"
             :key="c.id"
-            class="culture-btn"
-            :class="{ selected: selectedCulture?.id === c.id, random: c.id === 'random' }"
+            :ref="(el) => { if (i === 0) firstShield = el; }"
+            type="button" role="radio"
+            class="wel-people"
+            :class="{ 'is-selected': selectedCulture?.id === c.id, 'is-random': c.id === 'random' }"
+            :aria-checked="selectedCulture?.id === c.id"
             @click="selectedCulture = c"
           >
-            <!-- Shield -->
-            <div class="culture-shield" :style="{ background: c.shieldBg, borderColor: c.shieldBorder }">
-              <svg viewBox="0 0 60 72" xmlns="http://www.w3.org/2000/svg" class="shield-svg">
-                <path d="M4,4 L56,4 L56,52 L30,68 L4,52 Z"
-                      :fill="c.shieldBg"
-                      :stroke="c.shieldBorder"
-                      stroke-width="3"
-                      stroke-linejoin="round"/>
-                <!-- Inner border -->
-                <path d="M9,9 L51,9 L51,49 L30,63 L9,49 Z"
-                      fill="none"
-                      :stroke="c.shieldBorder"
-                      stroke-width="1"
-                      opacity="0.5"/>
-                <text x="30" y="43" text-anchor="middle" font-size="24" :fill="c.shieldSymbolColor">{{ c.symbol }}</text>
-              </svg>
-            </div>
-            <div class="culture-name">{{ c.name }}</div>
+            <svg viewBox="0 0 60 72" class="wel-shield" aria-hidden="true">
+              <path d="M4,4 L56,4 L56,50 Q56,58 30,69 Q4,58 4,50 Z" :fill="c.shieldBg" :stroke="c.shieldBorder" stroke-width="2.5" stroke-linejoin="round"/>
+              <path d="M9,9 L51,9 L51,48 Q51,55 30,63.5 Q9,55 9,48 Z" fill="none" :stroke="c.shieldBorder" stroke-width="1" opacity="0.45"/>
+              <g :fill="c.shieldSymbolColor" :stroke="c.shieldSymbolColor">
+                <template v-if="c.device === 'sun'">
+                  <circle cx="30" cy="34" r="7" stroke="none"/>
+                  <g stroke-width="2.4" stroke-linecap="round">
+                    <line x1="30" y1="19" x2="30" y2="23"/><line x1="30" y1="45" x2="30" y2="49"/>
+                    <line x1="15" y1="34" x2="19" y2="34"/><line x1="41" y1="34" x2="45" y2="34"/>
+                    <line x1="19.4" y1="23.4" x2="22.2" y2="26.2"/><line x1="37.8" y1="41.8" x2="40.6" y2="44.6"/>
+                    <line x1="40.6" y1="23.4" x2="37.8" y2="26.2"/><line x1="22.2" y1="41.8" x2="19.4" y2="44.6"/>
+                  </g>
+                </template>
+                <g v-else-if="c.device === 'triskele'" fill="none" stroke-width="2.6" stroke-linecap="round">
+                  <path d="M30 34 C30 26 37 24 39 29 C41 34 35 37 33 33"/>
+                  <path d="M30 34 C23 38 18 33 21 29 C24 25 29 28 27 32" />
+                  <path d="M30 34 C37 38 36 45 31 46 C26 47 25 41 29 40" />
+                </g>
+                <g v-else-if="c.device === 'gladius'" stroke="none">
+                  <path d="M30 17 L33 22 L33 41 L27 41 L27 22 Z"/>
+                  <rect x="21" y="41" width="18" height="3.2" rx="1.2"/>
+                  <rect x="28.4" y="44" width="3.2" height="6"/>
+                  <circle cx="30" cy="51.5" r="2.6"/>
+                </g>
+                <g v-else-if="c.device === 'tanit'" stroke="none">
+                  <circle cx="30" cy="22.5" r="5"/>
+                  <rect x="18" y="29" width="24" height="3" rx="1.2"/>
+                  <path d="M30 32 L41 50 L19 50 Z"/>
+                </g>
+                <text v-else x="30" y="45" text-anchor="middle" font-size="26" font-family="Cinzel, serif" stroke="none">?</text>
+              </g>
+            </svg>
+            <span class="wel-people-name">{{ c.name }}</span>
           </button>
         </div>
+        <p v-if="selectedCulture" class="wel-people-desc" aria-live="polite">
+          <strong>{{ selectedCulture.name }}.</strong> {{ selectedCulture.description }}
+        </p>
+        <p v-else class="wel-people-desc wel-people-desc--empty">Elige un escudo para conocer a su pueblo.</p>
+      </section>
 
-        <!-- Description -->
-        <transition name="desc-fade">
-          <div v-if="selectedCulture" class="culture-desc" :key="selectedCulture.id">
-            <div class="culture-desc-header">
-              <span class="culture-desc-symbol">{{ selectedCulture.symbol }}</span>
-              <strong class="culture-desc-title">{{ selectedCulture.name }}</strong>
-            </div>
-            <p class="culture-desc-text">{{ selectedCulture.description }}</p>
-          </div>
-        </transition>
-      </div>
-
-      <div class="welcome-divider">✦ ✦ ✦</div>
-
-      <!-- ── Gender selector ── -->
-      <div class="linaje-section">
-        <div class="culture-section-label">— Tu Señoría —</div>
-        <div class="gender-toggle">
-          <button class="gender-btn" :class="{ selected: gender === 'M' }" @click="gender = 'M'">♂ Señor</button>
-          <button class="gender-btn" :class="{ selected: gender === 'F' }" @click="gender = 'F'">♀ Señora</button>
+      <!-- 2. Lord or lady -->
+      <section class="wel-step" aria-labelledby="wel-s2">
+        <h2 id="wel-s2" class="wel-step-title"><span class="wel-num" aria-hidden="true">II</span>Quién gobierna</h2>
+        <div class="wel-seg" role="radiogroup" aria-labelledby="wel-s2">
+          <button type="button" role="radio" class="wel-seg-btn" :class="{ 'is-selected': gender === 'M' }" :aria-checked="gender === 'M'" @click="gender = 'M'">Un señor</button>
+          <button type="button" role="radio" class="wel-seg-btn" :class="{ 'is-selected': gender === 'F' }" :aria-checked="gender === 'F'" @click="gender = 'F'">Una señora</button>
         </div>
-      </div>
+      </section>
 
-      <div class="welcome-divider">✦ ✦ ✦</div>
-
-      <!-- ── Linaje input ── -->
-      <div class="linaje-section">
-        <div class="culture-section-label">— Nombre de tu Linaje —</div>
+      <!-- 3. Lineage name -->
+      <section class="wel-step" aria-labelledby="wel-s3">
+        <h2 class="wel-step-title"><span class="wel-num" aria-hidden="true">III</span><label id="wel-s3" for="wel-linaje">Nombre del linaje</label></h2>
         <input
+          id="wel-linaje"
           v-model="linaje"
-          class="linaje-input"
+          class="wel-input"
+          :class="{ 'is-bad': linajeError }"
           maxlength="30"
-          placeholder="ej. Barcino, de Lusitania…"
+          placeholder="Por ejemplo, Barcino"
+          autocomplete="off"
+          aria-describedby="wel-linaje-hint"
+          :aria-invalid="!!linajeError"
           @input="validateLinaje"
         />
-        <p class="linaje-hint">Todos tus personajes llevarán este nombre.</p>
-        <p v-if="linajeError" class="linaje-error">{{ linajeError }}</p>
-      </div>
+        <p v-if="linajeError" id="wel-linaje-hint" class="wel-hint is-bad" role="alert">{{ linajeError }}</p>
+        <p v-else id="wel-linaje-hint" class="wel-hint">Todos los miembros de tu familia llevarán este nombre.</p>
+      </section>
 
-      <div class="welcome-divider">✦ ✦ ✦</div>
+      <!-- What you receive -->
+      <section class="wel-grants" aria-labelledby="wel-grants-title">
+        <h2 id="wel-grants-title" class="wel-grants-title">Al fundar tu casa recibirás</h2>
+        <ul>
+          <li v-for="g in grants" :key="g.icon">
+            <span class="wel-grant-icon" aria-hidden="true" v-html="iconSvg(g.icon, 18)"></span>
+            <span class="wel-grant-text">{{ g.text }}</span>
+            <span v-if="g.bonus" class="wel-bonus">el doble</span>
+          </li>
+        </ul>
+      </section>
 
-      <!-- Grants -->
-      <div class="welcome-grants">
-        <div class="grant-item">
-          <span class="grant-icon">🏰</span>
-          Un territorio capital y sus tierras colindantes
-        </div>
-        <div class="grant-item">
-          <span class="grant-icon">⚔️</span>
-          Guardia personal según el linaje elegido
-          <span v-if="selectedCulture?.id === 'random'" class="bonus-tag">×2</span>
-        </div>
-        <div class="grant-item">
-          <span class="grant-icon">💰</span>
-          Oro inicial para tu expansión
-          <span v-if="selectedCulture?.id === 'random'" class="bonus-tag">×2</span>
-        </div>
-        <div class="grant-item">
-          <span class="grant-icon">🏯</span>
-          Acuartelamiento erigido en tu capital
-        </div>
-      </div>
+      <label class="wel-legal">
+        <input type="checkbox" v-model="termsAccepted" class="wel-check" />
+        <span>
+          He leído y acepto los
+          <a href="/legal/terminos.html" target="_blank" rel="noopener">términos de uso</a>
+          y la
+          <a href="/legal/privacidad.html" target="_blank" rel="noopener">política de privacidad</a>.
+          Tengo al menos 14 años.
+        </span>
+      </label>
 
-      <div class="legal-consent">
-        <label class="legal-checkbox-label">
-          <input type="checkbox" v-model="termsAccepted" class="legal-checkbox" />
-          <span>
-            He leído y acepto los
-            <a href="/legal/terminos.html" target="_blank" rel="noopener">Términos de Uso</a>
-            y la
-            <a href="/legal/privacidad.html" target="_blank" rel="noopener">Política de Privacidad</a>.
-            Declaro tener al menos 14 años.
-          </span>
-        </label>
-      </div>
-
-      <div v-if="error" class="welcome-error">{{ error }}</div>
+      <p v-if="error" class="wel-error" role="alert">{{ error }}</p>
 
       <button
-        class="welcome-btn"
+        type="button"
+        class="wel-submit"
         :disabled="loading || !selectedCulture || !linajeValid || !termsAccepted"
         @click="begin"
       >
-        <span v-if="loading" class="welcome-btn-inner">
-          <span class="welcome-spinner"></span> Preparando tu reino...
-        </span>
-        <span v-else-if="!selectedCulture" class="welcome-btn-inner">
-          ⚜️ &nbsp;Elige tu linaje para comenzar
-        </span>
-        <span v-else-if="!linajeValid" class="welcome-btn-inner">
-          ⚜️ &nbsp;Escribe el nombre de tu linaje
-        </span>
-        <span v-else class="welcome-btn-inner">
-          ⚜️ &nbsp;Comenzar mi camino
-        </span>
+        <span v-if="loading" class="wel-spinner" aria-hidden="true"></span>
+        {{ submitLabel }}
       </button>
 
-    </div>
+    </main>
   </div>
 </template>
 
 <script setup>
-import { ref, computed } from 'vue';
+import { ref, computed, onMounted, nextTick } from 'vue';
 import { initializePlayer } from '../services/mapApi.js';
+import { iconSvg } from '../utils/icons.js';
 
 const emit = defineEmits(['done']);
 
@@ -160,6 +147,30 @@ const linaje          = ref('');
 const linajeError     = ref('');
 const termsAccepted   = ref(false);
 const gender          = ref('M');
+const firstShield     = ref(null);
+
+onMounted(async () => {
+  await nextTick();
+  firstShield.value?.focus?.();
+});
+
+const grants = computed(() => {
+  const doubled = selectedCulture.value?.id === 'random';
+  return [
+    { icon: 'realm',    text: 'Una capital y las tierras que la rodean', bonus: false },
+    { icon: 'troops',   text: 'Guardia personal propia de tu linaje', bonus: doubled },
+    { icon: 'economy',  text: 'Oro para empezar a crecer', bonus: doubled },
+    { icon: 'garrison', text: 'Un acuartelamiento ya levantado en la capital', bonus: false },
+  ];
+});
+
+const submitLabel = computed(() => {
+  if (loading.value) return 'Fundando tu casa…';
+  if (!selectedCulture.value) return 'Elige un pueblo para empezar';
+  if (!linajeValid.value) return 'Escribe el nombre de tu linaje';
+  if (!termsAccepted.value) return 'Acepta los términos para continuar';
+  return `Fundar la casa ${linaje.value.trim()}`;
+});
 
 function validateLinaje() {
   const val = linaje.value.trim();
@@ -168,11 +179,11 @@ function validateLinaje() {
     return false;
   }
   if (val.length < 3) {
-    linajeError.value = 'El linaje debe tener al menos 3 caracteres.';
+    linajeError.value = 'Necesita al menos 3 letras.';
     return false;
   }
   if (!/^[\p{L}\s\-']+$/u.test(val)) {
-    linajeError.value = 'Solo letras, espacios y guiones.';
+    linajeError.value = 'Usa solo letras, espacios, guiones o apóstrofos.';
     return false;
   }
   linajeError.value = '';
@@ -188,7 +199,7 @@ const cultures = [
   {
     id:               4,
     name:             'Celtas',
-    symbol:           '☘',
+    device:           'triskele',
     shieldBg:         '#162b16',
     shieldBorder:     '#4a9e4e',
     shieldSymbolColor:'#8fde74',
@@ -197,7 +208,7 @@ const cultures = [
   {
     id:               3,
     name:             'Íberos',
-    symbol:           '☀',
+    device:           'sun',
     shieldBg:         '#11213e',
     shieldBorder:     '#4a78c8',
     shieldSymbolColor:'#e8c830',
@@ -206,7 +217,7 @@ const cultures = [
   {
     id:               1,
     name:             'Roma',
-    symbol:           '⚔',
+    device:           'gladius',
     shieldBg:         '#2e0e0e',
     shieldBorder:     '#c04040',
     shieldSymbolColor:'#f0c070',
@@ -215,7 +226,7 @@ const cultures = [
   {
     id:               2,
     name:             'Cartago',
-    symbol:           '✦',
+    device:           'tanit',
     shieldBg:         '#1e0e33',
     shieldBorder:     '#8040c0',
     shieldSymbolColor:'#d4a020',
@@ -223,8 +234,8 @@ const cultures = [
   },
   {
     id:               'random',
-    name:             'Aleatorio',
-    symbol:           '?',
+    name:             'Que decida el azar',
+    device:           'unknown',
     shieldBg:         '#1a1a22',
     shieldBorder:     '#666688',
     shieldSymbolColor:'#aaaacc',
@@ -243,7 +254,7 @@ async function begin() {
     if (data.success || data.message?.includes('inicializado')) {
       emit('done', { capital_h3: data.capital_h3 });
     } else {
-      error.value   = data.message || 'Error al inicializar el reino';
+      error.value   = data.message || 'No se pudo fundar tu casa. Inténtalo de nuevo.';
       loading.value = false;
     }
   } catch (err) {
@@ -253,7 +264,7 @@ async function begin() {
     } else if (err.response?.status === 409) {
       emit('done', {});
     } else {
-      error.value   = err?.response?.data?.message || 'Error de conexión. Inténtalo de nuevo.';
+      error.value   = err?.response?.data?.message || 'No hay conexión con el servidor. Inténtalo de nuevo en unos segundos.';
       loading.value = false;
     }
   }
@@ -261,396 +272,109 @@ async function begin() {
 </script>
 
 <style scoped>
-.welcome-overlay {
-  position: fixed;
-  inset: 0;
-  z-index: 9999;
-  background: rgba(5, 3, 1, 0.93);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 20px;
-  overflow-y: auto;
+.wel-overlay {
+  position: fixed; inset: 0; z-index: 9999; overflow-y: auto;
+  display: flex; justify-content: center; align-items: flex-start; padding: 40px 20px;
+  background:
+    radial-gradient(ellipse at 50% 0%, rgba(184, 134, 59, 0.12), transparent 60%),
+    rgba(20, 15, 11, 0.95);
 }
+.wel-sheet {
+  width: 100%; max-width: 620px; padding: 36px 40px 32px; display: flex; flex-direction: column; gap: 26px;
+  background: var(--umbra); border: 1px solid var(--umbra-line); border-top: 3px solid var(--bronze); border-radius: 4px;
+  box-shadow: 0 30px 80px rgba(0, 0, 0, 0.6);
+  color: var(--bone); font-family: var(--font-text); font-variant-numeric: lining-nums;
+  animation: wel-rise 0.6s ease-out;
+}
+@keyframes wel-rise { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .wel-sheet { animation: none; } }
 
-.welcome-parchment {
-  background: radial-gradient(ellipse at center, #2a1f0e 0%, #1a1208 100%);
-  border: 2px solid #8b6914;
-  border-radius: 12px;
-  max-width: 580px;
-  width: 100%;
-  padding: 40px 44px;
-  text-align: center;
-  box-shadow:
-    0 0 0 1px #4a3410,
-    0 0 60px rgba(201, 168, 76, 0.15),
-    inset 0 0 80px rgba(0, 0, 0, 0.6);
-  color: #e9dcc4;
-  font-family: 'Alegreya Sans', 'Segoe UI', sans-serif;
-  animation: fadeIn 0.7s ease;
+/* ── Head: the one loud moment ── */
+.wel-head { text-align: center; }
+.wel-era { margin: 0; color: var(--bronze-light); font-family: var(--font-display); font-size: 0.95rem; letter-spacing: 0.08em; }
+.wel-title {
+  margin: 6px 0 12px; font-family: var(--font-display); font-weight: 700; font-size: clamp(2.2rem, 6vw, 3rem); line-height: 1.05;
+  color: var(--bone); letter-spacing: 0.02em;
 }
+.wel-intro { margin: 0 auto; max-width: 48ch; color: var(--stone); font-size: 1.05rem; line-height: 1.6; }
 
-@keyframes fadeIn {
-  from { opacity: 0; transform: scale(0.96) translateY(12px); }
-  to   { opacity: 1; transform: scale(1)    translateY(0); }
-}
+/* ── Steps ── */
+.wel-step { display: flex; flex-direction: column; gap: 12px; }
+.wel-step-title { margin: 0; display: flex; align-items: baseline; gap: 12px; font-family: var(--font-text); font-size: 1.12rem; font-weight: 700; color: var(--bone); }
+.wel-step-title label { cursor: pointer; }
+.wel-num { min-width: 1.8em; font-family: var(--font-display); font-weight: 600; color: var(--bronze-light); }
 
-.welcome-crest {
-  font-size: 2.6rem;
-  margin-bottom: 10px;
-  filter: drop-shadow(0 0 10px rgba(201, 168, 76, 0.6));
+.wel-peoples { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; }
+.wel-people {
+  display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 12px 4px 10px;
+  background: var(--umbra-deep); border: 1px solid var(--umbra-line); border-radius: 3px; cursor: pointer;
+  font-family: var(--font-text); color: var(--stone);
+  transition: border-color 0.15s, background 0.15s;
 }
+.wel-people:hover { border-color: var(--bronze); color: var(--bone); }
+.wel-people.is-random { border-style: dashed; }
+.wel-people.is-selected { border-color: var(--bronze-light); border-style: solid; background: var(--umbra-light); color: var(--bone); box-shadow: inset 0 -3px 0 var(--bronze); }
+.wel-people:focus-visible { outline: 2px solid var(--bronze-light); outline-offset: 2px; }
+.wel-shield { width: 50px; height: 60px; display: block; filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.5)); }
+.wel-people-name { font-size: 0.92rem; font-weight: 700; line-height: 1.15; text-align: center; }
+.wel-people.is-random .wel-people-name { font-weight: 500; font-size: 0.85rem; }
+.wel-people-desc { margin: 0; padding: 12px 14px; border-left: 3px solid var(--bronze); background: var(--umbra-deep); line-height: 1.55; color: var(--bone); min-height: 4.6em; }
+.wel-people-desc strong { font-family: var(--font-display); font-weight: 600; }
+.wel-people-desc--empty { color: var(--stone); border-left-color: var(--umbra-line); display: flex; align-items: center; }
 
-.welcome-title {
-  font-size: 1.5rem;
-  letter-spacing: 4px;
-  text-transform: uppercase;
-  color: #b8863b;
-  margin: 0 0 12px;
-  font-weight: 700;
-  text-shadow: 0 0 18px rgba(201, 168, 76, 0.4);
+.wel-seg { display: inline-flex; width: fit-content; border: 1px solid var(--umbra-line); border-radius: 3px; overflow: hidden; }
+.wel-seg-btn {
+  padding: 9px 22px; background: var(--umbra-deep); border: none; cursor: pointer;
+  font-family: var(--font-text); font-size: 1rem; color: var(--stone);
 }
+.wel-seg-btn + .wel-seg-btn { border-left: 1px solid var(--umbra-line); }
+.wel-seg-btn:hover { color: var(--bone); }
+.wel-seg-btn.is-selected { background: var(--bronze); color: var(--umbra-deep); font-weight: 700; }
+.wel-seg-btn:focus-visible { outline: 2px solid var(--bronze-light); outline-offset: -2px; }
 
-.welcome-divider {
-  color: #5d4e37;
-  letter-spacing: 6px;
-  font-size: 0.75rem;
-  margin: 14px 0;
+.wel-input {
+  width: 100%; box-sizing: border-box; padding: 11px 14px;
+  background: var(--umbra-deep); border: 1px solid var(--umbra-line); border-radius: 3px;
+  font-family: var(--font-display); font-size: 1.2rem; color: var(--bone);
 }
+.wel-input::placeholder { color: var(--stone); opacity: 0.7; font-family: var(--font-text); font-size: 1rem; }
+.wel-input:focus { outline: 2px solid var(--bronze); outline-offset: 1px; border-color: var(--bronze); }
+.wel-input.is-bad { border-color: var(--minium); }
+.wel-hint { margin: -4px 0 0; color: var(--stone); font-size: 0.92rem; }
+.wel-hint.is-bad { color: var(--minium-text); }
 
-.welcome-text {
-  font-size: 0.93rem;
-  line-height: 1.75;
-  color: #c8b898;
-  margin: 0 0 18px;
-}
+/* ── Grants ── */
+.wel-grants { padding: 14px 16px; border: 1px solid var(--umbra-line); border-radius: 3px; background: var(--umbra-deep); }
+.wel-grants-title { margin: 0 0 8px; font-family: var(--font-text); font-size: 1rem; font-weight: 700; color: var(--bone); }
+.wel-grants ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.wel-grants li { display: flex; align-items: center; gap: 10px; }
+.wel-grant-icon { display: inline-flex; color: var(--bronze-light); flex-shrink: 0; }
+.wel-grant-text { flex: 1; color: var(--bone); }
+.wel-bonus { padding: 0 8px; border: 1px solid var(--verdigris); border-radius: 10px; color: var(--verdigris-text); font-size: 0.85rem; font-weight: 700; }
 
-.welcome-text em {
-  color: #e9dcc4;
-  font-style: italic;
-}
+/* ── Legal + submit ── */
+.wel-legal { display: flex; align-items: flex-start; gap: 10px; cursor: pointer; color: var(--stone); font-size: 0.92rem; line-height: 1.5; }
+.wel-check { flex-shrink: 0; width: 17px; height: 17px; margin-top: 2px; accent-color: var(--bronze); cursor: pointer; }
+.wel-legal a { color: var(--bronze-light); text-underline-offset: 2px; }
+.wel-legal a:hover { color: var(--bone); }
+.wel-error { margin: 0; padding: 8px 14px; border-left: 3px solid var(--minium); background: var(--umbra-deep); color: var(--minium-text); }
 
-/* ── Culture section ─────────────────────────────────────────────────────── */
-.culture-section {
-  margin-bottom: 4px;
+.wel-submit {
+  display: inline-flex; align-items: center; justify-content: center; gap: 10px; width: 100%; padding: 14px 20px;
+  background: var(--bronze); border: 1px solid var(--bronze); border-radius: 3px; cursor: pointer;
+  font-family: var(--font-display); font-size: 1.1rem; font-weight: 700; color: var(--umbra-deep);
 }
+.wel-submit:hover:not(:disabled) { background: var(--bronze-light); }
+.wel-submit:disabled { background: var(--umbra-deep); border-color: var(--umbra-line); color: var(--stone); cursor: not-allowed; font-family: var(--font-text); font-weight: 500; font-size: 1rem; }
+.wel-submit:focus-visible { outline: 2px solid var(--bronze-light); outline-offset: 3px; }
+.wel-spinner { width: 16px; height: 16px; border: 2px solid currentColor; border-top-color: transparent; border-radius: 50%; animation: wel-spin 0.8s linear infinite; }
+@keyframes wel-spin { to { transform: rotate(360deg); } }
 
-.culture-section-label {
-  font-size: 0.8rem;
-  letter-spacing: 3px;
-  color: #7a6240;
-  text-transform: uppercase;
-  margin-bottom: 14px;
-}
-
-.culture-grid {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 10px;
-  margin-bottom: 14px;
-}
-
-.culture-btn {
-  background: rgba(0, 0, 0, 0.35);
-  border: 1px solid #3d2e1a;
-  border-radius: 8px;
-  padding: 10px 8px 8px;
-  cursor: pointer;
-  transition: border-color 0.2s, background 0.2s, transform 0.15s;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 6px;
-  width: 96px;
-  color: #a89070;
-  font-family: 'Alegreya Sans', 'Segoe UI', sans-serif;
-}
-
-.culture-btn:hover {
-  border-color: #7a6240;
-  background: rgba(60, 40, 10, 0.5);
-  transform: translateY(-2px);
-}
-
-.culture-btn.selected {
-  border-color: #b8863b;
-  background: rgba(80, 55, 15, 0.55);
-  box-shadow: 0 0 12px rgba(201, 168, 76, 0.2);
-}
-
-.culture-btn.random {
-  border-style: dashed;
-}
-
-.culture-btn.random.selected {
-  border-color: #9090bb;
-  box-shadow: 0 0 12px rgba(140, 140, 200, 0.2);
-}
-
-.shield-svg {
-  width: 52px;
-  height: 62px;
-  display: block;
-  filter: drop-shadow(0 2px 4px rgba(0,0,0,0.6));
-}
-
-.culture-name {
-  font-size: 0.72rem;
-  letter-spacing: 1.5px;
-  text-transform: uppercase;
-  color: #a89070;
-  font-family: 'Alegreya Sans', 'Segoe UI', sans-serif;
-}
-
-.culture-btn.selected .culture-name {
-  color: #b8863b;
-}
-
-/* ── Description ─────────────────────────────────────────────────────────── */
-.culture-desc {
-  background: rgba(0, 0, 0, 0.3);
-  border: 1px solid #3d2e1a;
-  border-radius: 8px;
-  padding: 12px 16px;
-  text-align: left;
-  margin-top: 4px;
-}
-
-.culture-desc-header {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-bottom: 6px;
-}
-
-.culture-desc-symbol {
-  font-size: 1.1rem;
-}
-
-.culture-desc-title {
-  font-size: 0.88rem;
-  color: #b8863b;
-  letter-spacing: 1px;
-  text-transform: uppercase;
-}
-
-.culture-desc-text {
-  font-size: 0.82rem;
-  line-height: 1.65;
-  color: #a89878;
-  font-family: 'Alegreya Sans', 'Segoe UI', sans-serif;
-  margin: 0;
-}
-
-.desc-fade-enter-active,
-.desc-fade-leave-active {
-  transition: opacity 0.2s, transform 0.2s;
-}
-.desc-fade-enter-from,
-.desc-fade-leave-to {
-  opacity: 0;
-  transform: translateY(4px);
-}
-
-/* ── Grants ──────────────────────────────────────────────────────────────── */
-.welcome-grants {
-  background: rgba(0, 0, 0, 0.3);
-  border: 1px solid #3d2e1a;
-  border-radius: 8px;
-  padding: 12px 16px;
-  margin-bottom: 18px;
-  text-align: left;
-  display: flex;
-  flex-direction: column;
-  gap: 7px;
-}
-
-.grant-item {
-  font-size: 0.8rem;
-  color: #a89070;
-  font-family: 'Alegreya Sans', 'Segoe UI', sans-serif;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.grant-icon {
-  font-size: 0.95rem;
-  flex-shrink: 0;
-}
-
-.bonus-tag {
-  margin-left: auto;
-  background: rgba(201, 168, 76, 0.2);
-  border: 1px solid #b8863b;
-  border-radius: 4px;
-  color: #b8863b;
-  font-size: 0.72rem;
-  font-weight: bold;
-  padding: 1px 6px;
-  letter-spacing: 1px;
-}
-
-/* ── Gender toggle ───────────────────────────────────────────────────────── */
-.gender-toggle {
-  display: flex;
-  gap: 12px;
-  justify-content: center;
-  margin-top: 10px;
-}
-.gender-btn {
-  flex: 1;
-  max-width: 140px;
-  padding: 8px 0;
-  background: rgba(0,0,0,0.3);
-  border: 1px solid #5a4820;
-  border-radius: 6px;
-  color: #a89060;
-  font-size: 0.95rem;
-  cursor: pointer;
-  transition: all 0.2s;
-}
-.gender-btn.selected {
-  background: rgba(139, 105, 20, 0.35);
-  border-color: #b8863b;
-  color: #f0d080;
-  font-weight: 600;
-}
-
-/* ── Linaje ──────────────────────────────────────────────────────────────── */
-.linaje-section {
-  margin-bottom: 4px;
-}
-
-.linaje-input {
-  width: 100%;
-  box-sizing: border-box;
-  background: rgba(0, 0, 0, 0.35);
-  border: 1px solid #5a4820;
-  border-radius: 6px;
-  color: #e9dcc4;
-  font-family: 'Alegreya Sans', 'Segoe UI', sans-serif;
-  font-size: 0.95rem;
-  padding: 9px 14px;
-  outline: none;
-  transition: border-color 0.2s;
-  margin-bottom: 6px;
-}
-
-.linaje-input::placeholder {
-  color: #5a4820;
-}
-
-.linaje-input:focus {
-  border-color: #b8863b;
-}
-
-.linaje-hint {
-  font-size: 0.76rem;
-  color: #7a6240;
-  font-family: 'Alegreya Sans', 'Segoe UI', sans-serif;
-  margin: 0 0 4px;
-}
-
-.linaje-error {
-  font-size: 0.76rem;
-  color: #e07a63;
-  font-family: 'Alegreya Sans', 'Segoe UI', sans-serif;
-  margin: 0 0 4px;
-}
-
-/* ── Legal consent ───────────────────────────────────────────────────────── */
-.legal-consent {
-  margin: 0 0 14px;
-  padding: 10px 12px;
-  background: rgba(0, 0, 0, 0.25);
-  border: 1px solid rgba(184, 134, 59, 0.2);
-  border-radius: 5px;
-}
-
-.legal-checkbox-label {
-  display: flex;
-  align-items: flex-start;
-  gap: 10px;
-  cursor: pointer;
-  font-family: 'Alegreya Sans', 'Segoe UI', sans-serif;
-  font-size: 0.78rem;
-  color: #9b8f7d;
-  line-height: 1.5;
-}
-
-.legal-checkbox {
-  flex-shrink: 0;
-  margin-top: 2px;
-  accent-color: #b8863b;
-  width: 15px;
-  height: 15px;
-  cursor: pointer;
-}
-
-.legal-checkbox-label a {
-  color: #b8863b;
-  text-decoration: underline;
-  text-underline-offset: 2px;
-}
-
-.legal-checkbox-label a:hover { color: #e9dcc4; }
-
-/* ── Error / Button ──────────────────────────────────────────────────────── */
-.welcome-error {
-  color: #e07a63;
-  font-size: 0.82rem;
-  font-family: 'Alegreya Sans', 'Segoe UI', sans-serif;
-  margin-bottom: 12px;
-}
-
-.welcome-btn {
-  width: 100%;
-  padding: 13px 20px;
-  background: linear-gradient(135deg, #3d2d10 0%, #2d1f0a 100%);
-  border: 1px solid #b8863b;
-  border-radius: 8px;
-  color: #e2b54a;
-  font-size: 0.95rem;
-  font-family: 'Alegreya Sans', 'Segoe UI', sans-serif;
-  letter-spacing: 2px;
-  cursor: pointer;
-  transition: background 0.2s, box-shadow 0.2s;
-  text-transform: uppercase;
-}
-
-.welcome-btn:hover:not(:disabled) {
-  background: linear-gradient(135deg, #4d3d1a 0%, #3d2d10 100%);
-  box-shadow: 0 0 16px rgba(201, 168, 76, 0.25);
-}
-
-.welcome-btn:disabled {
-  opacity: 0.55;
-  cursor: not-allowed;
-  border-color: #5a4820;
-  color: #8a7040;
-}
-
-.welcome-btn-inner {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 10px;
-}
-
-.welcome-spinner {
-  display: inline-block;
-  width: 16px;
-  height: 16px;
-  border: 2px solid #b8863b;
-  border-top-color: transparent;
-  border-radius: 50%;
-  animation: spin 0.8s linear infinite;
-  flex-shrink: 0;
-}
-
-@keyframes spin {
-  to { transform: rotate(360deg); }
+@media (max-width: 600px) {
+  .wel-overlay { padding: 0; }
+  .wel-sheet { min-height: 100%; padding: 28px 18px 24px; border-radius: 0; border-left: none; border-right: none; gap: 22px; }
+  .wel-peoples { grid-template-columns: repeat(3, 1fr); }
+  .wel-seg { width: 100%; }
+  .wel-seg-btn { flex: 1; }
 }
 </style>

@@ -1069,7 +1069,7 @@
     <div v-if="activeOverlay === 'diplomacy'" class="game-overlay title-overlay">
       <div class="overlay-container">
         <div class="overlay-header">
-          <h1 class="overlay-title">⚖️ Diplomacia</h1>
+          <h1 class="overlay-title">Diplomacia</h1>
           <button class="overlay-close" @click="closeOverlay" title="Cerrar">✕</button>
         </div>
         <div class="overlay-content">
@@ -12863,7 +12863,7 @@ onBeforeUnmount(() => {
   flex-direction: column;
   overflow-y: auto;
   padding: 20px;
-  background: linear-gradient(135deg, #1a1a1a 0%, #2a2a2a 100%);
+  background: var(--umbra-deep);
 }
 
 .recruitment-header {

@@ -1,191 +1,113 @@
 <template>
-  <div class="military-panel">
-    <div class="recruitment-header">
-      <h3>⚔️ Reclutamiento de Tropas</h3>
-      <p v-if="fief" class="recruitment-subtitle">
-        Reclutando en <strong>{{ fief.name }}</strong>
-      </p>
-      <p v-else class="recruitment-subtitle">Selecciona un territorio desde la tabla para reclutar</p>
-
-      <!-- Recruitable pool indicator -->
-      <div v-if="fief" class="recruitable-pool-bar">
-        <span class="pool-label">👥 Reclutas disponibles:</span>
-        <span v-if="recruitablePool === null" class="pool-value pool-loading">calculando...</span>
-        <span v-else class="pool-value" :class="{ 'pool-zero': recruitablePool === 0 }">
-          {{ formatNumber(recruitablePool) }}
-        </span>
-      </div>
-
-      <!-- Mode toggle -->
-      <div v-if="fief" class="recruit-mode-toggle">
-        <button
-          :class="['mode-btn', { 'mode-active': recruitMode === 'field' }]"
-          @click="recruitMode = 'field'"
-        >⚔️ Incorporar al Ejército</button>
-        <button
-          :class="['mode-btn', { 'mode-active': recruitMode === 'garrison' }]"
-          @click="recruitMode = 'garrison'"
-        >🏰 Acuartelar</button>
-      </div>
-
-      <div class="army-capacity-bar">
-        <span class="army-capacity-label">Capacidad de Ejércitos:</span>
-        <span class="army-capacity-value" :class="{ 'at-limit': armyCount >= armyLimit }">
-          {{ armyCount }}/{{ armyLimit }}
-        </span>
-        <span v-if="armyCount >= armyLimit" class="army-capacity-hint">
-          — Necesitas más territorios para comandar más ejércitos
-        </span>
-      </div>
+  <div class="mil">
+    <div v-if="!fief" class="mil-state">
+      <p>Elige en la lista del reino el territorio donde quieres reclutar.</p>
+      <button type="button" class="mil-btn mil-btn--quiet" @click="$emit('back')">Ver los territorios</button>
     </div>
 
-    <!-- Army limit warning banner -->
-    <div v-if="fief && atFieldArmyLimit" class="army-limit-banner">
-      <div class="limit-banner-icon">🚫</div>
-      <div class="limit-banner-body">
-        <strong>Límite de ejércitos alcanzado</strong>
-        <p>Comandas {{ armyCount }}/{{ armyLimit }} ejércitos. No puedes crear más ejércitos de campo hasta que conquistes nuevos territorios.</p>
-        <p class="limit-banner-hint">Puedes seguir acuartelando tropas en tus feudos.</p>
-      </div>
-    </div>
+    <template v-else>
+      <header class="mil-head">
+        <button type="button" class="mil-back" @click="$emit('back')">
+          <span class="mil-back-icon" v-html="iconSvg('chevron', 14)"></span> Territorios
+        </button>
+        <h3 class="mil-title">Reclutar en {{ fief.name }}</h3>
+      </header>
 
-    <div class="recruitment-content" v-if="fief">
-      <!-- Resources Recap -->
-      <div class="recruitment-section current-fief-mini">
-        <div class="fief-resources-compact">
-          <div class="resource-pill">💰 Oro: {{ formatNumber(playerGold) }}</div>
-          <!-- DISABLED: <div class="resource-pill">🌲 Madera: {{ formatNumber(fief.wood) }}</div> -->
-          <!-- DISABLED: <div class="resource-pill">⛰️ Piedra: {{ formatNumber(fief.stone) }}</div> -->
-          <!-- DISABLED: <div class="resource-pill">⛏️ Hierro: {{ formatNumber(fief.iron) }}</div> -->
+      <dl class="mil-ledger">
+        <div>
+          <dt>Reclutas disponibles</dt>
+          <dd class="mil-ledger-value" :class="{ 'is-zero': recruitablePool === 0 }">
+            {{ recruitablePool === null ? '…' : formatNumber(recruitablePool) }}
+          </dd>
         </div>
-        <button class="btn-back-to-fiefs" @click="$emit('back')">
-          ← Volver a la lista de territorios
+        <div>
+          <dt>Tesoro</dt>
+          <dd class="mil-ledger-value mil-gold">{{ formatNumber(playerGold) }}</dd>
+        </div>
+        <div>
+          <dt>Ejércitos</dt>
+          <dd class="mil-ledger-value" :class="{ 'is-full': armyCount >= armyLimit }">{{ armyCount }} de {{ armyLimit }}</dd>
+        </div>
+      </dl>
+
+      <div class="mil-mode" role="radiogroup" aria-label="Destino de las tropas">
+        <button type="button" role="radio" class="mil-mode-btn" :aria-checked="recruitMode === 'field'" @click="recruitMode = 'field'">
+          <span class="mil-mode-icon" v-html="iconSvg('troops', 18)"></span>
+          <span class="mil-mode-text">
+            <span class="mil-mode-name">Nuevo ejército</span>
+            <span class="mil-mode-desc">Puede moverse y atacar</span>
+          </span>
+        </button>
+        <button type="button" role="radio" class="mil-mode-btn" :aria-checked="recruitMode === 'garrison'" @click="recruitMode = 'garrison'">
+          <span class="mil-mode-icon" v-html="iconSvg('garrison', 18)"></span>
+          <span class="mil-mode-text">
+            <span class="mil-mode-name">Guarnición</span>
+            <span class="mil-mode-desc">Se queda a defender este territorio</span>
+          </span>
         </button>
       </div>
 
-      <!-- Unit Type Selection with inline quantity -->
-      <div class="recruitment-section">
-        <h4>1. Configura tu Batallón</h4>
-        <div v-if="loading" class="loading-text">Cargando unidades...</div>
-        <div v-else class="unit-types-grid">
-          <div
-            v-for="unit in availableUnitTypes"
-            :key="unit.unit_type_id"
-            :class="[
-              'unit-card',
-              {
-                'unit-selected': unitQuantities[unit.unit_type_id] > 0,
-                'unit-affordable': canAffordAtLeastOne(unit),
-                'unit-unaffordable': !canAffordAtLeastOne(unit),
-                'unit-at-limit': atFieldArmyLimit
-              }
-            ]"
-          >
-            <div class="unit-card-header">
-              <h5>{{ unit.name }}</h5>
-              <span class="unit-stats">⚔️{{ unit.attack }} ❤️{{ unit.health_points }} 🏃{{ unit.speed }}</span>
-            </div>
-            <p class="unit-flavor">{{ unit.descrip }}</p>
-            <div class="unit-requirements">
-              <strong>Costo por unidad:</strong>
-              <div class="req-list">
-                <span
-                  v-for="req in unit.requirements"
-                  :key="req.resource_type"
-                  class="req-item"
-                  :class="{ 'req-insufficient': isInsufficient(req) }"
-                >
-                  {{ getResourceIcon(req.resource_type) }} {{ req.amount }}
-                </span>
-              </div>
-            </div>
-            <div class="unit-upkeep">
-              <small>Manutención: 💰{{ unit.gold_upkeep }}/turno</small>
-            </div>
+      <p v-if="atFieldArmyLimit" class="mil-note mil-note--bad">
+        Ya mandas {{ armyCount }} de {{ armyLimit }} ejércitos. Para formar otro necesitas más territorios; mientras tanto puedes reclutar como guarnición.
+      </p>
+      <p v-else-if="recruitMode === 'garrison'" class="mil-note">
+        Las tropas no podrán moverse, pero defenderán el territorio con el bono de su edificio militar. Si ya hay guarnición, se suman a ella.
+      </p>
 
-            <!-- Quantity selector -->
-            <div class="quantity-selector">
-              <button class="qty-btn" @click="decrementUnit(unit)" :disabled="!unitQuantities[unit.unit_type_id] || atFieldArmyLimit">−</button>
-              <input
-                type="number"
-                min="0"
-                :max="recruitablePool ?? 9999999"
-                :value="unitQuantities[unit.unit_type_id] || 0"
-                @change="setUnitQuantity(unit, $event.target.value)"
-                class="qty-input"
-                :disabled="atFieldArmyLimit"
-              />
-              <button class="qty-btn" @click="incrementUnit(unit)" :disabled="!canAffordAtLeastOne(unit) || atFieldArmyLimit">+</button>
+      <section class="mil-section" aria-labelledby="mil-units">
+        <h4 id="mil-units" class="mil-section-title">Unidades</h4>
+        <p v-if="loading" class="mil-state">Cargando las unidades…</p>
+        <ul v-else class="mil-units">
+          <li v-for="unit in availableUnitTypes" :key="unit.unit_type_id" class="mil-unit"
+            :class="{ 'is-picked': unitQuantities[unit.unit_type_id] > 0, 'is-off': !canAffordAtLeastOne(unit) || atFieldArmyLimit }">
+            <div class="mil-unit-info">
+              <span class="mil-unit-name">{{ unit.name }}</span>
+              <p v-if="unit.descrip" class="mil-unit-desc">{{ unit.descrip }}</p>
+              <p class="mil-unit-stats">Ataque {{ unit.attack }} · vida {{ unit.health_points }} · velocidad {{ unit.speed }}</p>
+              <p class="mil-unit-cost">
+                <span :class="unit.requirements.some(isInsufficient) ? 'mil-short' : 'mil-gold'">{{ costText(unit.requirements) }}</span>
+                por soldado · mantenimiento {{ formatNumber(unit.gold_upkeep) }} de oro al día
+              </p>
             </div>
-          </div>
-        </div>
+            <div class="mil-qty">
+              <button type="button" class="mil-step" @click="decrementUnit(unit)" :disabled="!unitQuantities[unit.unit_type_id] || atFieldArmyLimit" :aria-label="`Uno menos de ${unit.name}`">−</button>
+              <input type="number" min="0" :max="recruitablePool ?? 9999999" :value="unitQuantities[unit.unit_type_id] || 0"
+                @change="setUnitQuantity(unit, $event.target.value)" class="mil-input" :disabled="atFieldArmyLimit" :aria-label="`Cantidad de ${unit.name}`" />
+              <button type="button" class="mil-step" @click="incrementUnit(unit)" :disabled="!canAffordAtLeastOne(unit) || atFieldArmyLimit || poolLeft <= 0" :aria-label="`Uno más de ${unit.name}`">+</button>
+            </div>
+          </li>
+        </ul>
+      </section>
+
+      <div v-if="recruitMode === 'field' && !atFieldArmyLimit" class="mil-section">
+        <label for="mil-name" class="mil-section-title">Nombre del ejército</label>
+        <input id="mil-name" v-model="armyName" type="text" maxlength="100" class="mil-text" placeholder="Si lo dejas vacío se le pondrá uno" />
       </div>
 
-      <!-- Army name (field mode only) -->
-      <div v-if="recruitMode === 'field'" class="recruitment-section army-name-section">
-        <h4>2. Nombre del Ejército <span class="optional-hint">(opcional)</span></h4>
-        <input
-          v-model="armyName"
-          type="text"
-          placeholder="Dejar vacío para nombre automático"
-          maxlength="100"
-          class="recruitment-input"
-          :disabled="atFieldArmyLimit"
-        />
-      </div>
-      <!-- Garrison info -->
-      <div v-else class="recruitment-section garrison-info">
-        <h4>2. Acuartelamiento</h4>
-        <p class="garrison-desc">
-          Las tropas quedarán guarnecidas en este territorio. No podrán moverse pero defenderán el territorio
-          y se beneficiarán de los bonus del edificio militar.
-          Si ya existe una guarnición, las nuevas tropas se incorporarán a ella.
-        </p>
-      </div>
-    </div>
-
-    <div v-else class="empty-state">
-      <p>Debes seleccionar un territorio desde la tabla del reino para reclutar tropas.</p>
-      <button class="btn-back-to-fiefs" @click="$emit('back')">Ver Lista de Territorios</button>
-    </div>
-
-    <!-- Sticky summary footer -->
-    <div v-if="fief && totalSelectedTroops > 0 && !atFieldArmyLimit" class="recruitment-footer">
-      <div class="footer-summary">
-        <div class="footer-troops">
-          <span class="footer-label">Tropas:</span>
-          <span class="footer-value">{{ totalSelectedTroops }}</span>
-        </div>
-        <div class="footer-costs">
-          <span v-if="totalCost.gold > 0" :class="['footer-cost-item', { 'cost-insufficient': playerGold < totalCost.gold }]">
-            💰 {{ totalCost.gold }}
+      <footer v-if="totalSelectedTroops > 0 && !atFieldArmyLimit" class="mil-foot">
+        <div class="mil-foot-sum">
+          <span class="mil-foot-main">{{ formatNumber(totalSelectedTroops) }} soldados por
+            <span :class="playerGold < totalCost.gold ? 'mil-short' : 'mil-gold'">{{ formatNumber(totalCost.gold) }} de oro</span>
           </span>
-          <!-- DISABLED: wood/stone/iron costs hidden
-          <span v-if="totalCost.wood_stored > 0" ...>🌲 {{ totalCost.wood_stored }}</span>
-          <span v-if="totalCost.stone_stored > 0" ...>⛰️ {{ totalCost.stone_stored }}</span>
-          <span v-if="totalCost.iron_stored > 0" ...>⛏️ {{ totalCost.iron_stored }}</span>
-          -->
+          <span class="mil-foot-note">
+            <template v-if="overPool">Solo hay {{ formatNumber(recruitablePool) }} reclutas disponibles.</template>
+            <template v-else-if="playerGold < totalCost.gold">Te faltan {{ formatNumber(totalCost.gold - playerGold) }} de oro.</template>
+            <template v-else>Mantenimiento: {{ formatNumber(totalUpkeep.gold) }} de oro al día</template>
+          </span>
         </div>
-        <div class="footer-upkeep">
-          <small>Mantenimiento: 💰{{ totalUpkeep.gold }}/turno</small>
-        </div>
-      </div>
-      <button
-        class="btn-recruit"
-        :disabled="!canBulkRecruit || isRecruiting || (recruitMode === 'field' && armyCount >= armyLimit)"
-        :title="recruitMode === 'field' && armyCount >= armyLimit ? 'Necesitas más territorios para comandar más ejércitos' : ''"
-        @click="handleBulkRecruit"
-      >
-        <template v-if="isRecruiting">Procesando...</template>
-        <template v-else-if="recruitMode === 'garrison'">🏰 Acuartelar ({{ totalSelectedTroops }} tropas)</template>
-        <template v-else>⚔️ Reclutar Lote ({{ totalSelectedTroops }} tropas)</template>
-      </button>
-    </div>
+        <button type="button" class="mil-btn mil-btn--primary" :disabled="!canBulkRecruit || isRecruiting" @click="handleBulkRecruit">
+          <template v-if="isRecruiting">Reclutando…</template>
+          <template v-else-if="recruitMode === 'garrison'">Acuartelar {{ formatNumber(totalSelectedTroops) }}</template>
+          <template v-else>Reclutar {{ formatNumber(totalSelectedTroops) }}</template>
+        </button>
+      </footer>
+    </template>
   </div>
 </template>
 
 <script setup>
 import { ref, reactive, computed } from 'vue';
+import { iconSvg } from '../utils/icons.js';
 
 const props = defineProps({
   fief: Object,
@@ -214,13 +136,13 @@ const availableUnitTypes = computed(() => {
 
 const formatNumber = (val) => {
   if (val === null || val === undefined || isNaN(val)) return '0';
-  return Math.round(val).toLocaleString();
+  return Math.round(val).toLocaleString('es-ES');
 };
 
-const getResourceIcon = (type) => {
-  const icons = { gold: '💰', wood_stored: '🌲', stone_stored: '⛰️', iron_stored: '⛏️' };
-  return icons[type] || '📦';
-};
+const RESOURCE_LABEL = { gold: 'oro', wood_stored: 'madera', stone_stored: 'piedra', iron_stored: 'hierro' };
+const costText = (reqs) => (reqs && reqs.length)
+  ? reqs.map(r => `${formatNumber(r.amount)} de ${RESOURCE_LABEL[r.resource_type] || r.resource_type}`).join(', ')
+  : 'sin coste';
 
 const isInsufficient = (req) => {
   if (!props.fief) return false;
@@ -234,7 +156,13 @@ const isInsufficient = (req) => {
 
 const canAffordAtLeastOne = (unit) => unit.requirements.every(req => !isInsufficient(req));
 
+const poolLeft = computed(() =>
+  props.recruitablePool === null ? Infinity : props.recruitablePool - totalSelectedTroops.value
+);
+const overPool = computed(() => poolLeft.value < 0);
+
 const incrementUnit = (unit) => {
+  if (poolLeft.value <= 0) return;
   unitQuantities[unit.unit_type_id] = (unitQuantities[unit.unit_type_id] || 0) + 1;
 };
 
@@ -280,6 +208,7 @@ const atFieldArmyLimit = computed(() =>
 const canBulkRecruit = computed(() => {
   if (!props.fief || totalSelectedTroops.value === 0) return false;
   const c = totalCost.value;
+  if (overPool.value) return false;
   if (props.playerGold < c.gold) return false;
   if ((props.fief.wood || 0) < c.wood_stored) return false;
   if ((props.fief.stone || 0) < c.stone_stored) return false;
@@ -305,251 +234,104 @@ const handleBulkRecruit = () => {
 </script>
 
 <style scoped>
-.military-panel {
-  padding: 20px;
-  padding-bottom: 120px;
-  color: #e9dcc4;
+.mil { display: flex; flex-direction: column; gap: 18px; color: var(--bone); font-family: var(--font-text); font-variant-numeric: lining-nums; }
+.mil-state { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; padding: 16px 18px; border: 1px dashed var(--umbra-line); border-radius: 4px; color: var(--stone); }
+.mil-state p { margin: 0; }
+
+.mil-head { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
+.mil-back { display: inline-flex; align-items: center; gap: 4px; padding: 0; background: none; border: 0; cursor: pointer; font-family: var(--font-text); font-size: 0.92rem; color: var(--bronze-light); }
+.mil-back:hover { text-decoration: underline; }
+.mil-back-icon { display: inline-flex; transform: rotate(180deg); color: inherit; }
+.mil-title { margin: 0; font-family: var(--font-display); font-size: 1.4rem; font-weight: 600; color: var(--bone); }
+
+.mil-ledger { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin: 0; background: var(--umbra); border: 1px solid var(--umbra-line); border-radius: 4px; }
+.mil-ledger > div { padding: 12px 16px; }
+.mil-ledger > div + div { border-left: 1px solid var(--umbra-line); }
+.mil-ledger dt { font-size: 0.88rem; color: var(--stone); }
+.mil-ledger dd { margin: 0; }
+.mil-ledger-value { font-size: 1.35rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+.mil-ledger-value.is-zero, .mil-ledger-value.is-full { color: var(--minium-text); }
+.mil-gold { color: var(--gold); font-weight: 700; }
+.mil-short { color: var(--minium-text); font-weight: 700; }
+
+.mil-mode { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.mil-mode-btn {
+  display: flex; align-items: center; gap: 12px; padding: 12px 14px; text-align: left; cursor: pointer;
+  background: var(--umbra); border: 1px solid var(--umbra-line); border-radius: 4px; font-family: var(--font-text);
+}
+.mil-mode-btn:hover { border-color: var(--bronze); }
+.mil-mode-btn[aria-checked="true"] { border-color: var(--bronze-light); background: var(--umbra-light); box-shadow: inset 0 0 0 1px var(--bronze-light); }
+.mil-mode-icon { display: inline-flex; color: var(--stone); }
+.mil-mode-btn[aria-checked="true"] .mil-mode-icon { color: var(--bronze-light); }
+.mil-mode-text { display: flex; flex-direction: column; }
+.mil-mode-name { font-weight: 700; color: var(--bone); }
+.mil-mode-desc { font-size: 0.86rem; color: var(--stone); }
+
+.mil-note { margin: 0; padding: 10px 14px; background: var(--umbra); border-left: 3px solid var(--umbra-line); color: var(--stone); line-height: 1.5; }
+.mil-note--bad { border-left-color: var(--minium); color: var(--bone); }
+
+.mil-section { display: flex; flex-direction: column; gap: 8px; }
+.mil-section-title { margin: 0; font-size: 1.02rem; font-weight: 700; color: var(--bone); }
+.mil-units { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.mil-unit {
+  display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 12px 14px;
+  background: var(--umbra); border: 1px solid var(--umbra-line); border-left: 3px solid var(--umbra-line); border-radius: 3px;
+}
+.mil-unit.is-picked { border-left-color: var(--bronze); }
+.mil-unit.is-off { opacity: 0.6; }
+.mil-unit-info { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.mil-unit-name { font-family: var(--font-display); font-weight: 600; font-size: 1.05rem; color: var(--bone); }
+.mil-unit-desc { margin: 0; font-size: 0.9rem; color: var(--stone); line-height: 1.45; }
+.mil-unit-stats, .mil-unit-cost { margin: 0; font-size: 0.88rem; color: var(--stone); }
+
+.mil-qty { display: flex; align-items: center; flex-shrink: 0; }
+.mil-step {
+  width: 32px; height: 34px; padding: 0; background: var(--umbra-deep); border: 1px solid var(--umbra-line); color: var(--bronze-light);
+  font-size: 1.1rem; font-weight: 700; cursor: pointer;
+}
+.mil-step:first-child { border-radius: 3px 0 0 3px; }
+.mil-step:last-child { border-radius: 0 3px 3px 0; }
+.mil-step:hover:not(:disabled) { background: var(--umbra-light); }
+.mil-step:disabled { color: var(--stone); opacity: 0.5; cursor: not-allowed; }
+.mil-input {
+  width: 64px; height: 34px; padding: 0 4px; text-align: center; -moz-appearance: textfield;
+  background: var(--umbra-deep); border: 1px solid var(--umbra-line); border-left: 0; border-right: 0;
+  font-family: var(--font-text); font-size: 1rem; font-weight: 700; color: var(--bone); font-variant-numeric: lining-nums tabular-nums;
+}
+.mil-input::-webkit-outer-spin-button, .mil-input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+.mil-input:focus, .mil-text:focus { outline: 2px solid var(--bronze); outline-offset: 0; }
+.mil-text {
+  padding: 8px 12px; background: var(--umbra-deep); border: 1px solid var(--umbra-line); border-radius: 3px;
+  font-family: var(--font-text); font-size: 1rem; color: var(--bone);
 }
 
-.recruitment-header {
-  text-align: center;
-  margin-bottom: 30px;
-  border-bottom: 2px solid #b8863b;
-  padding-bottom: 15px;
+.mil-foot {
+  position: sticky; bottom: 0; z-index: 2;
+  display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap;
+  padding: 12px 16px; background: var(--umbra-light); border: 1px solid var(--bronze); border-radius: 4px;
+  box-shadow: 0 -8px 24px rgba(0, 0, 0, 0.35);
 }
+.mil-foot-sum { display: flex; flex-direction: column; }
+.mil-foot-main { font-weight: 700; color: var(--bone); }
+.mil-foot-note { font-size: 0.88rem; color: var(--stone); }
 
-.recruitment-header h3 { font-family: 'Cinzel', serif; font-size: 1.8rem; color: #e2b54a; margin: 0; }
-.recruitment-subtitle { color: #9b8f7d; margin-top: 5px; }
-
-.recruitable-pool-bar {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  margin-top: 8px;
-  padding: 6px 14px;
-  background: rgba(0, 0, 0, 0.4);
-  border: 1px solid rgba(226, 181, 74, 0.25);
-  border-radius: 20px;
-  font-size: 0.9rem;
+.mil-btn {
+  display: inline-flex; align-items: center; justify-content: center; padding: 8px 18px;
+  background: none; border: 1px solid var(--bronze); border-radius: 3px; cursor: pointer; white-space: nowrap;
+  font-family: var(--font-text); font-size: 0.98rem; font-weight: 700; color: var(--bronze-light);
 }
+.mil-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+.mil-btn--primary { background: var(--bronze); color: var(--umbra-deep); }
+.mil-btn--primary:hover:not(:disabled) { background: var(--bronze-light); }
+.mil-btn--quiet { border-color: var(--umbra-line); color: var(--stone); font-weight: 500; }
+.mil-btn--quiet:hover:not(:disabled) { color: var(--bone); border-color: var(--bronze); }
+.mil-back:focus-visible, .mil-btn:focus-visible, .mil-step:focus-visible, .mil-mode-btn:focus-visible { outline: 2px solid var(--bronze-light); outline-offset: 2px; }
 
-.pool-label { color: #9b8f7d; }
-.pool-value { color: #e2b54a; font-weight: bold; }
-.pool-value.pool-zero { color: #e07a63; }
-.pool-loading { color: #9b8f7d; font-style: italic; }
-
-.recruit-mode-toggle {
-  display: flex;
-  margin: 12px 0 0;
-  border: 1px solid rgba(184, 134, 59, 0.4);
-  border-radius: 6px;
-  overflow: hidden;
+@media (max-width: 600px) {
+  .mil-ledger > div { padding: 10px 12px; }
+  .mil-ledger-value { font-size: 1.1rem; }
+  .mil-mode { grid-template-columns: 1fr; }
+  .mil-unit { flex-direction: column; align-items: stretch; }
+  .mil-qty { align-self: flex-end; }
 }
-.mode-btn {
-  flex: 1;
-  padding: 8px 10px;
-  background: rgba(0, 0, 0, 0.3);
-  border: none;
-  color: #9b8f7d;
-  font-size: 0.85rem;
-  cursor: pointer;
-  transition: background 0.2s, color 0.2s;
-}
-.mode-btn:first-child { border-right: 1px solid rgba(184, 134, 59, 0.4); }
-.mode-btn.mode-active { background: rgba(184, 134, 59, 0.25); color: #e2b54a; font-weight: bold; }
-.mode-btn:not(.mode-active):hover { background: rgba(184, 134, 59, 0.1); color: #b8863b; }
-
-.garrison-info { background: rgba(0, 0, 0, 0.2); border: 1px solid rgba(184, 134, 59, 0.2); border-radius: 8px; padding: 20px; margin-bottom: 20px; }
-.garrison-desc { color: #9b8f7d; font-size: 0.9rem; line-height: 1.6; margin: 0; }
-
-.fief-resources-compact {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
-  margin-bottom: 15px;
-  padding: 12px;
-  background: rgba(0, 0, 0, 0.4);
-  border-radius: 6px;
-  border: 1px solid rgba(226, 181, 74, 0.3);
-}
-
-.resource-pill {
-  padding: 6px 14px;
-  background: rgba(26, 22, 18, 0.9);
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  border-radius: 20px;
-  font-size: 0.9rem;
-  font-weight: 600;
-}
-
-.recruitment-section {
-  background: rgba(0, 0, 0, 0.2);
-  border: 1px solid rgba(184, 134, 59, 0.2);
-  border-radius: 8px;
-  padding: 20px;
-  margin-bottom: 20px;
-}
-
-.recruitment-section h4 { color: #e2b54a; margin: 0 0 15px 0; border-bottom: 1px solid rgba(226, 181, 74, 0.1); padding-bottom: 8px; }
-.optional-hint { font-size: 0.75rem; color: #9b8f7d; font-weight: normal; }
-
-.unit-types-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
-  gap: 15px;
-}
-
-.unit-card {
-  background: rgba(0, 0, 0, 0.4);
-  border: 2px solid rgba(255, 255, 255, 0.1);
-  border-radius: 8px;
-  padding: 15px;
-  transition: border-color 0.2s, background 0.2s;
-}
-
-.unit-card.unit-selected { border-color: #e2b54a; background: rgba(226, 181, 74, 0.07); }
-.unit-card.unit-unaffordable { opacity: 0.6; filter: grayscale(0.5); }
-.unit-card.unit-at-limit { opacity: 0.35; pointer-events: none; filter: grayscale(0.7); }
-
-.unit-card-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
-.unit-card-header h5 { margin: 0; color: #e2b54a; font-size: 1.1rem; }
-.unit-stats { font-size: 0.8rem; opacity: 0.8; }
-.unit-flavor { font-size: 0.8rem; font-style: italic; opacity: 0.6; height: 3em; overflow: hidden; }
-
-.req-list { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 5px; }
-.req-item { font-size: 0.8rem; padding: 2px 6px; background: rgba(0, 255, 0, 0.1); border-radius: 3px; }
-.req-item.req-insufficient { color: #e07a63; background: rgba(255, 0, 0, 0.1); text-decoration: line-through; }
-
-.unit-upkeep { margin-top: 8px; opacity: 0.7; }
-
-.quantity-selector {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-top: 12px;
-  justify-content: center;
-}
-
-.qty-btn {
-  width: 32px;
-  height: 32px;
-  background: #b8863b;
-  border: none;
-  color: #111;
-  font-size: 1.2rem;
-  font-weight: bold;
-  border-radius: 4px;
-  cursor: pointer;
-  line-height: 1;
-}
-
-.qty-btn:disabled { opacity: 0.3; cursor: not-allowed; }
-.qty-btn:not(:disabled):hover { background: #e2b54a; }
-
-.qty-input {
-  width: 60px;
-  text-align: center;
-  background: #111;
-  border: 1px solid #444;
-  color: #e2b54a;
-  font-size: 1rem;
-  font-weight: bold;
-  padding: 4px;
-  border-radius: 4px;
-}
-
-.recruitment-input {
-  width: 100%;
-  background: #111;
-  border: 1px solid #444;
-  color: white;
-  padding: 8px;
-  border-radius: 4px;
-  box-sizing: border-box;
-}
-
-.recruitment-footer {
-  position: sticky;
-  bottom: 0;
-  background: rgba(10, 8, 5, 0.97);
-  border-top: 2px solid #b8863b;
-  padding: 14px 20px;
-  display: flex;
-  align-items: center;
-  gap: 20px;
-  z-index: 10;
-}
-
-.footer-summary {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.footer-label { color: #9b8f7d; font-size: 0.8rem; text-transform: uppercase; }
-.footer-value { color: #e2b54a; font-weight: bold; font-size: 1.1rem; margin-left: 6px; }
-
-.footer-costs {
-  display: flex;
-  gap: 10px;
-  flex-wrap: wrap;
-}
-
-.footer-cost-item {
-  font-weight: bold;
-  font-size: 0.95rem;
-  padding: 2px 8px;
-  background: rgba(255, 255, 255, 0.05);
-  border-radius: 4px;
-}
-
-.footer-cost-item.cost-insufficient { color: #e07a63; }
-.footer-upkeep { font-size: 0.8rem; color: #9b8f7d; }
-
-.btn-recruit {
-  white-space: nowrap;
-  padding: 12px 20px;
-  background: #b8863b;
-  border: none;
-  color: #111;
-  font-weight: bold;
-  font-family: 'Cinzel', serif;
-  cursor: pointer;
-  border-radius: 4px;
-  font-size: 0.95rem;
-}
-
-.btn-recruit:disabled { opacity: 0.4; cursor: not-allowed; }
-.btn-recruit:not(:disabled):hover { background: #e2b54a; }
-
-.btn-back-to-fiefs {
-  background: transparent;
-  border: 1px solid #b8863b;
-  color: #b8863b;
-  padding: 5px 15px;
-  border-radius: 4px;
-  cursor: pointer;
-  font-size: 0.8rem;
-  width: 100%;
-}
-
-.empty-state { text-align: center; padding: 60px 20px; color: #9b8f7d; }
-.loading-text { text-align: center; padding: 40px; color: #9b8f7d; }
-
-.army-limit-banner {
-  display: flex;
-  align-items: flex-start;
-  gap: 16px;
-  margin: 0 0 20px;
-  padding: 18px 20px;
-  background: rgba(220, 38, 38, 0.12);
-  border: 2px solid rgba(220, 38, 38, 0.6);
-  border-radius: 8px;
-  color: #fca5a5;
-}
-.limit-banner-icon { font-size: 2rem; flex-shrink: 0; line-height: 1; }
-.limit-banner-body strong { display: block; font-size: 1.05rem; color: #e07a63; margin-bottom: 6px; font-family: 'Cinzel', serif; letter-spacing: 0.5px; }
-.limit-banner-body p { margin: 0 0 4px; font-size: 0.9rem; line-height: 1.5; color: #fca5a5; }
-.limit-banner-hint { color: #9b8f7d !important; font-style: italic; }
 </style>

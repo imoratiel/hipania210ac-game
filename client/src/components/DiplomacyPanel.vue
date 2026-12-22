@@ -1,12 +1,13 @@
 <template>
   <div class="diplomacy-panel">
 
-    <!-- Tabs -->
-    <div class="dip-tabs">
+    <div class="dip-tabs" role="tablist" aria-label="Diplomacia">
       <button
         v-for="tab in tabs" :key="tab.id"
+        type="button" role="tab"
         class="dip-tab"
-        :class="{ active: activeTab === tab.id }"
+        :class="{ 'is-active': activeTab === tab.id }"
+        :aria-selected="activeTab === tab.id"
         @click="activeTab = tab.id"
       >
         {{ tab.label }}
@@ -14,219 +15,206 @@
       </button>
     </div>
 
-    <!-- TAB: Mis Tratados -->
-    <div v-if="activeTab === 'active'" class="dip-section">
-      <div v-if="loading" class="dip-empty">Cargando…</div>
-      <div v-else-if="relations.length === 0" class="dip-empty">No tienes tratados activos.</div>
-      <div v-else class="relation-list">
-        <div
-          v-for="rel in relations"
-          :key="rel.relation_id"
-          class="relation-card"
-          :class="`rel-${rel.type_code}`"
-        >
-          <div class="rel-header">
-            <span class="rel-type-badge">{{ rel.type_name }}</span>
-            <span class="rel-oath">{{ rel.oath }}</span>
-          </div>
-          <div class="rel-meta">
-            <span class="rel-partner">
-              {{ rel.from_player_id === myPlayerId ? '→ ' + rel.to_name : '← ' + rel.from_name }}
-            </span>
-            <span v-if="rel.effective_rate" class="rel-rate">{{ (rel.effective_rate * 100).toFixed(0) }}% ingresos</span>
-            <span v-if="rel.terms_fixed_pay" class="rel-rate">{{ rel.terms_fixed_pay.toLocaleString() }} 💰/mes</span>
-            <span v-if="rel.expires_at_turn" class="rel-expiry">⏳ Expira turno {{ rel.expires_at_turn }}</span>
-          </div>
-          <div v-if="treatyInfo(rel.type_code)" class="rel-info">
-            <p class="rel-info-desc">{{ treatyInfo(rel.type_code).desc }}</p>
-            <div class="rel-info-rows">
-              <span class="rel-info-item"><span class="rel-info-label">⏱ Duración:</span> {{ treatyInfo(rel.type_code).duration }}</span>
-              <span class="rel-info-item"><span class="rel-info-label">✂️ Ruptura:</span> {{ treatyInfo(rel.type_code).breaking }}</span>
-              <span class="rel-info-item"><span class="rel-info-label">📋 Implica:</span> {{ treatyInfo(rel.type_code).implies }}</span>
+    <p v-if="errorMsg" class="dip-error" role="alert">{{ errorMsg }}</p>
+
+    <!-- Active treaties -->
+    <div v-if="activeTab === 'active'" class="dip-section" role="tabpanel">
+      <p v-if="loading" class="dip-empty">Consultando los archivos…</p>
+      <div v-else-if="relations.length === 0" class="dip-empty">
+        <p>No tienes ningún tratado en vigor.</p>
+        <button type="button" class="dip-btn" @click="activeTab = 'propose'">Proponer un tratado</button>
+      </div>
+      <ul v-else class="dip-list">
+        <li v-for="rel in relations" :key="rel.relation_id" class="dip-card" :class="`is-${toneOf(rel.type_code)}`">
+          <div class="dip-card-head">
+            <span class="dip-card-icon" aria-hidden="true" v-html="typeIcon(rel.type_code)"></span>
+            <div class="dip-card-title">
+              <span class="dip-card-type">{{ rel.type_name }}</span>
+              <span class="dip-card-partner">con {{ rel.from_player_id === myPlayerId ? rel.to_name : rel.from_name }}</span>
             </div>
           </div>
-          <div class="rel-actions">
-            <button
-              v-if="rel.can_break"
-              class="btn-break"
-              :disabled="breaking === rel.relation_id"
-              @click="doBreak(rel)"
-            >
-              {{ breaking === rel.relation_id ? '…' : 'Romper' }}
-            </button>
-            <span v-else class="rel-locked" title="Este tratado no puede romperse unilateralmente">🔒</span>
+          <p class="dip-oath">{{ rel.oath }}</p>
+          <ul v-if="rel.effective_rate || rel.terms_fixed_pay || rel.expires_at_turn" class="dip-facts">
+            <li v-if="rel.effective_rate">{{ (rel.effective_rate * 100).toFixed(0) }}% de los ingresos</li>
+            <li v-if="rel.terms_fixed_pay"><span class="dip-gold">{{ fmtGold(rel.terms_fixed_pay) }} de oro</span> al mes</li>
+            <li v-if="rel.expires_at_turn">Vence en el turno {{ rel.expires_at_turn }}</li>
+          </ul>
+          <details v-if="treatyInfo(rel.type_code)" class="dip-terms">
+            <summary>Condiciones del tratado</summary>
+            <p class="dip-terms-desc">{{ treatyInfo(rel.type_code).desc }}</p>
+            <dl class="dip-terms-list">
+              <dt>Duración</dt><dd>{{ treatyInfo(rel.type_code).duration }}</dd>
+              <dt>Ruptura</dt><dd>{{ treatyInfo(rel.type_code).breaking }}</dd>
+              <dt>Implica</dt><dd>{{ treatyInfo(rel.type_code).implies }}</dd>
+            </dl>
+          </details>
+          <div class="dip-actions">
+            <template v-if="rel.can_break">
+              <template v-if="confirmingBreak === rel.relation_id">
+                <span class="dip-confirm-text">¿Romper este tratado? La otra parte lo sabrá.</span>
+                <button type="button" class="dip-btn dip-btn--quiet" @click="confirmingBreak = null">Cancelar</button>
+                <button type="button" class="dip-btn dip-btn--danger-solid" :disabled="breaking === rel.relation_id" @click="doBreak(rel)">
+                  {{ breaking === rel.relation_id ? 'Rompiendo…' : 'Romper' }}
+                </button>
+              </template>
+              <button v-else type="button" class="dip-btn dip-btn--danger" @click="confirmingBreak = rel.relation_id">Romper el tratado</button>
+            </template>
+            <span v-else class="dip-locked">No se puede romper por voluntad propia</span>
           </div>
-        </div>
-      </div>
+        </li>
+      </ul>
     </div>
 
-    <!-- TAB: Propuestas recibidas -->
-    <div v-if="activeTab === 'pending'" class="dip-section">
-      <div v-if="loading" class="dip-empty">Cargando…</div>
-      <div v-else-if="pending.length === 0" class="dip-empty">Sin propuestas pendientes.</div>
-      <div v-else class="relation-list">
-        <div
-          v-for="rel in pending"
-          :key="rel.relation_id"
-          class="relation-card rel-pending"
-        >
-          <div class="rel-header">
-            <span class="rel-type-badge">{{ rel.type_name }}</span>
-            <span class="rel-oath">{{ rel.oath }}</span>
-          </div>
-          <div class="rel-meta">
-            <span class="rel-partner">De: <strong>{{ rel.from_name }}</strong></span>
-            <span v-if="rel.effective_rate" class="rel-rate">{{ (rel.effective_rate * 100).toFixed(0) }}% de tus ingresos</span>
-            <span v-if="rel.terms_fixed_pay" class="rel-rate">Pago mensual: {{ rel.terms_fixed_pay.toLocaleString() }} 💰</span>
-            <span v-if="rel.terms_duration_months" class="rel-rate">⏳ Duración: {{ rel.terms_duration_months }} meses</span>
-          </div>
-          <div v-if="treatyInfo(rel.type_code)" class="rel-info">
-            <p class="rel-info-desc">{{ treatyInfo(rel.type_code).desc }}</p>
-            <div class="rel-info-rows">
-              <span class="rel-info-item"><span class="rel-info-label">⏱ Duración:</span> {{ treatyInfo(rel.type_code).duration }}</span>
-              <span class="rel-info-item"><span class="rel-info-label">✂️ Ruptura:</span> {{ treatyInfo(rel.type_code).breaking }}</span>
-              <span class="rel-info-item"><span class="rel-info-label">📋 Implica:</span> {{ treatyInfo(rel.type_code).implies }}</span>
+    <!-- Received proposals -->
+    <div v-if="activeTab === 'pending'" class="dip-section" role="tabpanel">
+      <p v-if="loading" class="dip-empty">Consultando los archivos…</p>
+      <p v-else-if="pending.length === 0" class="dip-empty">Nadie te ha propuesto nada por ahora.</p>
+      <ul v-else class="dip-list">
+        <li v-for="rel in pending" :key="rel.relation_id" class="dip-card is-pending">
+          <div class="dip-card-head">
+            <span class="dip-card-icon" aria-hidden="true" v-html="typeIcon(rel.type_code)"></span>
+            <div class="dip-card-title">
+              <span class="dip-card-type">{{ rel.type_name }}</span>
+              <span class="dip-card-partner">propuesto por {{ rel.from_name }}</span>
             </div>
           </div>
-          <div class="rel-actions">
-            <button class="btn-accept" :disabled="accepting === rel.relation_id" @click="doAccept(rel)">
-              {{ accepting === rel.relation_id ? '…' : 'Aceptar' }}
+          <p class="dip-oath">{{ rel.oath }}</p>
+          <ul v-if="rel.effective_rate || rel.terms_fixed_pay || rel.terms_duration_months" class="dip-facts">
+            <li v-if="rel.effective_rate">{{ (rel.effective_rate * 100).toFixed(0) }}% de tus ingresos</li>
+            <li v-if="rel.terms_fixed_pay"><span class="dip-gold">{{ fmtGold(rel.terms_fixed_pay) }} de oro</span> al mes</li>
+            <li v-if="rel.terms_duration_months">Durante {{ rel.terms_duration_months }} meses</li>
+          </ul>
+          <details v-if="treatyInfo(rel.type_code)" class="dip-terms">
+            <summary>Condiciones del tratado</summary>
+            <p class="dip-terms-desc">{{ treatyInfo(rel.type_code).desc }}</p>
+            <dl class="dip-terms-list">
+              <dt>Duración</dt><dd>{{ treatyInfo(rel.type_code).duration }}</dd>
+              <dt>Ruptura</dt><dd>{{ treatyInfo(rel.type_code).breaking }}</dd>
+              <dt>Implica</dt><dd>{{ treatyInfo(rel.type_code).implies }}</dd>
+            </dl>
+          </details>
+          <div class="dip-actions">
+            <button type="button" class="dip-btn dip-btn--quiet" :disabled="breaking === rel.relation_id || accepting === rel.relation_id" @click="doBreak(rel)">
+              {{ breaking === rel.relation_id ? 'Rechazando…' : 'Rechazar' }}
             </button>
-            <button class="btn-break" :disabled="breaking === rel.relation_id" @click="doBreak(rel)">
-              {{ breaking === rel.relation_id ? '…' : 'Rechazar' }}
+            <button type="button" class="dip-btn dip-btn--primary" :disabled="accepting === rel.relation_id || breaking === rel.relation_id" @click="doAccept(rel)">
+              {{ accepting === rel.relation_id ? 'Aceptando…' : 'Aceptar' }}
             </button>
           </div>
-        </div>
-      </div>
+        </li>
+      </ul>
     </div>
 
-    <!-- TAB: Proponer tratado -->
-    <div v-if="activeTab === 'propose'" class="dip-section">
-      <form class="propose-form" @submit.prevent="doPropose">
+    <!-- Propose -->
+    <div v-if="activeTab === 'propose'" class="dip-section" role="tabpanel">
+      <form class="dip-form" @submit.prevent="doPropose">
 
-        <!-- Tipo de relación -->
-        <div class="form-group">
-          <label>Tipo de tratado</label>
-          <div class="type-grid">
+        <fieldset class="dip-group">
+          <legend class="dip-label">Tipo de tratado</legend>
+          <div class="dip-types" role="radiogroup">
             <button
               v-for="t in availableTypes"
               :key="t.id"
-              type="button"
-              class="type-btn"
-              :class="{ selected: form.type_code === t.code }"
+              type="button" role="radio"
+              class="dip-type"
+              :class="[`is-${toneOf(t.code)}`, { 'is-selected': form.type_code === t.code }]"
+              :aria-checked="form.type_code === t.code"
               :title="typeTooltip(t)"
               @click="selectType(t)"
             >
-              <span class="type-icon">{{ typeIcon(t.code) }}</span>
-              <span class="type-name">{{ typeLabel(t) }}</span>
+              <span class="dip-type-icon" aria-hidden="true" v-html="typeIcon(t.code, 22)"></span>
+              <span class="dip-type-name">{{ typeLabel(t) }}</span>
             </button>
           </div>
-        </div>
+        </fieldset>
 
-        <!-- Jugador destinatario -->
-        <div class="form-group">
-          <label>Jugador destinatario</label>
-          <div class="player-search-wrap">
+        <div class="dip-group">
+          <label for="dip-player" class="dip-label">Destinatario</label>
+          <div class="dip-search">
             <input
+              id="dip-player"
               v-model="playerSearch"
               type="text"
               class="dip-input"
-              :class="{ 'input-selected': selectedPlayer }"
-              placeholder="Buscar por linaje…"
+              :class="{ 'is-chosen': selectedPlayer }"
+              placeholder="Escribe al menos dos letras del linaje"
               autocomplete="off"
               @input="onPlayerSearchInput"
             />
-            <button v-if="selectedPlayer" class="clear-player" type="button" @click="clearPlayer" title="Limpiar">✕</button>
-            <div v-if="playerResults.length" class="player-dropdown">
-              <button
-                v-for="p in playerResults"
-                :key="p.player_id"
-                type="button"
-                class="player-option"
-                @click="selectPlayer(p)"
-              >
-                <span class="player-option-name">{{ p.name }}</span>
-                <span class="player-option-user">@{{ p.username }}</span>
+            <button v-if="selectedPlayer" class="dip-clear" type="button" @click="clearPlayer" aria-label="Quitar destinatario" v-html="iconSvg('close', 16)"></button>
+            <div v-if="playerResults.length" class="dip-dropdown">
+              <button v-for="p in playerResults" :key="p.player_id" type="button" class="dip-option" @click="selectPlayer(p)">
+                <span class="dip-option-name">{{ p.name }}</span>
+                <span class="dip-option-user">{{ p.username }}</span>
               </button>
             </div>
-            <div v-else-if="searchingPlayer" class="player-dropdown">
-              <span class="player-searching">Buscando…</span>
-            </div>
-            <div v-else-if="playerSearch.length >= 2 && !selectedPlayer" class="player-dropdown">
-              <span class="player-searching">Sin resultados</span>
-            </div>
+            <div v-else-if="searchingPlayer" class="dip-dropdown"><span class="dip-dropdown-note">Buscando…</span></div>
+            <div v-else-if="playerSearch.length >= 2 && !selectedPlayer" class="dip-dropdown"><span class="dip-dropdown-note">Ningún linaje coincide</span></div>
           </div>
-          <p v-if="selectedPlayer" class="form-hint selected-hint">✓ {{ selectedPlayer.name }} (ID {{ selectedPlayer.player_id }})</p>
         </div>
 
-        <!-- Términos según el tipo -->
         <template v-if="selectedType">
-
-          <!-- Tributo: tasa y duración -->
           <template v-if="form.type_code === 'tributo'">
-            <div class="form-group">
-              <label>Tasa de tributo (5–10%)</label>
-              <div class="slider-row">
-                <input type="range" v-model.number="form.terms_rate_pct" min="5" max="10" step="1" class="dip-slider" />
-                <span class="slider-val">{{ form.terms_rate_pct }}%</span>
+            <div class="dip-group">
+              <label for="dip-rate" class="dip-label">Tasa de tributo <span class="dip-hint">entre 5 y 10%</span></label>
+              <div class="dip-slider-row">
+                <input id="dip-rate" type="range" v-model.number="form.terms_rate_pct" min="5" max="10" step="1" class="dip-slider" />
+                <span class="dip-slider-val">{{ form.terms_rate_pct }}%</span>
               </div>
             </div>
-            <div class="form-group">
-              <label>Duración (12–120 meses)</label>
-              <div class="slider-row">
-                <input type="range" v-model.number="form.terms_duration_months" min="12" max="120" step="6" class="dip-slider" />
-                <span class="slider-val">{{ form.terms_duration_months }} meses ({{ Math.round(form.terms_duration_months / 12) }} años)</span>
+            <div class="dip-group">
+              <label for="dip-dur" class="dip-label">Duración <span class="dip-hint">entre 12 y 120 meses</span></label>
+              <div class="dip-slider-row">
+                <input id="dip-dur" type="range" v-model.number="form.terms_duration_months" min="12" max="120" step="6" class="dip-slider" />
+                <span class="dip-slider-val">{{ form.terms_duration_months }} meses ({{ Math.round(form.terms_duration_months / 12) }} {{ Math.round(form.terms_duration_months / 12) === 1 ? 'año' : 'años' }})</span>
               </div>
             </div>
           </template>
 
-          <!-- Mercenariado: pago fijo y duración -->
           <template v-if="form.type_code === 'mercenariado'">
-            <div class="form-group">
-              <label>Pago mensual (oro)</label>
-              <input type="number" v-model.number="form.terms_fixed_pay" class="dip-input" min="100" step="100" placeholder="Mínimo 100" />
+            <div class="dip-group">
+              <label for="dip-pay" class="dip-label">Pago mensual en oro <span class="dip-hint">mínimo 100</span></label>
+              <input id="dip-pay" type="number" v-model.number="form.terms_fixed_pay" class="dip-input dip-input--num" min="100" step="100" />
             </div>
-            <div class="form-group">
-              <label>Duración (6–24 meses)</label>
-              <div class="slider-row">
-                <input type="range" v-model.number="form.terms_duration_months" min="6" max="24" step="3" class="dip-slider" />
-                <span class="slider-val">{{ form.terms_duration_months }} meses</span>
+            <div class="dip-group">
+              <label for="dip-dur2" class="dip-label">Duración <span class="dip-hint">entre 6 y 24 meses</span></label>
+              <div class="dip-slider-row">
+                <input id="dip-dur2" type="range" v-model.number="form.terms_duration_months" min="6" max="24" step="3" class="dip-slider" />
+                <span class="dip-slider-val">{{ form.terms_duration_months }} meses</span>
               </div>
             </div>
           </template>
-
         </template>
 
-        <!-- Preview del juramento -->
-        <div v-if="selectedType && selectedPlayer" class="oath-preview">
-          <span class="oath-label">Tu juramento:</span>
-          <em>{{ resolveOath(selectedType.oath_payer_template, 'ti', 'el destinatario') }}</em>
+        <blockquote v-if="selectedType && selectedPlayer" class="dip-oath-preview">
+          <span class="dip-label">Lo que jurarás</span>
+          <p>{{ resolveOath(selectedType.oath_payer_template, 'ti', selectedPlayer.name) }}</p>
+        </blockquote>
+
+        <div v-if="selectedType && treatyInfo(selectedType.code)" class="dip-terms dip-terms--open">
+          <p class="dip-terms-desc">{{ treatyInfo(selectedType.code).desc }}</p>
+          <dl class="dip-terms-list">
+            <dt>Duración</dt><dd>{{ treatyInfo(selectedType.code).duration }}</dd>
+            <dt>Ruptura</dt><dd>{{ treatyInfo(selectedType.code).breaking }}</dd>
+            <dt>Implica</dt><dd>{{ treatyInfo(selectedType.code).implies }}</dd>
+          </dl>
         </div>
 
-        <!-- Descripción del tipo seleccionado -->
-        <div v-if="selectedType && treatyInfo(selectedType.code)" class="rel-info">
-          <p class="rel-info-desc">{{ treatyInfo(selectedType.code).desc }}</p>
-          <div class="rel-info-rows">
-            <span class="rel-info-item"><span class="rel-info-label">⏱ Duración:</span> {{ treatyInfo(selectedType.code).duration }}</span>
-            <span class="rel-info-item"><span class="rel-info-label">✂️ Ruptura:</span> {{ treatyInfo(selectedType.code).breaking }}</span>
-            <span class="rel-info-item"><span class="rel-info-label">📋 Implica:</span> {{ treatyInfo(selectedType.code).implies }}</span>
-          </div>
+        <p v-if="proposeError" class="dip-msg is-err" role="alert">{{ proposeError }}</p>
+        <p v-if="proposeOk" class="dip-msg is-ok" role="status">{{ proposeOk }}</p>
+
+        <div class="dip-form-foot">
+          <button
+            type="submit"
+            class="dip-btn"
+            :class="form.type_code === 'guerra' ? 'dip-btn--danger-solid' : 'dip-btn--primary'"
+            :disabled="!form.type_code || !form.to_player_id || proposing"
+          >
+            {{ proposing ? 'Enviando…' : (form.type_code === 'guerra' ? 'Declarar la guerra' : 'Enviar la propuesta') }}
+          </button>
         </div>
-
-        <p v-if="proposeError" class="form-error">{{ proposeError }}</p>
-        <p v-if="proposeOk" class="form-ok">{{ proposeOk }}</p>
-
-        <button
-          type="submit"
-          class="btn-propose"
-          :disabled="!form.type_code || !form.to_player_id || proposing"
-        >
-          {{ proposing ? 'Enviando…' : 'Enviar propuesta' }}
-        </button>
       </form>
     </div>
-
-    <p v-if="errorMsg" class="dip-error">{{ errorMsg }}</p>
 
   </div>
 </template>
@@ -237,6 +225,7 @@ import {
   getMyRelations, getPendingRelations, getRelationTypes,
   proposeRelation, acceptRelation, breakRelation, searchPlayers,
 } from '@/services/mapApi.js';
+import { iconSvg } from '../utils/icons.js';
 
 const props = defineProps({
   myPlayerId:    { type: Number, required: true },
@@ -247,9 +236,9 @@ const emit = defineEmits(['refresh']);
 
 // ── Estado ────────────────────────────────────────────────────
 const tabs = [
-  { id: 'active',  label: 'Mis Tratados' },
-  { id: 'pending', label: 'Propuestas' },
-  { id: 'propose', label: 'Proponer' },
+  { id: 'active',  label: 'Tratados en vigor' },
+  { id: 'pending', label: 'Propuestas recibidas' },
+  { id: 'propose', label: 'Proponer un tratado' },
 ];
 const activeTab   = ref('active');
 const loading     = ref(false);
@@ -262,6 +251,7 @@ const accepting   = ref(null);
 const proposing   = ref(false);
 const proposeError = ref('');
 const proposeOk    = ref('');
+const confirmingBreak = ref(null);   // relation_id awaiting inline confirmation
 
 const form = ref({
   type_code:             null,
@@ -334,7 +324,7 @@ async function loadRelations() {
     relations.value = myRes.relations  ?? [];
     pending.value   = pendRes.pending  ?? [];
   } catch {
-    errorMsg.value = 'Error al cargar las relaciones.';
+    errorMsg.value = 'No se pudieron cargar los tratados.';
   } finally {
     loading.value = false;
   }
@@ -345,7 +335,7 @@ async function loadTypes() {
     const res = await getRelationTypes();
     types.value = res.types ?? [];
   } catch {
-    errorMsg.value = 'Error al cargar los tipos de tratado.';
+    errorMsg.value = 'No se pudieron cargar los tipos de tratado.';
   }
 }
 
@@ -358,21 +348,21 @@ async function doAccept(rel) {
     await loadRelations();
     activeTab.value = 'active';
   } catch (e) {
-    errorMsg.value = e?.response?.data?.message ?? 'Error al aceptar el tratado.';
+    errorMsg.value = e?.response?.data?.message ?? 'No se pudo aceptar el tratado.';
   } finally {
     accepting.value = null;
   }
 }
 
 async function doBreak(rel) {
-  if (!confirm(`¿Romper el tratado "${rel.oath}"?`)) return;
+  confirmingBreak.value = null;
   breaking.value = rel.relation_id;
   errorMsg.value = '';
   try {
     await breakRelation(rel.relation_id);
     await loadRelations();
   } catch (e) {
-    errorMsg.value = e?.response?.data?.message ?? 'Error al romper el tratado.';
+    errorMsg.value = e?.response?.data?.message ?? 'No se pudo romper el tratado.';
   } finally {
     breaking.value = null;
   }
@@ -396,14 +386,14 @@ async function doPropose() {
       payload.terms_duration_months = form.value.terms_duration_months;
     }
     const res = await proposeRelation(payload);
-    proposeOk.value = `Propuesta de "${res.type_name}" enviada correctamente.`;
+    proposeOk.value = `Propuesta de ${res.type_name} enviada. Aparecerá en sus propuestas recibidas.`;
     form.value.to_player_id = null;
     form.value.type_code    = null;
     selectedPlayer.value    = null;
     playerSearch.value      = '';
     playerResults.value     = [];
   } catch (e) {
-    proposeError.value = e?.response?.data?.message ?? 'Error al enviar la propuesta.';
+    proposeError.value = e?.response?.data?.message ?? 'No se pudo enviar la propuesta.';
   } finally {
     proposing.value = false;
   }
@@ -425,38 +415,46 @@ function resolveOath(template, payerName, receiverName) {
 }
 
 const TYPE_LABELS = {
-  devotio:      'Juramento de Lealtad',
-  clientela:    'Solicitar Protección',
+  devotio:      'Jurar lealtad',
+  clientela:    'Pedir protección',
   hospitium:    'Hospitium',
-  rehenes:      'Exigir Rehenes',
-  mercenariado: 'Contratar Mercenario',
-  alianza:      'Firmar Alianza',
-  tributo:      'Exigir Tributo',
-  guerra:       'Declarar Guerra',
+  rehenes:      'Exigir rehenes',
+  mercenariado: 'Contratar mercenarios',
+  alianza:      'Firmar alianza',
+  tributo:      'Exigir tributo',
+  guerra:       'Declarar la guerra',
 };
 
 function typeLabel(t) {
   return TYPE_LABELS[t.code] ?? t.name;
 }
 
-function typeIcon(code) {
-  const icons = {
-    devotio:      '⚔️',
-    clientela:    '🛡️',
-    hospitium:    '🤝',
-    rehenes:      '⛓️',
-    mercenariado: '💰',
-    alianza:      '🔗',
-    tributo:      '👑',
-    guerra:       '🔥',
-  };
-  return icons[code] ?? '📜';
+const TYPE_ICONS = {
+  devotio:      'commander',
+  clientela:    'garrison',
+  hospitium:    'diplomacy',
+  rehenes:      'join',
+  mercenariado: 'troops',
+  alianza:      'merge',
+  tributo:      'economy',
+  guerra:       'attack',
+};
+function typeIcon(code, size = 20) {
+  return iconSvg(TYPE_ICONS[code] ?? 'orders', size);
 }
+
+// Accent per treaty family: war is red, friendly pacts verdigris, the rest bronze
+function toneOf(code) {
+  if (code === 'guerra') return 'war';
+  if (code === 'alianza' || code === 'hospitium') return 'friend';
+  return 'bond';
+}
+const fmtGold = (n) => Number(n || 0).toLocaleString('es-ES');
 
 const TREATY_INFO = {
   devotio: {
     desc:     'Juramento sagrado de fidelidad personal al servicio de un caudillo. El devoto combate bajo su mando y obtiene +5% de ataque y defensa en batalla.',
-    duration: 'Indefinida — hasta la muerte del devoto o del caudillo.',
+    duration: 'Indefinida, hasta la muerte del devoto o del caudillo.',
     breaking: 'Irrevocable. Ninguna de las partes puede romperlo unilateralmente.',
     implies:  'El devoto pierde autonomía militar y queda vinculado al caudillo. El caudillo debe honrar y proteger al devoto.',
   },
@@ -516,337 +514,151 @@ function typeTooltip(t) {
 
 <style scoped>
 .diplomacy-panel {
-  display: flex;
-  flex-direction: column;
-  gap: 0;
-  height: 100%;
-  color: #e9dcc4;
-  font-family: 'Palatino Linotype', serif;
+  display: flex; flex-direction: column; height: 100%;
+  color: var(--bone); font-family: var(--font-text); font-variant-numeric: lining-nums;
 }
 
 /* ── Tabs ── */
-.dip-tabs {
-  display: flex;
-  border-bottom: 1px solid #4a3820;
-  flex-shrink: 0;
-}
+.dip-tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--umbra-line); flex-shrink: 0; padding: 0 12px; overflow-x: auto; }
 .dip-tab {
-  flex: 1;
-  padding: 10px 8px;
-  background: transparent;
-  border: none;
-  color: #a08050;
-  font-size: 0.82rem;
-  cursor: pointer;
-  transition: color 0.2s, background 0.2s;
-  position: relative;
+  display: inline-flex; align-items: center; gap: 8px; padding: 12px 14px; margin-bottom: -1px;
+  background: none; border: none; border-bottom: 2px solid transparent; cursor: pointer; white-space: nowrap;
+  font-family: var(--font-text); font-size: 1rem; font-weight: 500; color: var(--stone);
 }
-.dip-tab:hover { color: #e9dcc4; background: rgba(255,255,255,0.04); }
-.dip-tab.active {
-  color: #e9dcc4;
-  border-bottom: 2px solid #b8863b;
-  font-weight: bold;
-}
-.dip-badge {
-  background: #c84040;
-  color: #fff;
-  border-radius: 10px;
-  padding: 1px 6px;
-  font-size: 0.72rem;
-  margin-left: 4px;
-}
+.dip-tab:hover { color: var(--bone); }
+.dip-tab.is-active { color: var(--bone); font-weight: 700; border-bottom-color: var(--bronze); }
+.dip-tab:focus-visible { outline: 2px solid var(--bronze-light); outline-offset: -2px; }
+.dip-badge { min-width: 20px; padding: 0 6px; border-radius: 10px; background: var(--bronze); color: var(--umbra-deep); font-size: 0.8rem; font-weight: 700; text-align: center; }
 
 /* ── Sections ── */
-.dip-section {
-  flex: 1;
-  overflow-y: auto;
-  padding: 12px;
-}
-.dip-empty {
-  text-align: center;
-  color: #7a6040;
-  padding: 40px 0;
-  font-style: italic;
-}
+.dip-section { flex: 1; overflow-y: auto; padding: 16px; }
+.dip-section > * { max-width: 760px; margin-left: auto; margin-right: auto; }
+.dip-empty { display: flex; flex-direction: column; align-items: center; gap: 12px; margin-top: 40px; color: var(--stone); text-align: center; }
+.dip-empty p { margin: 0; }
+.dip-error { margin: 12px 16px 0; padding: 8px 14px; border-left: 3px solid var(--minium); background: var(--umbra); color: var(--minium-text); }
 
-/* ── Relation cards ── */
-.relation-list {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
+/* ── Treaty cards ── */
+.dip-list { list-style: none; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.dip-card {
+  --tone: var(--bronze);
+  display: flex; flex-direction: column; gap: 8px; padding: 14px 16px;
+  background: var(--umbra); border: 1px solid var(--umbra-line); border-left: 3px solid var(--tone); border-radius: 4px;
 }
-.relation-card {
-  background: rgba(255,255,255,0.04);
-  border: 1px solid #3a2e1a;
-  border-left: 3px solid #b8863b;
-  border-radius: 4px;
-  padding: 10px 12px;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-.relation-card.rel-guerra  { border-left-color: #c84040; }
-.relation-card.rel-alianza { border-left-color: #4080c8; }
-.relation-card.rel-devotio { border-left-color: #a040c8; }
-.relation-card.rel-clientela { border-left-color: #40a860; }
-.relation-card.rel-tributo { border-left-color: #c87040; }
-.relation-card.rel-pending { border-left-color: #c8b040; opacity: 0.92; }
+.dip-card.is-friend { --tone: var(--verdigris); }
+.dip-card.is-war { --tone: var(--minium); }
+.dip-card.is-pending { --tone: var(--bronze-light); }
+.dip-card-head { display: flex; align-items: center; gap: 12px; }
+.dip-card-icon { display: inline-flex; color: var(--tone); }
+.dip-card.is-friend .dip-card-icon { color: var(--verdigris-text); }
+.dip-card.is-war .dip-card-icon { color: var(--minium-text); }
+.dip-card-title { display: flex; flex-direction: column; }
+.dip-card-type { font-family: var(--font-display); font-size: 1.05rem; font-weight: 600; color: var(--bone); }
+.dip-card-partner { color: var(--stone); }
+.dip-oath { margin: 0; color: var(--bone); font-style: italic; line-height: 1.45; }
+.dip-facts { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 4px 18px; color: var(--stone); font-size: 0.92rem; }
+.dip-gold { color: var(--gold); font-weight: 700; }
 
-.rel-header {
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-.rel-type-badge {
-  font-size: 0.72rem;
-  background: rgba(201,168,76,0.15);
-  border: 1px solid #c9a84c44;
-  color: #b8863b;
-  border-radius: 3px;
-  padding: 1px 6px;
-  white-space: nowrap;
-}
-.rel-oath {
-  font-size: 0.9rem;
-  color: #e9dcc4;
-  font-style: italic;
-}
-.rel-meta {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  font-size: 0.78rem;
-  color: #a08868;
-}
-.rel-partner { color: #c8b080; }
-.rel-rate    { color: #e8c060; }
-.rel-expiry  { color: #a08060; font-style: italic; }
+.dip-terms { border-top: 1px solid var(--umbra-line); padding-top: 8px; }
+.dip-terms summary { cursor: pointer; color: var(--bronze-light); font-weight: 700; font-size: 0.92rem; width: fit-content; }
+.dip-terms summary:focus-visible { outline: 2px solid var(--bronze-light); outline-offset: 2px; }
+.dip-terms-desc { margin: 8px 0; color: var(--bone); line-height: 1.5; max-width: 68ch; }
+.dip-terms-list { display: grid; grid-template-columns: max-content 1fr; gap: 4px 14px; margin: 0; font-size: 0.92rem; }
+.dip-terms-list dt { color: var(--stone); }
+.dip-terms-list dd { margin: 0; color: var(--bone); line-height: 1.45; }
+.dip-terms--open { padding: 12px 14px; border: 1px solid var(--umbra-line); border-radius: 4px; background: var(--umbra); }
+.dip-terms--open .dip-terms-desc { margin-top: 0; }
 
-.rel-info {
-  margin: 8px 0 4px;
-  padding: 8px 10px;
-  background: rgba(0,0,0,0.25);
-  border-left: 2px solid rgba(184, 134, 59,0.3);
-  border-radius: 0 4px 4px 0;
-}
-.rel-info-desc {
-  margin: 0 0 6px;
-  font-size: 0.82rem;
-  color: #c8b88a;
-  line-height: 1.45;
-  font-style: italic;
-}
-.rel-info-rows {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-}
-.rel-info-item {
-  font-size: 0.76rem;
-  color: #8a7a60;
-  line-height: 1.4;
-}
-.rel-info-label {
-  color: #a89060;
-  font-weight: 600;
-  margin-right: 3px;
-}
+.dip-actions { display: flex; align-items: center; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
+.dip-confirm-text { flex: 1; min-width: 180px; color: var(--minium-text); }
+.dip-locked { color: var(--stone); font-size: 0.9rem; }
 
-.rel-actions {
-  display: flex;
-  gap: 6px;
-  justify-content: flex-end;
+/* ── Buttons ── */
+.dip-btn {
+  display: inline-flex; align-items: center; justify-content: center; padding: 8px 16px;
+  background: none; border: 1px solid var(--bronze); border-radius: 3px; cursor: pointer; white-space: nowrap;
+  font-family: var(--font-text); font-size: 0.95rem; font-weight: 700; color: var(--bronze-light);
 }
-.rel-locked {
-  font-size: 0.82rem;
-  color: #604828;
-  cursor: default;
-}
+.dip-btn:hover:not(:disabled) { background: var(--umbra-light); }
+.dip-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+.dip-btn:focus-visible { outline: 2px solid var(--bronze-light); outline-offset: 2px; }
+.dip-btn--primary { background: var(--bronze); color: var(--umbra-deep); }
+.dip-btn--primary:hover:not(:disabled) { background: var(--bronze-light); }
+.dip-btn--quiet { border-color: var(--umbra-line); color: var(--stone); font-weight: 500; }
+.dip-btn--quiet:hover:not(:disabled) { color: var(--bone); border-color: var(--bronze); }
+.dip-btn--danger { border-color: var(--minium); color: var(--minium-text); }
+.dip-btn--danger:hover:not(:disabled) { background: rgba(179, 57, 43, 0.14); }
+.dip-btn--danger-solid { background: var(--minium); border-color: var(--minium); color: var(--bone); }
+.dip-btn--danger-solid:hover:not(:disabled) { background: var(--minium); filter: brightness(1.12); }
 
-/* ── Botones de acción ── */
-.btn-accept, .btn-break {
-  padding: 4px 12px;
-  border-radius: 3px;
-  border: 1px solid;
-  font-size: 0.78rem;
-  cursor: pointer;
-  transition: opacity 0.15s;
+/* ── Propose form ── */
+.dip-form { display: flex; flex-direction: column; gap: 18px; }
+.dip-group { display: flex; flex-direction: column; gap: 8px; border: none; margin: 0; padding: 0; min-width: 0; }
+.dip-label { padding: 0; font-weight: 700; color: var(--bone); }
+.dip-hint { font-weight: 400; color: var(--stone); margin-left: 6px; }
+.dip-types { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px; }
+.dip-type {
+  --tone: var(--bronze);
+  display: flex; align-items: center; gap: 10px; padding: 10px 12px; text-align: left;
+  background: var(--umbra); border: 1px solid var(--umbra-line); border-radius: 3px; cursor: pointer;
+  font-family: var(--font-text); font-size: 0.95rem; color: var(--bone);
 }
-.btn-accept:disabled, .btn-break:disabled { opacity: 0.5; cursor: not-allowed; }
-.btn-accept {
-  background: #1e4020;
-  border-color: #2a6030;
-  color: #80e090;
-}
-.btn-accept:hover:not(:disabled) { background: #2a5028; }
-.btn-break {
-  background: #3a1010;
-  border-color: #6a2020;
-  color: #e08080;
-}
-.btn-break:hover:not(:disabled) { background: #4a1818; }
+.dip-type.is-friend { --tone: var(--verdigris); }
+.dip-type.is-war { --tone: var(--minium); }
+.dip-type-icon { display: inline-flex; color: var(--stone); }
+.dip-type:hover { border-color: var(--tone); }
+.dip-type.is-selected { border-color: var(--tone); box-shadow: inset 3px 0 0 var(--tone); background: var(--umbra-light); font-weight: 700; }
+.dip-type.is-selected .dip-type-icon { color: var(--bronze-light); }
+.dip-type.is-friend.is-selected .dip-type-icon { color: var(--verdigris-text); }
+.dip-type.is-war.is-selected .dip-type-icon { color: var(--minium-text); }
+.dip-type:focus-visible { outline: 2px solid var(--bronze-light); outline-offset: 2px; }
 
-/* ── Formulario de propuesta ── */
-.propose-form {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-}
-.form-group {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-.form-group label {
-  font-size: 0.8rem;
-  color: #a08060;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-}
 .dip-input {
-  background: #1a150e;
-  border: 1px solid #4a3820;
-  color: #e9dcc4;
-  padding: 7px 10px;
-  border-radius: 4px;
-  font-size: 0.88rem;
-  width: 100%;
-  box-sizing: border-box;
+  width: 100%; box-sizing: border-box; padding: 9px 12px;
+  background: var(--umbra-deep); border: 1px solid var(--umbra-line); border-radius: 3px;
+  font-family: var(--font-text); font-size: 1rem; color: var(--bone);
 }
-.dip-input:focus { outline: none; border-color: #b8863b; }
-.form-hint {
-  font-size: 0.74rem;
-  color: #604828;
-  margin: 0;
+.dip-input::placeholder { color: var(--stone); opacity: 0.8; }
+.dip-input:focus { outline: 2px solid var(--bronze); outline-offset: 1px; border-color: var(--bronze); }
+.dip-input.is-chosen { border-color: var(--verdigris); padding-right: 40px; }
+.dip-input--num { max-width: 200px; font-variant-numeric: lining-nums tabular-nums; }
+.dip-search { position: relative; }
+.dip-clear {
+  position: absolute; right: 6px; top: 50%; transform: translateY(-50%);
+  display: inline-flex; padding: 4px; background: none; border: none; border-radius: 3px; cursor: pointer; color: var(--stone);
 }
-.slider-row {
-  display: flex;
-  align-items: center;
-  gap: 10px;
+.dip-clear:hover { color: var(--bone); background: var(--umbra-light); }
+.dip-dropdown {
+  position: absolute; top: calc(100% + 4px); left: 0; right: 0; z-index: 100; max-height: 220px; overflow-y: auto;
+  background: var(--umbra-deep); border: 1px solid var(--umbra-line); border-radius: 3px; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
 }
-.dip-slider { flex: 1; accent-color: #b8863b; }
-.slider-val { font-size: 0.82rem; color: #b8863b; white-space: nowrap; min-width: 80px; }
+.dip-option {
+  display: flex; justify-content: space-between; align-items: baseline; gap: 8px; width: 100%; padding: 9px 12px;
+  background: none; border: none; border-bottom: 1px solid var(--umbra-line); cursor: pointer; text-align: left;
+  font-family: var(--font-text); color: var(--bone);
+}
+.dip-option:last-child { border-bottom: none; }
+.dip-option:hover, .dip-option:focus-visible { background: var(--umbra-light); outline: none; }
+.dip-option-name { font-size: 1rem; }
+.dip-option-user { font-size: 0.85rem; color: var(--stone); }
+.dip-dropdown-note { display: block; padding: 10px 12px; color: var(--stone); }
 
-/* ── Cuadrícula de tipos ── */
-.type-grid {
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 6px;
-}
-.type-btn {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 3px;
-  padding: 8px 4px;
-  background: rgba(255,255,255,0.03);
-  border: 1px solid #3a2e1a;
-  border-radius: 4px;
-  color: #a08050;
-  cursor: pointer;
-  font-size: 0.72rem;
-  transition: border-color 0.15s, color 0.15s, background 0.15s;
-}
-.type-btn:hover { border-color: #c9a84c55; color: #e9dcc4; background: rgba(201,168,76,0.07); }
-.type-btn.selected { border-color: #b8863b; color: #e9dcc4; background: rgba(201,168,76,0.12); }
-.type-icon { font-size: 1.2rem; }
-.type-name { text-align: center; line-height: 1.2; }
+.dip-slider-row { display: flex; align-items: center; gap: 12px; }
+.dip-slider { flex: 1; accent-color: var(--bronze); }
+.dip-slider-val { min-width: 90px; color: var(--bone); font-weight: 700; white-space: nowrap; font-variant-numeric: lining-nums tabular-nums; }
 
-/* ── Preview y descripción ── */
-.oath-preview {
-  background: rgba(201,168,76,0.07);
-  border: 1px solid #c9a84c33;
-  border-radius: 4px;
-  padding: 8px 12px;
-  font-size: 0.84rem;
-}
-.oath-label { color: #a08050; margin-right: 6px; }
-.type-desc {
-  font-size: 0.78rem;
-  color: #806040;
-  font-style: italic;
-  line-height: 1.4;
-}
+.dip-oath-preview { margin: 0; padding: 12px 16px; border-left: 3px solid var(--bronze); background: var(--umbra); }
+.dip-oath-preview p { margin: 4px 0 0; font-style: italic; line-height: 1.5; color: var(--bone); }
 
-/* ── Botón de envío ── */
-.btn-propose {
-  background: #2a1e08;
-  border: 1px solid #b8863b;
-  color: #b8863b;
-  padding: 10px;
-  border-radius: 4px;
-  cursor: pointer;
-  font-size: 0.88rem;
-  transition: background 0.15s;
-}
-.btn-propose:hover:not(:disabled) { background: #3a2a0c; }
-.btn-propose:disabled { opacity: 0.4; cursor: not-allowed; }
+.dip-msg { margin: 0; }
+.dip-msg.is-err { color: var(--minium-text); }
+.dip-msg.is-ok { color: var(--verdigris-text); }
+.dip-form-foot { display: flex; justify-content: flex-end; }
 
-/* ── Mensajes ── */
-.form-error, .dip-error { color: #e08080; font-size: 0.82rem; margin: 0; }
-.form-ok              { color: #80e090; font-size: 0.82rem; margin: 0; }
-
-/* ── Búsqueda de jugador ── */
-.player-search-wrap {
-  position: relative;
-}
-.dip-input.input-selected {
-  border-color: #40a060;
-  color: #80e090;
-}
-.clear-player {
-  position: absolute;
-  right: 8px;
-  top: 50%;
-  transform: translateY(-50%);
-  background: none;
-  border: none;
-  color: #a08060;
-  cursor: pointer;
-  font-size: 0.82rem;
-  padding: 0 4px;
-}
-.clear-player:hover { color: #e08080; }
-.player-dropdown {
-  position: absolute;
-  top: calc(100% + 3px);
-  left: 0;
-  right: 0;
-  background: #1a150e;
-  border: 1px solid #4a3820;
-  border-radius: 4px;
-  z-index: 100;
-  max-height: 200px;
-  overflow-y: auto;
-}
-.player-option {
-  display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-  width: 100%;
-  padding: 8px 12px;
-  background: none;
-  border: none;
-  border-bottom: 1px solid #2a1e0e;
-  color: #e9dcc4;
-  cursor: pointer;
-  text-align: left;
-  gap: 8px;
-}
-.player-option:last-child { border-bottom: none; }
-.player-option:hover { background: rgba(201,168,76,0.1); }
-.player-option-name { font-size: 0.9rem; }
-.player-option-user { font-size: 0.75rem; color: #7a6040; }
-.player-searching {
-  display: block;
-  padding: 10px 12px;
-  font-size: 0.8rem;
-  color: #7a6040;
-  font-style: italic;
-}
-.selected-hint {
-  color: #60c070 !important;
-  margin-top: 4px;
+@media (max-width: 600px) {
+  .dip-section { padding: 12px; }
+  .dip-types { grid-template-columns: 1fr 1fr; }
+  .dip-terms-list { grid-template-columns: 1fr; }
+  .dip-terms-list dd { margin-bottom: 4px; }
+  .dip-form-foot .dip-btn { width: 100%; }
 }
 </style>

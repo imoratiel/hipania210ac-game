@@ -1,25 +1,19 @@
 <template>
   <div class="char-panel">
 
-    <!-- Loading -->
-    <div v-if="loading" class="char-loading">
-      <div class="char-spinner"></div>
-      <p>Consultando los registros de la dinastía...</p>
+    <p v-if="loading" class="chp-state">Consultando los registros de la dinastía…</p>
+
+    <div v-else-if="error" class="chp-state chp-state--err">
+      <p>{{ error }}</p>
+      <button type="button" class="chp-btn chp-btn--quiet" @click="load">Reintentar</button>
     </div>
 
-    <!-- Error -->
-    <div v-else-if="error" class="char-error">
-      <p>⚠️ {{ error }}</p>
-      <button class="char-btn char-btn-secondary" @click="load">Reintentar</button>
+    <div v-else-if="!living.length" class="chp-state">
+      <p>Tu dinastía no tiene miembros vivos. Puedes acoger a alguien en la familia.</p>
+      <button type="button" class="chp-btn chp-btn--primary" @click="openAdopt">Acoger a un miembro</button>
     </div>
 
-    <!-- Empty -->
-    <div v-else-if="!living.length" class="char-empty">
-      <p>No tienes personajes activos.</p>
-      <button class="char-btn char-btn-primary" @click="openAdopt">Adoptar un miembro</button>
-    </div>
-
-    <!-- ── FAMILY TREE (real parentage) ─────────────────── -->
+    <!-- Family tree (nodes styled in DynastyNode.vue) -->
     <div v-else class="stemma">
       <ul class="stemma-forest">
         <DynastyNode
@@ -39,148 +33,127 @@
       </ul>
     </div>
 
-    <!-- ── ASSIGN ARMY MODAL ───────────────────────────── -->
-    <div v-if="showAssignModal" class="char-modal-overlay" @click.self="showAssignModal = false">
-      <div class="char-modal">
-        <h3 class="char-modal-title">⚔️ Asignar a Ejército</h3>
-        <p class="char-modal-sub">{{ assignChar?.name }} liderará el ejército seleccionado</p>
-        <select v-model="selectedArmyId" class="char-modal-select">
-          <option :value="null" disabled>Seleccionar ejército...</option>
-          <option
-            v-for="army in armies"
-            :key="army.army_id"
-            :value="army.army_id"
-          >
-            {{ army.name }} — {{ army.location_name || army.h3_index }}
+    <p v-if="notice" class="chp-notice" :class="notice.type === 'error' ? 'is-err' : 'is-ok'" role="status">{{ notice.text }}</p>
+
+    <!-- Captives held by this dynasty -->
+    <section v-if="captives.length > 0" class="chp-block" aria-labelledby="chp-captives">
+      <h3 id="chp-captives" class="chp-block-title">Cautivos <span class="chp-count">{{ captives.length }}</span></h3>
+      <ul class="chp-list">
+        <li v-for="c in captives" :key="c.id" class="chp-item">
+          <div class="chp-item-info">
+            <span class="chp-item-name">{{ c.name }}</span>
+            <span class="chp-item-meta">
+              De la familia de {{ c.owner_name }} · nivel {{ Math.floor((c.level ?? 1) / 10) }}
+              <template v-if="c.ransom_request_status === 'pending'"> · rescate pedido: <span class="chp-gold">{{ fmtGold(c.ransom_request_amount) }}</span></template>
+            </span>
+          </div>
+          <span class="chp-tag" :class="c.is_imprisoned ? 'is-jail' : 'is-held'">{{ c.is_imprisoned ? 'En prisión' : 'Retenido' }}</span>
+          <div class="chp-item-actions">
+            <button v-if="!c.is_imprisoned" type="button" class="chp-btn chp-btn--sm" @click="openRansomModal(c)">
+              {{ c.ransom_request_status === 'pending' ? 'Cambiar rescate' : 'Pedir rescate' }}
+            </button>
+            <button v-if="c.ransom_request_status === 'pending'" type="button" class="chp-btn chp-btn--sm chp-btn--quiet" @click="cancelCaptiveRansom(c)">Retirar la petición</button>
+            <button v-if="!c.is_imprisoned" type="button" class="chp-btn chp-btn--sm chp-btn--quiet" @click="imprisonCaptive(c)" title="Hace falta un cuartel en su territorio">Encarcelar</button>
+            <button v-if="c.age >= 16" type="button" class="chp-btn chp-btn--sm chp-btn--danger" @click="executeCaptive(c)">Ejecutar</button>
+          </div>
+        </li>
+      </ul>
+    </section>
+
+    <!-- Ransoms other players ask from us -->
+    <section v-if="ransomRequests.length > 0" class="chp-block" aria-labelledby="chp-ransoms">
+      <h3 id="chp-ransoms" class="chp-block-title">Te piden rescate <span class="chp-count">{{ ransomRequests.length }}</span></h3>
+      <ul class="chp-list">
+        <li v-for="r in ransomRequests" :key="r.id" class="chp-item">
+          <div class="chp-item-info">
+            <span class="chp-item-name">{{ r.character_name }}</span>
+            <span class="chp-item-meta">Lo retiene {{ r.captor_name }} y pide <span class="chp-gold">{{ fmtGold(r.amount) }} de oro</span></span>
+          </div>
+          <div class="chp-item-actions">
+            <button type="button" class="chp-btn chp-btn--sm chp-btn--primary" @click="payRansomRequest(r)">Pagar</button>
+            <button type="button" class="chp-btn chp-btn--sm chp-btn--quiet" @click="rejectRansomRequest(r)">Rechazar</button>
+          </div>
+        </li>
+      </ul>
+    </section>
+
+    <!-- Assign army -->
+    <div v-if="showAssignModal" class="chp-overlay" @click.self="showAssignModal = false">
+      <div class="chp-dialog" role="dialog" aria-modal="true" aria-labelledby="chp-assign-title">
+        <h3 id="chp-assign-title" class="chp-dialog-title">Poner al mando de un ejército</h3>
+        <p class="chp-dialog-text">{{ assignChar?.name }} dirigirá el ejército que elijas.</p>
+        <label for="chp-army" class="sr-only">Ejército</label>
+        <select id="chp-army" v-model="selectedArmyId" class="chp-field">
+          <option :value="null" disabled>Elige un ejército</option>
+          <option v-for="army in armies" :key="army.army_id" :value="army.army_id">
+            {{ army.name }}{{ army.location_name ? ` (${army.location_name})` : '' }}
           </option>
         </select>
-        <div v-if="assignMsg" class="char-modal-msg" :class="assignMsg.type">{{ assignMsg.text }}</div>
-        <div class="char-modal-actions">
-          <button class="char-btn char-btn-secondary" @click="showAssignModal = false">Cancelar</button>
-          <button
-            class="char-btn char-btn-primary"
-            :disabled="assigningArmy || !selectedArmyId"
-            @click="confirmAssignArmy"
-          >
-            {{ assigningArmy ? 'Asignando...' : 'Asignar' }}
+        <p v-if="assignMsg" class="chp-msg" :class="assignMsg.type === 'error' ? 'is-err' : 'is-ok'">{{ assignMsg.text }}</p>
+        <div class="chp-dialog-actions">
+          <button type="button" class="chp-btn chp-btn--quiet" @click="showAssignModal = false">Cancelar</button>
+          <button type="button" class="chp-btn chp-btn--primary" :disabled="assigningArmy || !selectedArmyId" @click="confirmAssignArmy">
+            {{ assigningArmy ? 'Asignando…' : 'Dar el mando' }}
           </button>
         </div>
       </div>
     </div>
 
-    <!-- ── ADOPT MODAL ─────────────────────────────────── -->
-    <div v-if="showAdoptModal" class="char-modal-overlay" @click.self="showAdoptModal = false">
-      <div class="char-modal">
-        <h3 class="char-modal-title">⚔️ Incorporar a tu Familia</h3>
-        <p class="char-modal-sub">Hemos encontrado un guerrero de noble espíritu que podría incorporarse a nuestra familia. Nos exige <strong>100.000 monedas de oro</strong>. ¿Aceptas?</p>
-        <div v-if="adoptMsg" class="char-modal-msg" :class="adoptMsg.type">{{ adoptMsg.text }}</div>
-        <div class="char-modal-actions">
-          <button class="char-btn char-btn-secondary" @click="showAdoptModal = false">Rechazar</button>
-          <button
-            class="char-btn char-btn-primary"
-            :disabled="adopting"
-            @click="confirmAdopt"
-          >
-            {{ adopting ? 'Sellando el pacto...' : 'Aceptar' }}
+    <!-- Adopt -->
+    <div v-if="showAdoptModal" class="chp-overlay" @click.self="showAdoptModal = false">
+      <div class="chp-dialog" role="dialog" aria-modal="true" aria-labelledby="chp-adopt-title">
+        <h3 id="chp-adopt-title" class="chp-dialog-title">Acoger a un miembro en la familia</h3>
+        <p class="chp-dialog-text">Un guerrero de noble espíritu está dispuesto a unirse a tu dinastía. A cambio pide <span class="chp-gold">100.000 de oro</span>.</p>
+        <p v-if="adoptMsg" class="chp-msg" :class="adoptMsg.type === 'error' ? 'is-err' : 'is-ok'">{{ adoptMsg.text }}</p>
+        <div class="chp-dialog-actions">
+          <button type="button" class="chp-btn chp-btn--quiet" @click="showAdoptModal = false">Rechazar</button>
+          <button type="button" class="chp-btn chp-btn--primary" :disabled="adopting" @click="confirmAdopt">
+            {{ adopting ? 'Sellando el pacto…' : 'Pagar 100.000' }}
           </button>
         </div>
       </div>
     </div>
 
-    <!-- ── CHARACTER PROFILE MODAL ───────────────────────── -->
+    <!-- Ask for ransom -->
+    <div v-if="showRansomModal" class="chp-overlay" @click.self="showRansomModal = false">
+      <div class="chp-dialog" role="dialog" aria-modal="true" aria-labelledby="chp-ransom-title">
+        <h3 id="chp-ransom-title" class="chp-dialog-title">Pedir rescate por {{ ransomTarget?.name }}</h3>
+        <p class="chp-dialog-text">Su familia ({{ ransomTarget?.owner_name }}) recibirá la petición y podrá pagar o rechazarla.</p>
+        <label for="chp-ransom" class="chp-label">Oro que pides</label>
+        <input id="chp-ransom" v-model.number="ransomAmount" type="number" min="1" class="chp-field" />
+        <p v-if="ransomMsg" class="chp-msg" :class="ransomMsg.type === 'error' ? 'is-err' : 'is-ok'">{{ ransomMsg.text }}</p>
+        <div class="chp-dialog-actions">
+          <button type="button" class="chp-btn chp-btn--quiet" @click="showRansomModal = false">Cancelar</button>
+          <button type="button" class="chp-btn chp-btn--primary" :disabled="submittingRansom || !ransomAmount" @click="confirmRansom">
+            {{ submittingRansom ? 'Enviando…' : 'Enviar la petición' }}
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Generic confirmation -->
+    <div v-if="confirmBox" class="chp-overlay" @click.self="confirmBox = null">
+      <div class="chp-dialog" :class="{ 'is-danger': confirmBox.danger }" role="alertdialog" aria-modal="true" aria-labelledby="chp-confirm-title" aria-describedby="chp-confirm-text">
+        <h3 id="chp-confirm-title" class="chp-dialog-title">{{ confirmBox.title }}</h3>
+        <p id="chp-confirm-text" class="chp-dialog-text">{{ confirmBox.text }}</p>
+        <div class="chp-dialog-actions">
+          <button type="button" class="chp-btn chp-btn--quiet" @click="confirmBox = null">Cancelar</button>
+          <button type="button" class="chp-btn" :class="confirmBox.danger ? 'chp-btn--danger-solid' : 'chp-btn--primary'" @click="runConfirm">{{ confirmBox.label }}</button>
+        </div>
+      </div>
+    </div>
+
     <CharacterProfileModal
       :show="profileShow"
       :characterId="profileCharId"
       @close="closeProfile"
-      @open-profile="(id) => { profileCharId.value = id; }"
+      @open-profile="(id) => { profileCharId = id; }"
     />
-
-    <!-- ── RANSOM MODAL ───────────────────────────────────── -->
-    <div v-if="showRansomModal" class="char-modal-overlay" @click.self="showRansomModal = false">
-      <div class="char-modal">
-        <h3 class="char-modal-title">💰 Solicitar Rescate</h3>
-        <p class="char-modal-sub">Define la cantidad de oro que solicitas por <strong>{{ ransomTarget?.name }}</strong></p>
-        <input
-          v-model.number="ransomAmount"
-          type="number"
-          min="1"
-          placeholder="Cantidad de oro..."
-          class="char-modal-input"
-        />
-        <div v-if="ransomMsg" class="char-modal-msg" :class="ransomMsg.type">{{ ransomMsg.text }}</div>
-        <div class="char-modal-actions">
-          <button class="char-btn char-btn-secondary" @click="showRansomModal = false">Cancelar</button>
-          <button
-            class="char-btn char-btn-primary"
-            :disabled="submittingRansom || !ransomAmount"
-            @click="confirmRansom"
-          >
-            {{ submittingRansom ? 'Enviando...' : 'Solicitar' }}
-          </button>
-        </div>
-      </div>
-    </div>
-
-    <!-- ── SECCIÓN CAUTIVOS ─────────────────────────────── -->
-    <div v-if="captives.length > 0" class="captives-section">
-      <div class="captives-title">⛓️ Cautivos ({{ captives.length }})</div>
-      <div v-for="c in captives" :key="c.id" class="captive-card">
-        <div class="captive-info">
-          <span class="captive-name">{{ c.name }}</span>
-          <span class="captive-meta">{{ c.owner_name }} · Nv.{{ Math.floor((c.level ?? 1) / 10) }}</span>
-          <span v-if="c.is_imprisoned" class="captive-badge badge-imprisoned">🔒 Encarcelado</span>
-          <span v-else class="captive-badge badge-captive">⛓️ Cautivo</span>
-        </div>
-        <div class="captive-actions">
-          <button
-            v-if="!c.is_imprisoned"
-            class="char-btn char-btn-small char-btn-secondary"
-            @click="openRansomModal(c)"
-            :title="c.ransom_request_status === 'pending' ? 'Actualizar rescate' : 'Solicitar rescate'"
-          >
-            {{ c.ransom_request_status === 'pending' ? `💰 ${c.ransom_request_amount?.toLocaleString('es-ES')}` : '💰 Rescate' }}
-          </button>
-          <button
-            v-if="c.ransom_request_status === 'pending'"
-            class="char-btn char-btn-small char-btn-secondary"
-            @click="cancelCaptiveRansom(c)"
-            title="Cancelar solicitud de rescate"
-          >✕</button>
-          <button
-            v-if="!c.is_imprisoned"
-            class="char-btn char-btn-small char-btn-secondary"
-            @click="imprisonCaptive(c)"
-            title="Encarcelar (requiere cuartel en este territorio)"
-          >🔒 Encarcelar</button>
-          <button
-            v-if="c.age >= 16"
-            class="char-btn char-btn-small char-btn-danger"
-            @click="executeCaptive(c)"
-            title="Ejecutar al personaje"
-          >☠️</button>
-        </div>
-      </div>
-    </div>
-
-    <!-- ── SECCIÓN RESCATES RECIBIDOS ──────────────────── -->
-    <div v-if="ransomRequests.length > 0" class="captives-section">
-      <div class="captives-title">💰 Solicitudes de Rescate ({{ ransomRequests.length }})</div>
-      <div v-for="r in ransomRequests" :key="r.id" class="captive-card">
-        <div class="captive-info">
-          <span class="captive-name">{{ r.character_name }}</span>
-          <span class="captive-meta">De: {{ r.captor_name }} · {{ r.amount.toLocaleString('es-ES') }} oro</span>
-        </div>
-        <div class="captive-actions">
-          <button class="char-btn char-btn-small char-btn-primary" @click="payRansomRequest(r)">💰 Pagar</button>
-          <button class="char-btn char-btn-small char-btn-secondary" @click="rejectRansomRequest(r)">✕ Rechazar</button>
-        </div>
-      </div>
-    </div>
   </div>
 </template>
 
 <script setup>
-import { ref, computed, onMounted } from 'vue';
+import { ref, computed, onMounted, onBeforeUnmount } from 'vue';
 import {
   getMyCharacters,
   setCharacterHeir,
@@ -241,6 +214,21 @@ const assignMsg       = ref(null);
 const showAdoptModal = ref(false);
 const adopting       = ref(false);
 const adoptMsg       = ref(null);
+
+// Shared confirmation dialog and inline notice (replace confirm()/alert())
+const confirmBox = ref(null);   // { title, text, label, danger, run }
+const notice     = ref(null);   // { type, text }
+const askConfirm = (opts) => { confirmBox.value = opts; };
+const runConfirm = async () => {
+  const box = confirmBox.value;
+  confirmBox.value = null;
+  if (box?.run) await box.run();
+};
+const showNotice = (type, text) => {
+  notice.value = { type, text };
+  setTimeout(() => { if (notice.value?.text === text) notice.value = null; }, 6000);
+};
+const fmtGold = (n) => Number(n || 0).toLocaleString('es-ES');
 
 // ── Computed ─────────────────────────────────────────────
 /** Living members (dead characters stay in the list only as ancestors) */
@@ -323,13 +311,24 @@ const load = async () => {
     captives.value    = captivesData.captives ?? [];
     ransomRequests.value = ransomData.requests ?? [];
   } catch (e) {
-    error.value = e?.response?.data?.message ?? 'Error al cargar personajes';
+    error.value = e?.response?.data?.message ?? 'No se pudo cargar la dinastía.';
   } finally {
     loading.value = false;
   }
 };
 
 onMounted(load);
+
+// Escape closes whichever dialog is open (topmost first)
+const onKey = (e) => {
+  if (e.key !== 'Escape') return;
+  if (confirmBox.value) confirmBox.value = null;
+  else if (showRansomModal.value) showRansomModal.value = false;
+  else if (showAdoptModal.value) showAdoptModal.value = false;
+  else if (showAssignModal.value) showAssignModal.value = false;
+};
+window.addEventListener('keydown', onKey);
+onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
 
 // ── Set heir ─────────────────────────────────────────────
 const setHeir = async (char) => {
@@ -358,7 +357,7 @@ const confirmAssignArmy = async () => {
     emit('refresh');
     setTimeout(() => { showAssignModal.value = false; }, 1000);
   } catch (e) {
-    assignMsg.value = { type: 'error', text: e?.response?.data?.message ?? 'Error al asignar comandante' };
+    assignMsg.value = { type: 'error', text: e?.response?.data?.message ?? 'No se pudo asignar el mando.' };
   } finally {
     assigningArmy.value = false;
   }
@@ -385,26 +384,30 @@ const confirmAdopt = async () => {
   adoptMsg.value = null;
   try {
     await adoptCharacter('');
-    adoptMsg.value = { type: 'success', text: 'Adopción completada.' };
+    adoptMsg.value = { type: 'success', text: 'Ya forma parte de tu familia.' };
     await load();
     setTimeout(() => { showAdoptModal.value = false; }, 1200);
   } catch (e) {
-    adoptMsg.value = { type: 'error', text: e?.response?.data?.message ?? 'Error al adoptar' };
+    adoptMsg.value = { type: 'error', text: e?.response?.data?.message ?? 'No se pudo completar la adopción.' };
   } finally {
     adopting.value = false;
   }
 };
 
 // ── Captive management ────────────────────────────────────
-const executeCaptive = async (c) => {
-  if (!confirm(`¿Ejecutar a ${c.name}? Esta acción es irreversible.`)) return;
-  try {
-    await executeCharacter(c.id);
-    await load();
-  } catch (e) {
-    alert(e?.response?.data?.message ?? 'Error al ejecutar el personaje');
-  }
-};
+const executeCaptive = (c) => askConfirm({
+  title: `¿Ejecutar a ${c.name}?`,
+  text: `${c.name} morirá y su familia (${c.owner_name}) lo sabrá. No se puede deshacer.`,
+  label: 'Ejecutar', danger: true,
+  run: async () => {
+    try {
+      await executeCharacter(c.id);
+      await load();
+    } catch (e) {
+      showNotice('error', e?.response?.data?.message ?? 'No se pudo ejecutar al cautivo.');
+    }
+  },
+});
 
 const openRansomModal = (c) => {
   ransomTarget.value  = c;
@@ -423,7 +426,7 @@ const confirmRansom = async () => {
     await load();
     setTimeout(() => { showRansomModal.value = false; }, 1000);
   } catch (e) {
-    ransomMsg.value = { type: 'error', text: e?.response?.data?.message ?? 'Error al solicitar rescate' };
+    ransomMsg.value = { type: 'error', text: e?.response?.data?.message ?? 'No se pudo pedir el rescate.' };
   } finally {
     submittingRansom.value = false;
   }
@@ -441,19 +444,24 @@ const imprisonCaptive = async (c) => {
     await imprisonCharacter(c.id);
     await load();
   } catch (e) {
-    alert(e?.response?.data?.message ?? 'Error al encarcelar el personaje');
+    showNotice('error', e?.response?.data?.message ?? 'No se pudo encarcelar al cautivo. Hace falta un cuartel en su territorio.');
   }
 };
 
-const payRansomRequest = async (r) => {
-  if (!confirm(`¿Pagar ${r.amount.toLocaleString('es-ES')} oro por ${r.character_name}?`)) return;
-  try {
-    await payRansom(r.id);
-    await load();
-  } catch (e) {
-    alert(e?.response?.data?.message ?? 'Error al pagar el rescate');
-  }
-};
+const payRansomRequest = (r) => askConfirm({
+  title: `¿Pagar el rescate de ${r.character_name}?`,
+  text: `${r.captor_name} lo liberará a cambio de ${fmtGold(r.amount)} de oro de tu tesoro.`,
+  label: `Pagar ${fmtGold(r.amount)}`, danger: false,
+  run: async () => {
+    try {
+      await payRansom(r.id);
+      await load();
+      showNotice('success', `${r.character_name} vuelve a casa.`);
+    } catch (e) {
+      showNotice('error', e?.response?.data?.message ?? 'No se pudo pagar el rescate.');
+    }
+  },
+});
 
 const rejectRansomRequest = async (r) => {
   try {
@@ -467,33 +475,15 @@ const rejectRansomRequest = async (r) => {
 /* ── Panel base ──────────────────────────────────────── */
 .char-panel {
   padding: 0.75rem 0.5rem;
-  color: #e9dcc4;
+  color: var(--bone);
+  font-family: var(--font-text);
+  font-variant-numeric: lining-nums;
   height: 100%;
   overflow-y: auto;
   display: flex;
   flex-direction: column;
   align-items: center;
 }
-
-.char-loading, .char-error, .char-empty {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 1rem;
-  padding: 3rem 1rem;
-  color: #a89070;
-}
-
-.char-spinner {
-  width: 28px;
-  height: 28px;
-  border: 2px solid #4a3520;
-  border-top-color: #b8863b;
-  border-radius: 50%;
-  animation: char-spin 0.8s linear infinite;
-}
-@keyframes char-spin { to { transform: rotate(360deg); } }
 
 /* ── Family tree container (nodes are styled in DynastyNode.vue) ── */
 .stemma {
@@ -516,165 +506,67 @@ const rejectRansomRequest = async (r) => {
   .stemma-forest { flex-direction: column; width: 100%; gap: 16px; }
 }
 
+/* ── States and notices ───────────────────────────────── */
+.chp-state { display: flex; flex-direction: column; align-items: center; gap: 12px; margin: 32px 16px; padding: 20px 24px; border: 1px dashed var(--umbra-line); border-radius: 4px; color: var(--stone); text-align: center; max-width: 52ch; }
+.chp-state p { margin: 0; }
+.chp-state--err { color: var(--minium-text); border-color: var(--minium); }
+.chp-notice { margin: 8px 0 0; padding: 8px 14px; border-left: 3px solid var(--umbra-line); background: var(--umbra); width: min(720px, 100%); }
+.chp-notice.is-err { border-left-color: var(--minium); color: var(--minium-text); }
+.chp-notice.is-ok { border-left-color: var(--verdigris); color: var(--verdigris-text); }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* ── Captives and ransoms ───────────────────────────────── */
+.chp-block { width: min(720px, 100%); margin-top: 24px; display: flex; flex-direction: column; gap: 8px; }
+.chp-block-title { margin: 0; display: flex; align-items: baseline; gap: 8px; font-family: var(--font-text); font-size: 1.05rem; font-weight: 700; color: var(--bone); }
+.chp-count { font-weight: 500; color: var(--stone); }
+.chp-list { list-style: none; margin: 0; padding: 0; background: var(--umbra); border: 1px solid var(--umbra-line); border-radius: 4px; }
+.chp-item { display: flex; align-items: center; gap: 12px; padding: 10px 14px; flex-wrap: wrap; }
+.chp-item + .chp-item { border-top: 1px solid var(--umbra-line); }
+.chp-item-info { flex: 1; min-width: 180px; display: flex; flex-direction: column; }
+.chp-item-name { font-family: var(--font-display); font-weight: 600; color: var(--bone); }
+.chp-item-meta { font-size: 0.88rem; color: var(--stone); }
+.chp-item-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+.chp-tag { padding: 0 9px; border: 1px solid var(--umbra-line); border-radius: 10px; font-size: 0.82rem; color: var(--stone); }
+.chp-tag.is-held { border-color: var(--bronze); color: var(--bronze-light); }
+.chp-gold { color: var(--gold); font-weight: 700; }
+
 /* ── Buttons ─────────────────────────────────────────── */
-.char-btn {
-  padding: 0.3rem 0.65rem;
-  border-radius: 4px;
-  border: none;
-  cursor: pointer;
-  font-size: 0.75rem;
-  font-weight: 600;
-  transition: opacity 0.15s, transform 0.1s;
+.chp-btn {
+  display: inline-flex; align-items: center; justify-content: center; padding: 8px 16px;
+  background: none; border: 1px solid var(--bronze); border-radius: 3px; cursor: pointer; white-space: nowrap;
+  font-family: var(--font-text); font-size: 0.95rem; font-weight: 700; color: var(--bronze-light);
 }
+.chp-btn:hover:not(:disabled) { background: var(--umbra-light); }
+.chp-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+.chp-btn--sm { padding: 4px 10px; font-size: 0.88rem; }
+.chp-btn--primary { background: var(--bronze); color: var(--umbra-deep); }
+.chp-btn--primary:hover:not(:disabled) { background: var(--bronze-light); }
+.chp-btn--quiet { border-color: var(--umbra-line); color: var(--stone); font-weight: 500; }
+.chp-btn--quiet:hover:not(:disabled) { color: var(--bone); border-color: var(--bronze); }
+.chp-btn--danger { border-color: var(--minium); color: var(--minium-text); }
+.chp-btn--danger:hover:not(:disabled) { background: rgba(179, 57, 43, 0.14); }
+.chp-btn--danger-solid { background: var(--minium); border-color: var(--minium); color: var(--bone); }
+.chp-btn--danger-solid:hover:not(:disabled) { background: var(--minium); filter: brightness(1.12); }
+.chp-btn:focus-visible { outline: 2px solid var(--bronze-light); outline-offset: 2px; }
 
-.char-btn:disabled { opacity: 0.4; cursor: not-allowed; }
-.char-btn:not(:disabled):hover { opacity: 0.85; transform: translateY(-1px); }
-
-.char-btn-primary {
-  background: linear-gradient(135deg, #b8863b, #9a7a3a);
-  color: #1a1008;
+/* ── Dialogs ───────────────────────────────────────────── */
+.chp-overlay { position: fixed; inset: 0; z-index: 9600; display: flex; align-items: center; justify-content: center; padding: 16px; background: rgba(20, 15, 11, 0.72); }
+.chp-dialog {
+  width: 100%; max-width: 440px; padding: 20px 22px; display: flex; flex-direction: column; gap: 10px;
+  background: var(--umbra); border: 1px solid var(--umbra-line); border-top: 3px solid var(--bronze); border-radius: 4px;
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.6); font-family: var(--font-text);
 }
-
-.char-btn-secondary {
-  background: rgba(184, 134, 59,0.15);
-  border: 1px solid rgba(184, 134, 59,0.3);
-  color: #b8863b;
+.chp-dialog.is-danger { border-top-color: var(--minium); }
+.chp-dialog-title { margin: 0; font-family: var(--font-text); font-size: 1.12rem; font-weight: 700; color: var(--bone); }
+.chp-dialog-text { margin: 0; color: var(--stone); line-height: 1.5; }
+.chp-label { font-weight: 700; color: var(--bone); }
+.chp-field {
+  padding: 8px 12px; background: var(--umbra-deep); border: 1px solid var(--umbra-line); border-radius: 3px;
+  font-family: var(--font-text); font-size: 1rem; color: var(--bone); font-variant-numeric: lining-nums tabular-nums;
 }
-
-.char-btn-xs { padding: 0.18rem 0.45rem; font-size: 0.68rem; }
-
-/* ── Modals ──────────────────────────────────────────── */
-.char-modal-overlay {
-  position: fixed;
-  inset: 0;
-  background: rgba(0,0,0,0.7);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  z-index: 9999;
-}
-
-.char-modal {
-  background: #1e1208;
-  border: 1px solid rgba(184, 134, 59,0.35);
-  border-radius: 10px;
-  padding: 1.4rem;
-  width: 320px;
-  max-width: 90vw;
-}
-
-.char-modal-title {
-  font-size: 0.95rem;
-  color: #e9dcc4;
-  margin: 0 0 0.25rem;
-}
-
-.char-modal-sub {
-  font-size: 0.75rem;
-  color: #a89070;
-  margin: 0 0 0.7rem;
-}
-
-.char-modal-input, .char-modal-select {
-  width: 100%;
-  padding: 0.45rem 0.55rem;
-  background: rgba(0,0,0,0.3);
-  border: 1px solid rgba(184, 134, 59,0.3);
-  border-radius: 5px;
-  color: #e9dcc4;
-  font-size: 0.82rem;
-  outline: none;
-  box-sizing: border-box;
-  margin-bottom: 0.5rem;
-}
-
-.char-modal-input:focus, .char-modal-select:focus { border-color: rgba(184, 134, 59,0.6); }
-.char-modal-select option { background: #1e1208; color: #e9dcc4; }
-
-.char-modal-msg {
-  font-size: 0.75rem;
-  padding: 0.25rem 0.5rem;
-  border-radius: 4px;
-  margin-bottom: 0.5rem;
-}
-
-.char-modal-msg.success { background: rgba(107,203,119,0.15); color: #6bcb77; }
-.char-modal-msg.error   { background: rgba(255,107,107,0.15); color: #e07a63; }
-
-.char-modal-actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: 0.5rem;
-  margin-top: 0.5rem;
-}
-
-/* ── Cautivos ─────────────────────────────────────────── */
-.captives-section {
-  margin-top: 1.2rem;
-  border-top: 1px solid rgba(184, 134, 59,0.25);
-  padding-top: 0.9rem;
-}
-
-.captives-title {
-  font-size: 0.8rem;
-  font-weight: 700;
-  color: #b8863b;
-  margin-bottom: 0.6rem;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-}
-
-.captive-card {
-  display: flex;
-  flex-direction: column;
-  gap: 0.4rem;
-  background: rgba(0,0,0,0.25);
-  border: 1px solid rgba(184, 134, 59,0.2);
-  border-radius: 6px;
-  padding: 0.5rem 0.65rem;
-  margin-bottom: 0.5rem;
-}
-
-.captive-info {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.4rem;
-}
-
-.captive-name {
-  font-size: 0.82rem;
-  font-weight: 600;
-  color: #e9dcc4;
-}
-
-.captive-meta {
-  font-size: 0.72rem;
-  color: #9b8f7d;
-}
-
-.captive-badge {
-  font-size: 0.68rem;
-  padding: 1px 6px;
-  border-radius: 10px;
-  font-weight: 600;
-}
-
-.badge-captive    { background: rgba(239,68,68,0.15); color: #e07a63; }
-.badge-imprisoned { background: rgba(107,114,128,0.2); color: #9b8f7d; }
-
-.captive-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.35rem;
-}
-
-.char-btn-small { padding: 0.2rem 0.45rem; font-size: 0.7rem; }
-
-.char-btn-danger {
-  background: rgba(239,68,68,0.2);
-  color: #e07a63;
-  border: 1px solid rgba(239,68,68,0.3);
-}
-.char-btn-danger:not(:disabled):hover { background: rgba(239,68,68,0.35); }
+.chp-field:focus { outline: 2px solid var(--bronze); outline-offset: 1px; border-color: var(--bronze); }
+.chp-msg { margin: 0; }
+.chp-msg.is-ok { color: var(--verdigris-text); }
+.chp-msg.is-err { color: var(--minium-text); }
+.chp-dialog-actions { display: flex; justify-content: flex-end; gap: 8px; flex-wrap: wrap; margin-top: 6px; }
 </style>
