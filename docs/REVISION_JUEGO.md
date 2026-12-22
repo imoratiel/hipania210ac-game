@@ -14,6 +14,8 @@ Las referencias de reglas actuales están en [GAME_REFERENCE.md](../GAME_REFEREN
 
 ## 0. Seguridad y bugs críticos (P0)
 
+> **Estado (22-12-2026): los ocho puntos están corregidos en `feature/panel-batalla`.** Cambio de balance asociado: sin la cosecha doble, el oro de la cosecha llega al tesoro solo por impuestos, así que los ingresos directos bajan hasta que se acumulan las reservas de los feudos. Los bots vuelven a reclutar (antes el `NaN` se lo impedía).
+
 | # | Problema | Dónde | Propuesta |
 |---|---|---|---|
 | 0.1 | **Inyección SQL.** `POST /territory/upgrade` mete `req.body.building_type` directamente en `UPDATE territory_details SET ${building_type}_level = $1`. `validateUpgrade` devuelve `null` para tipos desconocidos y no se rechaza. Cualquier jugador con sesión puede escribir columnas arbitrarias de sus feudos. | `models/KingdomModel.js:80` (`ApplyUpgrade`), `services/KingdomService.js:~143`, `logic/infrastructure.js:24-51` | Lista blanca de tipos (`farm`, …). Rechazar con 400 todo lo demás. Comprobar el oro dentro de la transacción. |
@@ -31,7 +33,7 @@ Las referencias de reglas actuales están en [GAME_REFERENCE.md](../GAME_REFEREN
 
 ### Bugs (P1)
 - **Movimiento fuera de la transacción del turno.** El movimiento de ejércitos, la recuperación y el movimiento de personajes usan su propia conexión. Si el turno falla y se deshace, los ejércitos ya se han movido y se moverán otra vez. También puede haber bloqueos con la destrucción de puentes. `turn_engine.js:1293-1296, 1905-1912`, `ArmySimulationService.js:593-821`. **Propuesta:** pasar el `client` del turno, con un savepoint por ejército.
-- **Los turnos saltados se saltan eventos.** Los disparadores comparan por igualdad de fecha: día 1, 2, 10 y 25; días del año 75 y 180. Si el servidor estuvo parado, se pierden cosechas, impuestos y soldadas. El censo (`(turn-1)%30`) y la cosecha (`turn%365`) se van desalineando. `turn_engine.js:1774`, `gameCalendar.js:110-123`. **Propuesta:** disparar por intervalo ("se cruzó el día X desde el último turno procesado").
+- **(Corregido 22-12-2026) Los turnos saltados se saltan eventos.** Los disparadores comparan por igualdad de fecha: día 1, 2, 10 y 25; días del año 75 y 180. Si el servidor estuvo parado, se pierden cosechas, impuestos y soldadas. El censo (`(turn-1)%30`) y la cosecha (`turn%365`) se van desalineando. `turn_engine.js:1774`, `gameCalendar.js:110-123`. **Propuesta:** disparar por intervalo ("se cruzó el día X desde el último turno procesado").
 - **Rutas que nunca se revalidan.** Si se demuele un puente, el ejército se queda atascado. Si otro código mueve un ejército (retirada, rebeldes), salta siguiendo la ruta vieja. `resistance_system.js:487,532,571`.
 - **Ejércitos embarcados rotos.**
   - `MoveArmy` ignora `transported_by`.
@@ -104,7 +106,7 @@ Las referencias de reglas actuales están en [GAME_REFERENCE.md](../GAME_REFEREN
 ## 3. Economía
 
 ### Bugs (P1)
-- Cosecha doble (0.3). Recaudador que tumba el turno (0.7).
+- Cosecha doble (0.3) y recaudador que tumba el turno (0.7): corregidos.
 - **La cosecha de emergencia nunca se dispara.** `turn_engine.js:150`.
 - **El deterioro está desactivado** (`building_decay.js:46-57`). Por eso:
   - el acceso a cantera (20.000 al mes) no sirve para nada;

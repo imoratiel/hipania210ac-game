@@ -191,12 +191,9 @@ async function processHarvest(client, turn, config) {
                 const netFood = totalFoodProduced;
                 const netGold = totalGoldProduced;
 
-                // Update player gold (food stays in territory_details.food_stored)
-                await client.query(`
-                    UPDATE players
-                    SET gold = gold + $1
-                    WHERE player_id = $2
-                `, [netGold, player.player_id]);
+                // Harvest gold stays in each fief's storehouse (territory_details.gold_stored).
+                // It reaches the royal treasury only through division taxes (tax_collector, day 10).
+                // Crediting players.gold here as well paid every harvest twice.
 
                 // ── MERCADO: penalización de oro por hambruna ─────────────────────────
                 // Si algún feudo en hambruna recibió el bono de emergencia del Mercado,
@@ -238,8 +235,8 @@ async function processHarvest(client, turn, config) {
 📜 **Informe de cosecha del reino**
 
 🌾 **Rendimiento de los territorios:**
-• Comida: +${totalFoodProduced}
-• Oro: +${totalGoldProduced}
+• Comida: +${totalFoodProduced.toLocaleString('es-ES', { useGrouping: 'always' })}
+• Oro en los graneros de los feudos: +${totalGoldProduced.toLocaleString('es-ES', { useGrouping: 'always' })} (llega al tesoro con los impuestos de cada comarca)
 
 ${territories.rows.length > 0 ? `Territorios productivos este ciclo: ${territories.rows.length}` : '⚠️ Ningún territorio ha rendido frutos este ciclo'}${miracleSection}${marketSection}
                 `.trim();
@@ -1796,16 +1793,46 @@ async function processGameTurn(pool, config) {
                 END AS year,
                 CASE WHEN game_date < '0001-01-01' THEN 'BC' ELSE 'AD' END AS era
         `, [newTurnValue]);
-        const { current_turn: newTurn, days_per_year, day, month, year, era } = newState.rows[0];
+        const { current_turn: newTurn, day, month, year, era } = newState.rows[0];
         const newDate = { day, month, year, era };
-        const dayOfYear = newTurn % (days_per_year || 365);
+        const prevTurn = worldRow.current_turn;
+
+        // ── Calendar days crossed by this turn ───────────────────────────────
+        // A turn can advance several days at once (clock-aligned turns after downtime).
+        // Calendar events fire if their date lies in (previous date, new date], so a gap
+        // never skips a harvest, tax day or payday. Capped at 400 days (one full year).
+        const crossedResult = await client.query(`
+            WITH bounds AS (SELECT game_date AS new_date, ($1::int) AS gap FROM world_state WHERE id = 1)
+            SELECT EXTRACT(DAY   FROM d)::int AS day,
+                   EXTRACT(MONTH FROM d)::int AS month,
+                   EXTRACT(DOY   FROM d)::int AS doy,
+                   CASE WHEN EXTRACT(YEAR FROM d) < 1 THEN -EXTRACT(YEAR FROM d)::int
+                        ELSE EXTRACT(YEAR FROM d)::int END AS year
+            FROM bounds,
+                 generate_series(new_date - (LEAST(gap, 400) - 1) * INTERVAL '1 day', new_date, INTERVAL '1 day') AS d
+            ORDER BY d
+        `, [Math.max(1, newTurn - prevTurn)]);
+        const crossedDays = crossedResult.rows;
+        // Last crossed calendar day matching a day of the month (or null)
+        const crossedDayOfMonth = (dom) => {
+            for (let i = crossedDays.length - 1; i >= 0; i--) if (crossedDays[i].day === dom) return crossedDays[i];
+            return null;
+        };
+        // True if the turn counter passed a multiple-of-`every` boundary (offset-aware)
+        const crossedTurnStep = (every, offset = 0) =>
+            Math.floor((newTurn - offset) / every) > Math.floor((prevTurn - offset) / every);
+        // Date object for a crossed day, using the same year convention as gameDate below
+        const toGameDate = (d) => { const g = new Date(0); g.setFullYear(d.year, d.month - 1, d.day); return g; };
+        if (crossedDays.length > 1) {
+            Logger.engine(`[TURN ${newTurn}] ${crossedDays.length} calendar days crossed — date-based events are caught up`);
+        }
 
         Logger.engine(`[TURN ${newTurn}] Started processing - Date: ${newDate.day}/${newDate.month}/${newDate.year} ${newDate.era}`);
 
         // Civil food consumption now runs monthly (see below, dayOfMonth === 1)
 
         // Census and Production (every 30 turns)
-        if (((newTurn - 1) % 30) === 0) {
+        if (crossedTurnStep(30, 1)) {
             try {
                 const territories = await client.query(`
                     SELECT td.*, t.name as terrain_type, m.player_id, p.capital_h3
@@ -1866,7 +1893,7 @@ async function processGameTurn(pool, config) {
         }
 
         // Culture radiation from temples (monthly — day 1 of each month)
-        if (day === 1) await processCultureRadiation(client, newTurn);
+        if (crossedDayOfMonth(1)) await processCultureRadiation(client, newTurn);
 
         // Grace turns decay: decrement occupation counters (every turn)
         await processGraceTurns(client, newTurn);
@@ -1926,11 +1953,10 @@ async function processGameTurn(pool, config) {
 
         // Monthly production (day 1 of each month)
         // newDate = { day, month, year, era } — usar .day directamente (new Date(objeto) produce Invalid Date)
-        const dayOfMonth = newDate.day;
         const gameDate = new Date(0);
         gameDate.setFullYear(newDate.year, newDate.month - 1, newDate.day);
 
-        if (dayOfMonth === 1) {
+        if (crossedDayOfMonth(1)) {
             Logger.engine(`[TURN ${newTurn}] Monthly day (day 1 of month)`);
             await processSeñorioFoodSolidarity(client, newTurn);
             await processCivilFoodConsumption(client, newTurn);
@@ -1973,26 +1999,35 @@ async function processGameTurn(pool, config) {
             }
         }
 
-        // Harvest logic (days 75 and 180 - Spring and Fall harvests)
-        if (dayOfYear === 75 || dayOfYear === 180) {
-            Logger.engine(`[TURN ${newTurn}] Harvest day (day ${dayOfYear} of year)`);
+        // Harvests: calendar days 75 and 180 of the game year (mid-March and late June).
+        // Runs once per harvest date crossed, so a turn gap never loses a harvest.
+        const harvestDays = crossedDays.filter(d => d.doy === 75 || d.doy === 180);
+        for (const hd of harvestDays) {
+            Logger.engine(`[TURN ${newTurn}] Harvest day (day ${hd.doy} of year, ${hd.day}/${hd.month})`);
             await processHarvest(client, newTurn, config);
         }
 
+        // Day-10 economy (tax, tributes, tithe) and day-5 decay check the date they receive:
+        // hand them the crossed day so a gap over day 10 still collects (idempotent per month).
+        const taxDay   = crossedDayOfMonth(10);
+        const taxDate  = taxDay ? toGameDate(taxDay) : gameDate;
+        const decayDay = crossedDayOfMonth(5);
+        const decayDate = decayDay ? toGameDate(decayDay) : gameDate;
+
         // Tax collection (day 10 of each game month only)
         // processTaxCollection has its own guards: day-of-month check + DB idempotency key
-        const incomeByPlayer = await processTaxCollection(client, newTurn, gameDate);
+        const incomeByPlayer = await processTaxCollection(client, newTurn, taxDate);
 
         // Relation tributes: collected right after tax, same day 10 guard
         // Percentage tributes (devotio, clientela, rehenes, tributo) + fixed mercenario payments
-        await processRelationTributes(client, newTurn, gameDate, incomeByPlayer);
+        await processRelationTributes(client, newTurn, taxDate, incomeByPlayer);
 
         // Tithe system (day 10 of each game month, same as tax collection)
         // processTithe has its own guards: day-of-month check + DB idempotency key
-        await processTithe(client, newTurn, gameDate);
+        await processTithe(client, newTurn, taxDate);
 
         // Building decay (day 5 of each game month)
-        await processBuildingDecay(client, newTurn, gameDate);
+        await processBuildingDecay(client, newTurn, decayDate);
 
         // Comarca resistance & rebellion (cada turno)
         await client.query('SAVEPOINT resistance');
@@ -2006,7 +2041,7 @@ async function processGameTurn(pool, config) {
         }
 
         // Soldadas y consumo de comida (día 2 de cada mes de juego)
-        if (dayOfMonth === 2) {
+        if (crossedDayOfMonth(2)) {
             await processSoldadas(client, newTurn);
             await processMilitaryConsumption(client, newTurn, config);
         }
@@ -2022,10 +2057,11 @@ async function processGameTurn(pool, config) {
         }
 
         // Noble rank evaluation (día 25 de cada mes)
-        if (dayOfMonth === 25) {
+        const rankDay = crossedDayOfMonth(25);
+        if (rankDay) {
             await client.query('SAVEPOINT noble_ranks');
             try {
-                await processNobleRanks(client, newTurn, newDate.month, newDate.year);
+                await processNobleRanks(client, newTurn, rankDay.month, rankDay.year);
                 await client.query('RELEASE SAVEPOINT noble_ranks');
             } catch (err) {
                 await client.query('ROLLBACK TO SAVEPOINT noble_ranks');
@@ -2059,13 +2095,13 @@ async function processGameTurn(pool, config) {
         }
 
         // AI agent decision cycles (every 5 turns, outside the main transaction to avoid lock conflicts)
-        if (newTurn % 5 === 0) {
+        if (crossedTurnStep(5)) {
             const AIManagerService = require('../services/AIManagerService');
             await AIManagerService.processAITurn(newTurn);
         }
         Logger.engine(`[TURN ${newTurn}] Completed successfully - Next turn in ${config.gameplay?.turn_duration_seconds || 60}s`);
 
-        return { success: true, turn: newTurn, date: newDate, dayOfYear };
+        return { success: true, turn: newTurn, date: newDate, dayOfYear: crossedDays[crossedDays.length - 1]?.doy ?? null };
     } catch (error) {
         if (client) await client.query('ROLLBACK');
         Logger.error(error, {

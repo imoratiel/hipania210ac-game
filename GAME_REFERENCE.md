@@ -18,7 +18,7 @@ Fuentes principales: `server/src/config/constants.js`, `server/src/logic/turn_en
 
 ## 2. Inicio de partida
 
-- **Oro inicial:** 1.000.000, o 2.000.000 si se elige un personaje aleatorio (`STARTING_GOLD`). Si `NODE_ENV` no es `production` se multiplica por 100.
+- **Oro inicial:** 1.000.000, o 2.000.000 si se elige un personaje aleatorio (`STARTING_GOLD`). Con `DEBUG_GOLD=true` (y fuera de producción) se multiplica por 100.
 - **Territorio inicial:** el reino crece desde la capital hasta el `min_fiefs_required` del rango 2 de su cultura (unos 50 feudos) y se proclama una comarca inicial (`playerInit.js`).
 - **Ejército inicial y familia** según la cultura.
 - Primera colonización manual (exilio o reinicio): gratis, sin adyacencia, e incluye el anillo 2 alrededor de la capital.
@@ -100,6 +100,7 @@ Multiplicador de estamina por clase: CAVALRY_1 ×0,5, CAVALRY_2 ×0,7, ELITE ×1
 - **Población disponible por feudo:** `min(15 % de la población, población − 500)`. Se recupera en 30 turnos. Primero se descuenta del feudo que recluta.
 - **Límite de ejércitos:** `noble_ranks.army_limit` (2/3/4/6/8/10 según el rango). Las guarniciones y las flotas no cuentan.
 - El servidor **no comprueba la cultura** de la unidad (ver revisión).
+- Se descuenta la población de la red al reclutar, también en los bots.
 
 ---
 
@@ -188,6 +189,9 @@ Los feudos sin ejército se defienden con una milicia (`calcMilitiaPower`, ±15 
 
 ### Calendario (por fecha del juego)
 
+Cada evento se dispara cuando el turno **cruza** su fecha. Si un turno avanza varios días (por ejemplo, tras una caída del servidor), no se pierde ninguno: los eventos mensuales se ejecutan una vez y cada cosecha cruzada se ejecuta.
+
+
 | Cuándo | Qué |
 |---|---|
 | Cada turno | Construcciones, obras de trabajadores, exploraciones, movimiento, recuperación, cooldowns, movimiento de personajes, resistencia |
@@ -196,16 +200,16 @@ Los feudos sin ejército se defienden con una milicia (`calcMilitiaPower`, ±15 
 | Día 5 | Deterioro de edificios (**desactivado**) |
 | Día 10 | Impuestos y tributos |
 | Día 25 | Rangos nobiliarios |
-| Días 75 y 180 del año | Cosecha |
+| Días 75 y 180 del año natural (16 de marzo y 29 de junio) | Cosecha |
 | Cada 30 turnos | Censo |
 | Cada 5 turnos | Bots (tras el COMMIT) |
 
 ### Ingresos
-- **Cosecha:** `floor(población · 0,1 · 300)` = población × 30 por feudo, dos veces al año. Hoy se abona **dos veces**: a `gold_stored` del feudo y al tesoro del jugador.
+- **Cosecha:** `floor(población · 0,1 · 300)` = población × 30 por feudo, dos veces al año. Se guarda en el almacén del feudo (`gold_stored`) y llega al tesoro solo con los impuestos.
 - **Impuestos (día 10):** `floor(gold_stored · tasa de la comarca / 100)`, solo en feudos dentro de una comarca. Tasa por defecto 10 %, ajustable entre 1 y 15. +15 % con mercado.
 - **Mercado de comida:**
   - Precio medio `10 · 50.000 / reserva`, acotado entre 0,5 y 50, con ±10 %.
-  - Toda la orden se paga al precio previo a la operación.
+  - Cada orden se cobra integrando el precio mientras cambia la reserva (deslizamiento, `logic/marketPricing.js`).
 - **Botín de conquista:**
   - Se toma entre el 10 y el 30 % de la comida y el oro del feudo.
   - De lo tomado, entre el 40 y el 60 % va a las provisiones del ejército.
@@ -287,7 +291,8 @@ Archivos: `logic/character_lifecycle.js` y `services/CharacterService.js`. El ci
   - Probabilidad de captura según las tropas atacantes: 40 % con más de 100, 10 % con más de 10.
   - Fuga: 0,4 % por turno; desde prisión, nunca.
   - El rescate es libre y la ejecución, gratis.
-- **Adopción:** solo con menos de 3 adultos; el adoptado tiene entre 16 y 35 años y nivel 10. No cuesta oro, aunque la interfaz dice 100.000.
+- **Adopción:** 100.000 de oro, solo con menos de 3 adultos; el adoptado tiene entre 16 y 35 años y nivel 10.
+- **Procrear a demanda** (`POST /characters/:id/procreate`): solo administradores.
 
 ---
 
