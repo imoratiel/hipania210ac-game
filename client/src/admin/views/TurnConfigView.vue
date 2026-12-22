@@ -48,7 +48,7 @@
         <h2 class="adm-card-title">Duración del turno</h2>
         <p class="adm-desc">
           Los turnos caen en minutos fijos del reloj: con 10 minutos, a las :00, :10, :20…
-          Al guardar un valor nuevo, el ciclo empieza de cero y se recalcula el próximo turno.
+          Al guardar, el turno que ya está en espera llega a su hora y los siguientes usan la nueva duración. La numeración de los turnos continúa.
         </p>
 
         <div class="tcf-duration">
@@ -146,7 +146,7 @@ async function saveDuration() {
     const { data } = await axios.post('/api/admin/config', {
       turn_interval_seconds: newDuration.value * 60,
     }, { withCredentials: true })
-    saveMsg.value   = data.success ? 'Duración guardada. El ciclo de turnos empieza de nuevo.' : data.message
+    saveMsg.value   = data.message || (data.success ? 'Duración guardada.' : 'No se pudo guardar la duración.')
     saveMsgCls.value = data.success ? 'adm-msg--ok' : 'adm-msg--err'
     if (data.success) loadStatus()
   } catch {
