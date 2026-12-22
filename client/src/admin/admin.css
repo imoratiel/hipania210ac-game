@@ -1,0 +1,238 @@
+/* Admin — "Tabula aenea" shared styles (same tokens as the game, see src/style.css) */
+@import url('https://fonts.googleapis.com/css2?family=Cinzel:wght@400;600;700&family=Alegreya+Sans:wght@400;500;700&display=swap');
+
+:root {
+  color-scheme: dark;
+  --umbra:          #2a211a;
+  --umbra-light:    #3a2e24;
+  --umbra-deep:     #241c16;
+  --umbra-line:     #5a4838;
+  --bone:           #e9dcc4;
+  --stone:          #9b8f7d;
+  --bronze:         #b8863b;
+  --bronze-light:   #d9a75a;
+  --verdigris:      #4f8f7f;
+  --verdigris-text: #7cc0ac;
+  --minium:         #b3392b;
+  --minium-text:    #e07a63;
+  --gold:           #e2b54a;
+  --font-display: 'Cinzel', 'Georgia', serif;
+  --font-text:    'Alegreya Sans', 'Segoe UI', sans-serif;
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; }
+body {
+  background: var(--umbra-deep);
+  color: var(--bone);
+  font-family: var(--font-text);
+  font-size: 16px;
+  line-height: 1.45;
+  font-variant-numeric: lining-nums;
+}
+h1, h2, h3, h4, p { margin: 0; }
+button, input, select, textarea { font: inherit; color: inherit; font-variant-numeric: lining-nums tabular-nums; }
+:focus-visible { outline: 2px solid var(--bronze-light); outline-offset: 2px; }
+
+.adm-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* ── Page ─────────────────────────────────────────────── */
+.adm-page { padding: 32px 40px 48px; max-width: 1120px; display: flex; flex-direction: column; gap: 22px; }
+.adm-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+.adm-title { font-family: var(--font-display); font-size: 1.7rem; font-weight: 600; color: var(--bone); line-height: 1.2; }
+.adm-sub { margin-top: 4px; color: var(--stone); }
+.adm-head-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+
+/* ── Cards ────────────────────────────────────────────── */
+.adm-card {
+  background: var(--umbra);
+  border: 1px solid var(--umbra-line);
+  border-radius: 4px;
+  padding: 20px 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.adm-card--danger { border-top: 3px solid var(--minium); }
+.adm-card--flush { padding: 0; gap: 0; overflow: hidden; }
+.adm-card-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.adm-card-title { display: flex; align-items: center; gap: 10px; font-size: 1.08rem; font-weight: 700; color: var(--bone); }
+.adm-desc { color: var(--stone); line-height: 1.5; max-width: 72ch; }
+.adm-desc strong { color: var(--bone); }
+
+/* ── Ledger (key figures) ─────────────────────────────── */
+.adm-ledger {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  margin: 0;
+  background: var(--umbra);
+  border: 1px solid var(--umbra-line);
+  border-radius: 4px;
+  overflow: hidden;
+}
+.adm-ledger > div { padding: 16px 20px; border-right: 1px solid var(--umbra-line); border-bottom: 1px solid var(--umbra-line); margin: 0 -1px -1px 0; }
+.adm-ledger dt { font-size: 0.9rem; color: var(--stone); }
+.adm-ledger dd { margin: 2px 0 0; }
+.adm-ledger-value { font-size: 1.55rem; font-weight: 700; line-height: 1.2; font-variant-numeric: tabular-nums; }
+.adm-ledger-note { font-size: 0.85rem; color: var(--stone); }
+
+/* ── Buttons ──────────────────────────────────────────── */
+.adm-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 8px 16px;
+  background: transparent;
+  border: 1px solid var(--bronze);
+  border-radius: 3px;
+  font-weight: 700;
+  color: var(--bronze-light);
+  cursor: pointer;
+  white-space: nowrap;
+}
+.adm-btn:hover:not(:disabled) { background: var(--umbra-light); }
+.adm-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+.adm-btn--primary { background: var(--bronze); color: var(--umbra-deep); }
+.adm-btn--primary:hover:not(:disabled) { background: var(--bronze-light); }
+.adm-btn--danger { border-color: var(--minium); color: var(--minium-text); }
+.adm-btn--danger:hover:not(:disabled) { background: rgba(179, 57, 43, 0.14); }
+.adm-btn--danger-solid { background: var(--minium); border-color: var(--minium); color: var(--bone); }
+.adm-btn--danger-solid:hover:not(:disabled) { background: var(--minium); filter: brightness(1.12); }
+.adm-btn--quiet { border-color: var(--umbra-line); color: var(--stone); font-weight: 500; }
+.adm-btn--quiet:hover:not(:disabled) { color: var(--bone); border-color: var(--bronze); }
+.adm-btn--sm { padding: 4px 10px; font-size: 0.9rem; }
+.adm-btn svg { flex-shrink: 0; }
+.adm-spin { animation: adm-spin 0.9s linear infinite; }
+@keyframes adm-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .adm-spin { animation: none; } }
+
+/* ── Forms ────────────────────────────────────────────── */
+.adm-field { display: flex; flex-direction: column; gap: 6px; }
+.adm-field > label, .adm-label { font-size: 0.92rem; color: var(--stone); }
+.adm-input, .adm-select, .adm-textarea {
+  padding: 8px 12px;
+  background: var(--umbra-deep);
+  border: 1px solid var(--umbra-line);
+  border-radius: 3px;
+  color: var(--bone);
+}
+.adm-input:focus, .adm-select:focus, .adm-textarea:focus { outline: 2px solid var(--bronze); outline-offset: 1px; border-color: var(--bronze); }
+.adm-input:disabled { opacity: 0.5; }
+.adm-textarea { resize: vertical; min-height: 80px; line-height: 1.5; }
+.adm-input--num { width: 110px; font-variant-numeric: tabular-nums; font-weight: 700; }
+
+.adm-check { display: inline-flex; align-items: center; gap: 8px; color: var(--stone); cursor: pointer; }
+.adm-check input { accent-color: var(--bronze); width: 16px; height: 16px; }
+
+/* Segmented choice */
+.adm-seg { display: inline-flex; flex-wrap: wrap; gap: 6px; }
+.adm-seg-btn {
+  padding: 6px 14px;
+  background: var(--umbra-deep);
+  border: 1px solid var(--umbra-line);
+  border-radius: 3px;
+  color: var(--stone);
+  cursor: pointer;
+}
+.adm-seg-btn:hover:not(:disabled) { color: var(--bone); border-color: var(--bronze); }
+.adm-seg-btn.active, .adm-seg-btn[aria-pressed="true"], .adm-seg-btn[aria-checked="true"] {
+  color: var(--bone); border-color: var(--bronze-light); background: var(--umbra-light); box-shadow: inset 0 0 0 1px var(--bronze-light); font-weight: 700;
+}
+
+/* Switch */
+.adm-switch { display: inline-flex; align-items: center; gap: 10px; cursor: pointer; position: relative; }
+.adm-switch input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.adm-switch-track {
+  position: relative; width: 42px; height: 24px; border-radius: 12px;
+  background: var(--umbra-deep); border: 1px solid var(--umbra-line); transition: background 0.15s;
+}
+.adm-switch-track::after {
+  content: ''; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%;
+  background: var(--stone); transition: transform 0.15s, background 0.15s;
+}
+.adm-switch input:checked + .adm-switch-track { background: var(--verdigris); border-color: var(--verdigris); }
+.adm-switch input:checked + .adm-switch-track::after { transform: translateX(18px); background: var(--bone); }
+.adm-switch input:focus-visible + .adm-switch-track { outline: 2px solid var(--bronze-light); outline-offset: 2px; }
+.adm-switch input:disabled + .adm-switch-track { opacity: 0.5; }
+
+/* ── Tables ───────────────────────────────────────────── */
+.adm-table-wrap { overflow-x: auto; }
+.adm-table { width: 100%; border-collapse: collapse; }
+.adm-table th {
+  padding: 10px 14px;
+  text-align: left;
+  font-weight: 500;
+  font-size: 0.9rem;
+  color: var(--stone);
+  border-bottom: 1px solid var(--umbra-line);
+  white-space: nowrap;
+}
+.adm-table td { padding: 10px 14px; border-bottom: 1px solid rgba(90, 72, 56, 0.45); vertical-align: middle; }
+.adm-table tbody tr:last-child td { border-bottom: 0; }
+.adm-table tbody tr:hover { background: rgba(58, 46, 36, 0.45); }
+.adm-table .num { text-align: right; font-variant-numeric: tabular-nums; }
+.adm-table .muted { color: var(--stone); font-size: 0.9rem; white-space: nowrap; }
+.adm-row-link { cursor: pointer; }
+.adm-row-dim td { opacity: 0.55; }
+.adm-name { font-family: var(--font-display); font-weight: 600; }
+.adm-gold { color: var(--gold); font-weight: 700; font-variant-numeric: tabular-nums; }
+
+/* ── Tags, dots ───────────────────────────────────────── */
+.adm-tag {
+  display: inline-block;
+  padding: 1px 9px;
+  border: 1px solid var(--umbra-line);
+  border-radius: 10px;
+  font-size: 0.84rem;
+  color: var(--stone);
+  white-space: nowrap;
+}
+.adm-tag--ok   { color: var(--verdigris-text); border-color: rgba(79, 143, 127, 0.7); }
+.adm-tag--warn { color: var(--bronze-light);   border-color: rgba(184, 134, 59, 0.7); }
+.adm-tag--bad  { color: var(--minium-text);    border-color: rgba(179, 57, 43, 0.75); }
+.adm-tag--strong { color: var(--bone); border-color: var(--bronze); }
+
+.adm-dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; background: var(--stone); }
+.adm-dot--ok   { background: var(--verdigris-text); }
+.adm-dot--warn { background: var(--bronze-light); }
+.adm-dot--bad  { background: var(--minium-text); }
+.adm-swatch { display: inline-block; width: 12px; height: 12px; border-radius: 50%; border: 1px solid rgba(0,0,0,0.4); flex-shrink: 0; }
+
+.adm-status { display: flex; align-items: center; gap: 12px; }
+.adm-status-main { font-weight: 700; }
+.adm-status-sub { font-size: 0.88rem; color: var(--stone); }
+
+/* ── States, messages ─────────────────────────────────── */
+.adm-empty { padding: 18px 20px; border: 1px dashed var(--umbra-line); border-radius: 4px; color: var(--stone); line-height: 1.5; }
+.adm-card--flush .adm-empty { margin: 16px; }
+.adm-msg { font-size: 0.95rem; }
+.adm-msg--ok  { color: var(--verdigris-text); }
+.adm-msg--err { color: var(--minium-text); }
+.adm-alert { padding: 10px 14px; border-left: 3px solid var(--minium); background: var(--umbra-deep); color: var(--bone); }
+.adm-alert strong { color: var(--minium-text); }
+
+.adm-pager { display: flex; align-items: center; justify-content: center; gap: 14px; padding: 12px; color: var(--stone); }
+
+/* ── Dialogs / drawers ────────────────────────────────── */
+.adm-overlay { position: fixed; inset: 0; z-index: 9500; display: flex; align-items: center; justify-content: center; padding: 16px; background: rgba(20, 15, 11, 0.72); }
+.adm-dialog {
+  width: 100%; max-width: 440px; padding: 22px 24px;
+  background: var(--umbra); border: 1px solid var(--umbra-line); border-top: 3px solid var(--bronze); border-radius: 4px;
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.6); display: flex; flex-direction: column; gap: 12px;
+}
+.adm-dialog--danger { border-top-color: var(--minium); }
+.adm-dialog-title { font-size: 1.15rem; font-weight: 700; }
+.adm-dialog-actions { display: flex; justify-content: flex-end; gap: 8px; flex-wrap: wrap; margin-top: 6px; }
+
+.adm-icon-btn {
+  display: grid; place-items: center; width: 34px; height: 34px; padding: 0;
+  background: transparent; border: 1px solid var(--umbra-line); border-radius: 3px; color: var(--stone); cursor: pointer;
+}
+.adm-icon-btn:hover:not(:disabled) { color: var(--bone); border-color: var(--bronze); }
+.adm-icon-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+
+@media (max-width: 760px) {
+  .adm-page { padding: 20px 16px 40px; }
+  .adm-card { padding: 16px; }
+}

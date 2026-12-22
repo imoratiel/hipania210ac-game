@@ -1,96 +1,80 @@
 <template>
-  <div class="dash">
-    <div class="dash-header">
+  <div class="adm-page">
+    <header class="adm-head">
       <div>
-        <h1 class="dash-title">Dashboard</h1>
-        <p class="dash-sub">Actualizado {{ lastRefreshed }}</p>
+        <h1 class="adm-title">Resumen</h1>
+        <p class="adm-sub">Actualizado a las {{ lastRefreshed }}. Se refresca cada 30 segundos.</p>
       </div>
-      <button class="dash-refresh" @click="load" :disabled="loading">
-        <span :class="{ spinning: loading }">↻</span> Actualizar
+      <button type="button" class="adm-btn adm-btn--quiet" @click="load" :disabled="loading">
+        <span :class="{ 'adm-spin': loading }" v-html="iconSvg('refresh', 16)"></span> Actualizar
       </button>
-    </div>
+    </header>
 
-    <div v-if="loading && !data" class="dash-loading">Cargando…</div>
+    <p v-if="loading && !data" class="adm-empty">Cargando el estado de la partida…</p>
 
     <template v-else-if="data">
-      <!-- Fila 1: Métricas principales -->
-      <div class="dash-grid">
-        <div class="stat-card">
-          <div class="stat-icon">👥</div>
-          <div class="stat-value">{{ data.players.total }}</div>
-          <div class="stat-label">Jugadores</div>
+      <!-- The world: turn, date, next turn -->
+      <section class="dsh-now" aria-label="Estado de la partida">
+        <div class="dsh-date">
+          <span class="dsh-date-label">Fecha de la partida</span>
+          <span class="dsh-date-value">{{ fmtGameDate(data.world.game_date) }}</span>
+          <span class="dsh-date-note">Turno {{ fmt(data.world.current_turn) }}</span>
         </div>
-
-        <div class="stat-card">
-          <div class="stat-icon">🗺️</div>
-          <div class="stat-value">{{ fmt(data.territories.total) }}</div>
-          <div class="stat-label">Territorios colonizados</div>
+        <div class="dsh-next" :class="{ 'is-paused': data.world.is_paused }">
+          <span class="dsh-date-label">{{ data.world.is_paused ? 'Partida en pausa' : 'Próximo turno en' }}</span>
+          <span class="dsh-clock">{{ data.world.is_paused ? '—' : countdown }}</span>
+          <span class="dsh-date-note">Un turno cada {{ Math.round(data.turn.duration_seconds / 60) }} min</span>
         </div>
+      </section>
 
-        <div class="stat-card">
-          <div class="stat-icon">🔄</div>
-          <div class="stat-value">{{ data.world.current_turn }}</div>
-          <div class="stat-label">Turno actual</div>
+      <dl class="adm-ledger">
+        <div>
+          <dt>Motor de turnos</dt>
+          <dd>
+            <span class="dsh-state">
+              <span class="adm-dot" :class="data.engine.running ? 'adm-dot--ok' : 'adm-dot--bad'"></span>
+              <span class="adm-ledger-value dsh-state-text">{{ data.engine.running ? 'En marcha' : 'Detenido' }}</span>
+            </span>
+            <span class="adm-ledger-note">{{ data.engine.running ? uptime(data.engine.uptime_ms) : 'No se procesan turnos' }}</span>
+          </dd>
         </div>
-
-        <div class="stat-card" :class="engineCardCls">
-          <div class="stat-icon">{{ data.engine.running ? '🟢' : '🔴' }}</div>
-          <div class="stat-value stat-value--sm">{{ data.engine.running ? 'Online' : 'Offline' }}</div>
-          <div class="stat-label">Motor</div>
-          <div class="stat-sub" v-if="data.engine.running">{{ uptime(data.engine.uptime_ms) }}</div>
-          <div class="stat-sub stat-sub--warn" v-else>Detenido</div>
+        <div>
+          <dt>Combate</dt>
+          <dd>
+            <span class="adm-ledger-value" :class="data.season.is_campaign ? 'tone-bad' : 'tone-ok'">{{ data.season.is_campaign ? 'Campaña' : 'Tregua' }}</span>
+            <span class="adm-ledger-note">Son las {{ data.season.spain_hour }}:00 en España</span>
+          </dd>
         </div>
-
-        <div class="stat-card" :class="{ 'card--warn': data.world.is_paused }">
-          <div class="stat-icon">📅</div>
-          <div class="stat-value stat-value--sm">{{ fmtGameDate(data.world.game_date) }}</div>
-          <div class="stat-label">Fecha del juego</div>
-          <div class="stat-sub stat-sub--warn" v-if="data.world.is_paused">⏸ En pausa</div>
+        <div>
+          <dt>Jugadores</dt>
+          <dd><span class="adm-ledger-value">{{ fmt(data.players.total) }}</span></dd>
         </div>
-
-        <div class="stat-card">
-          <div class="stat-icon">{{ data.season.is_campaign ? '🌿' : '❄️' }}</div>
-          <div class="stat-value stat-value--sm">{{ data.season.label }}</div>
-          <div class="stat-label">Temporada</div>
-          <div class="stat-sub">{{ data.season.spain_hour }}h España</div>
+        <div>
+          <dt>Territorios ocupados</dt>
+          <dd><span class="adm-ledger-value">{{ fmt(data.territories.total) }}</span></dd>
         </div>
-
-        <div class="stat-card" :class="{ 'card--alert': data.bugs.nuevo > 0 }">
-          <div class="stat-icon">🆕</div>
-          <div class="stat-value" :class="{ 'val--alert': data.bugs.nuevo > 0 }">{{ data.bugs.nuevo }}</div>
-          <div class="stat-label">Bugs nuevos</div>
+        <div>
+          <dt>Reportes nuevos</dt>
+          <dd>
+            <span class="adm-ledger-value" :class="{ 'tone-bad': data.bugs.nuevo > 0 }">{{ data.bugs.nuevo }}</span>
+            <span class="adm-ledger-note">{{ data.bugs.pendiente }} pendientes de arreglo</span>
+          </dd>
         </div>
+      </dl>
 
-        <div class="stat-card" :class="{ 'card--warn': data.bugs.pendiente > 0 }">
-          <div class="stat-icon">🔧</div>
-          <div class="stat-value" :class="{ 'val--warn': data.bugs.pendiente > 0 }">{{ data.bugs.pendiente }}</div>
-          <div class="stat-label">Bugs pendientes</div>
-        </div>
-
-        <div class="stat-card stat-card--countdown">
-          <div class="stat-icon">⏱️</div>
-          <div class="stat-value stat-value--mono">{{ countdown }}</div>
-          <div class="stat-label">Próximo turno</div>
-          <div class="stat-sub">cada {{ Math.round(data.turn.duration_seconds / 60) }} min</div>
-        </div>
-      </div>
-
-      <!-- Acciones rápidas -->
-      <div class="dash-actions-section">
-        <h2 class="section-title">Acciones rápidas</h2>
-        <div class="dash-actions">
-          <button class="act-btn act-btn--primary" @click="forceTurn" :disabled="acting">
-            ⚡ Forzar turno
+      <section class="adm-card">
+        <h2 class="adm-card-title">Acciones rápidas</h2>
+        <div class="dsh-actions">
+          <button type="button" class="adm-btn adm-btn--primary" @click="forceTurn" :disabled="acting">Forzar turno</button>
+          <button type="button" class="adm-btn" @click="togglePause" :disabled="acting">
+            {{ data.world.is_paused ? 'Reanudar la partida' : 'Pausar la partida' }}
           </button>
-          <button class="act-btn" @click="togglePause" :disabled="acting">
-            {{ data.world.is_paused ? '▶ Reanudar partida' : '⏸ Pausar partida' }}
-          </button>
-          <button class="act-btn act-btn--muted" @click="$emit('navigate', 'turns')">
-            ⚙️ Configurar motor →
+          <button type="button" class="adm-btn adm-btn--quiet" @click="$emit('navigate', 'turns')">
+            <span v-html="iconSvg('settings', 16)"></span> Configurar el motor
           </button>
         </div>
-        <p v-if="actionMsg" class="action-msg" :class="actionMsgCls">{{ actionMsg }}</p>
-      </div>
+        <p v-if="actionMsg" class="adm-msg" :class="actionMsgCls" role="status">{{ actionMsg }}</p>
+      </section>
     </template>
   </div>
 </template>
@@ -98,6 +82,7 @@
 <script setup>
 import { ref, computed, onMounted, onUnmounted } from 'vue'
 import axios from 'axios'
+import { iconSvg } from '../../utils/icons.js'
 
 const emit = defineEmits(['navigate'])
 
@@ -119,7 +104,6 @@ const countdown = computed(() => {
   return `${String(m).padStart(2,'0')}:${String(sec).padStart(2,'0')}`
 })
 
-const engineCardCls = computed(() => data.value?.engine.running ? 'card--ok' : 'card--danger')
 
 async function load() {
   loading.value = true
@@ -140,10 +124,10 @@ async function forceTurn() {
   actionMsg.value = ''
   try {
     const { data: d } = await axios.post('/api/admin/engine/force-turn', {}, { withCredentials: true })
-    showAction(d.success ? '✅ Turno forzado correctamente.' : `❌ ${d.message}`, d.success)
+    showAction(d.success ? 'Turno forzado.' : d.message, d.success)
     if (d.success) load()
   } catch (e) {
-    showAction('❌ Error al forzar turno.', false)
+    showAction('No se pudo forzar el turno. Revisa el registro del servidor.', false)
   } finally {
     acting.value = false
   }
@@ -155,10 +139,10 @@ async function togglePause() {
   const ep = data.value.world.is_paused ? '/api/admin/engine/resume' : '/api/admin/engine/pause'
   try {
     const { data: d } = await axios.post(ep, {}, { withCredentials: true })
-    showAction(d.success ? '✅ Estado actualizado.' : `❌ ${d.message}`, d.success)
+    showAction(d.success ? data.value.world.is_paused ? 'Partida reanudada.' : 'Partida en pausa.' : d.message, d.success)
     if (d.success) load()
   } catch {
-    showAction('❌ Error al cambiar estado.', false)
+    showAction('No se pudo cambiar el estado de la partida.', false)
   } finally {
     acting.value = false
   }
@@ -166,7 +150,7 @@ async function togglePause() {
 
 function showAction(msg, ok) {
   actionMsg.value   = msg
-  actionMsgCls.value = ok ? 'msg--ok' : 'msg--err'
+  actionMsgCls.value = ok ? 'adm-msg--ok' : 'adm-msg--err'
   setTimeout(() => { actionMsg.value = '' }, 4000)
 }
 
@@ -174,17 +158,21 @@ function uptime(ms) {
   if (!ms) return ''
   const h = Math.floor(ms / 3600000)
   const m = Math.floor((ms % 3600000) / 60000)
-  return h > 0 ? `${h}h ${m}m activo` : `${m}m activo`
+  return h > 0 ? `Activo desde hace ${h} h ${m} min` : `Activo desde hace ${m} min`
 }
 
 function fmt(n) { return Number(n).toLocaleString('es-ES') }
 
+const MONTHS = ['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre']
+
+/** DB date with astronomical year ("-000050-11-20") → "20 de noviembre de 50 a.C." */
 function fmtGameDate(iso) {
   if (!iso) return '—'
-  try {
-    const d = new Date(iso)
-    return d.toLocaleDateString('es-ES', { day: '2-digit', month: 'short', year: 'numeric' })
-  } catch { return iso }
+  const d = new Date(iso)
+  if (isNaN(d)) return String(iso)
+  const y = d.getUTCFullYear()
+  const era = y < 0 ? 'a.C.' : 'd.C.'
+  return `${d.getUTCDate()} de ${MONTHS[d.getUTCMonth()]} de ${Math.abs(y)} ${era}`
 }
 
 onMounted(() => {
@@ -202,169 +190,35 @@ onUnmounted(() => {
 </script>
 
 <style scoped>
-.dash {
-  padding: 32px 36px;
-  max-width: 1100px;
-}
-
-.dash-header {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  margin-bottom: 32px;
-}
-
-.dash-title {
-  font-family: 'Cinzel', serif;
-  font-size: 1.5rem;
-  color: #c9a84c;
-  letter-spacing: 1px;
-  font-weight: 400;
-}
-
-.dash-sub {
-  font-size: 0.78rem;
-  color: #4a3a20;
-  font-family: sans-serif;
-  margin-top: 4px;
-}
-
-.dash-refresh {
-  background: rgba(201,168,76,0.08);
-  border: 1px solid rgba(201,168,76,0.2);
-  color: #7a6a40;
-  border-radius: 5px;
-  padding: 7px 16px;
-  font-family: 'Cinzel', serif;
-  font-size: 0.72rem;
-  letter-spacing: 0.5px;
-  cursor: pointer;
-  transition: color 0.12s;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-.dash-refresh:hover { color: #c9a84c; }
-.dash-refresh:disabled { opacity: 0.4; cursor: not-allowed; }
-.spinning { display: inline-block; animation: spin 0.8s linear infinite; }
-@keyframes spin { to { transform: rotate(360deg); } }
-
-.dash-loading {
-  color: #4a3a20;
-  font-family: 'Cinzel', serif;
-  font-size: 0.88rem;
-  padding: 60px 0;
-  text-align: center;
-}
-
-/* Grid */
-.dash-grid {
+.dsh-now {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 14px;
-  margin-bottom: 36px;
+  grid-template-columns: 1fr auto;
+  gap: 1px;
+  background: var(--umbra-line);
+  border: 1px solid var(--umbra-line);
+  border-top: 3px solid var(--bronze);
+  border-radius: 4px;
+  overflow: hidden;
 }
+.dsh-date, .dsh-next { display: flex; flex-direction: column; gap: 4px; padding: 22px 26px; background: var(--umbra); }
+.dsh-next { min-width: 230px; }
+.dsh-date-label { color: var(--stone); }
+.dsh-date-value { font-family: var(--font-display); font-size: 2rem; font-weight: 600; line-height: 1.15; }
+.dsh-date-note { color: var(--stone); font-size: 0.92rem; }
+.dsh-clock { font-family: var(--font-display); font-size: 2rem; font-weight: 600; line-height: 1.15; font-variant-numeric: tabular-nums; color: var(--bronze-light); }
+.dsh-next.is-paused .dsh-date-label { color: var(--bronze-light); font-weight: 700; }
+.dsh-next.is-paused .dsh-clock { color: var(--stone); }
 
-.stat-card {
-  background: rgba(255,255,255,0.025);
-  border: 1px solid rgba(201,168,76,0.12);
-  border-radius: 8px;
-  padding: 20px 18px;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  transition: border-color 0.15s;
+.dsh-state { display: flex; align-items: center; gap: 8px; }
+.dsh-state-text { font-size: 1.25rem; }
+.adm-ledger dd { display: flex; flex-direction: column; }
+.tone-ok  { color: var(--verdigris-text); }
+.tone-bad { color: var(--minium-text); }
+
+.dsh-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+
+@media (max-width: 760px) {
+  .dsh-now { grid-template-columns: 1fr; }
+  .dsh-date-value, .dsh-clock { font-size: 1.6rem; }
 }
-.stat-card:hover { border-color: rgba(201,168,76,0.25); }
-
-.stat-card.card--ok    { border-color: rgba(111,207,151,0.25); }
-.stat-card.card--danger { border-color: rgba(248,113,113,0.25); }
-.stat-card.card--warn  { border-color: rgba(251,191,36,0.25); }
-.stat-card.card--alert { border-color: rgba(248,113,113,0.35); background: rgba(248,113,113,0.04); }
-
-.stat-icon { font-size: 1.1rem; margin-bottom: 4px; }
-
-.stat-value {
-  font-family: 'Cinzel', serif;
-  font-size: 2rem;
-  color: #e8d4a0;
-  line-height: 1;
-  font-weight: 600;
-}
-.stat-value--sm   { font-size: 1.3rem; }
-.stat-value--mono { font-family: 'Courier New', monospace; font-size: 1.8rem; color: #c9a84c; }
-.val--alert { color: #f87171; }
-.val--warn  { color: #fbbf24; }
-
-.stat-label {
-  font-family: sans-serif;
-  font-size: 0.72rem;
-  color: #5a4a30;
-  letter-spacing: 1px;
-  text-transform: uppercase;
-  margin-top: 2px;
-}
-
-.stat-sub {
-  font-family: sans-serif;
-  font-size: 0.72rem;
-  color: #5a4a30;
-  margin-top: 2px;
-}
-.stat-sub--warn { color: #fbbf24; }
-
-.stat-card--countdown { grid-column: span 1; }
-
-/* Acciones */
-.dash-actions-section {
-  border-top: 1px solid rgba(201,168,76,0.1);
-  padding-top: 28px;
-}
-
-.section-title {
-  font-family: 'Cinzel', serif;
-  font-size: 0.78rem;
-  color: #5a4a30;
-  letter-spacing: 2px;
-  text-transform: uppercase;
-  margin-bottom: 16px;
-}
-
-.dash-actions {
-  display: flex;
-  gap: 10px;
-  flex-wrap: wrap;
-}
-
-.act-btn {
-  padding: 10px 20px;
-  border-radius: 6px;
-  border: 1px solid rgba(201,168,76,0.3);
-  background: rgba(201,168,76,0.08);
-  color: #c9a84c;
-  font-family: 'Cinzel', serif;
-  font-size: 0.78rem;
-  letter-spacing: 0.5px;
-  cursor: pointer;
-  transition: background 0.12s;
-}
-.act-btn:hover:not(:disabled) { background: rgba(201,168,76,0.16); }
-.act-btn:disabled { opacity: 0.4; cursor: not-allowed; }
-
-.act-btn--primary {
-  background: rgba(201,168,76,0.15);
-  border-color: rgba(201,168,76,0.5);
-}
-.act-btn--muted {
-  border-color: rgba(201,168,76,0.15);
-  color: #7a6a40;
-}
-
-.action-msg {
-  margin-top: 14px;
-  font-family: sans-serif;
-  font-size: 0.82rem;
-}
-.msg--ok  { color: #6fcf97; }
-.msg--err { color: #f87171; }
 </style>

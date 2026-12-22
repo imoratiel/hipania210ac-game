@@ -1,55 +1,40 @@
 <template>
-  <div class="admin-shell">
+  <div class="shell">
 
-    <!-- Loading / Access denied -->
-    <div v-if="authState !== 'ok'" class="admin-splash">
-      <div v-if="authState === 'loading'" class="splash-msg">
-        <span class="splash-spinner">⌛</span> Verificando acceso…
-      </div>
+    <div v-if="authState !== 'ok'" class="splash">
+      <p v-if="authState === 'loading'" class="splash-msg">Comprobando tus permisos…</p>
       <div v-else class="splash-denied">
-        <div class="denied-icon">⚔</div>
-        <h2>Acceso denegado</h2>
-        <p>Necesitas permisos de administrador.</p>
-        <a href="/" class="splash-back">← Volver al inicio</a>
+        <h1 class="adm-title">Acceso restringido</h1>
+        <p class="adm-sub">Esta zona es solo para administradores. Entra con una cuenta de administrador o vuelve al juego.</p>
+        <a href="/" class="adm-btn">Volver al inicio</a>
       </div>
     </div>
 
     <template v-else>
-      <!-- Sidebar -->
-      <nav class="admin-sidebar">
-        <div class="sidebar-brand">
-          <span class="brand-emblem">⚜</span>
-          <div class="brand-text">
-            <span class="brand-title">Hispania 210</span>
-            <span class="brand-sub">Admin</span>
-          </div>
+      <nav class="side" aria-label="Secciones de administración">
+        <div class="brand">
+          <span class="brand-title">Hispania 210</span>
+          <span class="brand-sub">Administración</span>
         </div>
 
-        <div class="sidebar-nav">
-          <button
-            v-for="item in navItems"
-            :key="item.id"
-            class="nav-item"
-            :class="{ active: current === item.id }"
-            @click="current = item.id"
-          >
-            <span class="nav-icon">{{ item.icon }}</span>
-            <span class="nav-label">{{ item.label }}</span>
-          </button>
-        </div>
+        <ul class="side-nav">
+          <li v-for="item in navItems" :key="item.id">
+            <button type="button" class="side-item" :class="{ active: current === item.id }"
+              :aria-current="current === item.id ? 'page' : null" @click="current = item.id">
+              <span class="side-icon" v-html="iconSvg(item.icon, 18)"></span>
+              {{ item.label }}
+            </button>
+          </li>
+        </ul>
 
-        <div class="sidebar-footer">
-          <div class="sidebar-user">
-            <span class="user-icon">👤</span>
-            <span class="user-name">{{ userName }}</span>
-          </div>
-          <a href="/map" class="sidebar-map-link">← Ir al mapa</a>
+        <div class="side-foot">
+          <span class="side-user">{{ userName }}</span>
+          <a href="/map" class="side-link">Volver al mapa</a>
         </div>
       </nav>
 
-      <!-- Content -->
-      <main class="admin-content">
-        <component :is="currentView" />
+      <main class="content">
+        <component :is="currentView" @navigate="current = $event" />
       </main>
     </template>
 
@@ -59,6 +44,7 @@
 <script setup>
 import { ref, computed, onMounted } from 'vue'
 import axios from 'axios'
+import { iconSvg } from '../utils/icons.js'
 import DashboardView  from './views/DashboardView.vue'
 import TurnConfigView from './views/TurnConfigView.vue'
 import BugReportsView from './views/BugReportsView.vue'
@@ -72,13 +58,13 @@ const userName  = ref('')
 const current   = ref('dashboard')
 
 const navItems = [
-  { id: 'dashboard', icon: '🏠', label: 'Dashboard' },
-  { id: 'turns',     icon: '⚙️',  label: 'Motor de turno' },
-  { id: 'bots',      icon: '🤖',  label: 'Bots / IA' },
-  { id: 'players',   icon: '👥',  label: 'Jugadores' },
-  { id: 'bugs',      icon: '🐛',  label: 'Reportes de error' },
-  { id: 'auditoria', icon: '👁️',  label: 'Auditoría' },
-  { id: 'actions',   icon: '⚠️',  label: 'Acciones' },
+  { id: 'dashboard', icon: 'realm',     label: 'Resumen' },
+  { id: 'turns',     icon: 'settings',  label: 'Motor de turno' },
+  { id: 'bots',      icon: 'commander', label: 'Bots' },
+  { id: 'players',   icon: 'users',     label: 'Jugadores' },
+  { id: 'bugs',      icon: 'bug',       label: 'Reportes de error' },
+  { id: 'auditoria', icon: 'scout',     label: 'Auditoría' },
+  { id: 'actions',   icon: 'stop',      label: 'Acciones peligrosas' },
 ]
 
 const viewMap = {
@@ -108,168 +94,61 @@ onMounted(async () => {
 </script>
 
 <style scoped>
-.admin-shell {
-  display: flex;
-  min-height: 100vh;
-  background: #0e0c07;
-  font-family: 'EB Garamond', Georgia, serif;
-}
+.shell { display: flex; min-height: 100vh; }
 
-/* Splash */
-.admin-splash {
-  flex: 1;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-.splash-msg {
-  color: #5a4a30;
-  font-size: 1rem;
-  font-family: 'Cinzel', serif;
-  letter-spacing: 1px;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-.splash-spinner { animation: spin 1.5s linear infinite; display: inline-block; }
-@keyframes spin { to { transform: rotate(360deg); } }
+.splash { flex: 1; display: grid; place-items: center; padding: 24px; }
+.splash-msg { color: var(--stone); }
+.splash-denied { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; max-width: 46ch; }
 
-.splash-denied {
-  text-align: center;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 14px;
-}
-.denied-icon { font-size: 3rem; opacity: 0.4; }
-.splash-denied h2 {
-  font-family: 'Cinzel', serif;
-  color: #c9a84c;
-  font-size: 1.2rem;
-  letter-spacing: 1px;
-}
-.splash-denied p { color: #5a4a30; font-size: 0.9rem; }
-.splash-back {
-  margin-top: 8px;
-  color: #c9a84c;
-  font-family: 'Cinzel', serif;
-  font-size: 0.8rem;
-  text-decoration: none;
-  letter-spacing: 0.5px;
-}
-.splash-back:hover { text-decoration: underline; }
-
-/* Sidebar */
-.admin-sidebar {
-  width: 220px;
-  flex-shrink: 0;
-  background: #0a0806;
-  border-right: 1px solid rgba(201,168,76,0.12);
-  display: flex;
-  flex-direction: column;
+.side {
   position: sticky;
   top: 0;
+  display: flex;
+  flex-direction: column;
+  width: 236px;
   height: 100vh;
+  flex-shrink: 0;
+  background: var(--umbra);
+  border-right: 1px solid var(--umbra-line);
 }
+.brand { display: flex; flex-direction: column; padding: 22px 20px 18px; border-bottom: 1px solid var(--umbra-line); }
+.brand-title { font-family: var(--font-display); font-size: 1.15rem; font-weight: 600; }
+.brand-sub { font-size: 0.9rem; color: var(--stone); }
 
-.sidebar-brand {
+.side-nav { list-style: none; margin: 0; padding: 12px 0; flex: 1; overflow-y: auto; }
+.side-item {
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 22px 18px;
-  border-bottom: 1px solid rgba(201,168,76,0.1);
-}
-.brand-emblem {
-  font-size: 1.4rem;
-  color: #c9a84c;
-  line-height: 1;
-}
-.brand-text {
-  display: flex;
-  flex-direction: column;
-}
-.brand-title {
-  font-family: 'Cinzel', serif;
-  font-size: 0.78rem;
-  color: #c9a84c;
-  letter-spacing: 1px;
-  line-height: 1.2;
-}
-.brand-sub {
-  font-family: sans-serif;
-  font-size: 0.65rem;
-  color: #4a3a20;
-  letter-spacing: 2px;
-  text-transform: uppercase;
-}
-
-.sidebar-nav {
-  flex: 1;
-  padding: 14px 10px;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-.nav-item {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 10px 12px;
-  border-radius: 6px;
-  border: none;
-  background: transparent;
-  color: #5a4a30;
-  font-family: 'EB Garamond', serif;
-  font-size: 0.92rem;
-  cursor: pointer;
-  text-align: left;
   width: 100%;
-  transition: background 0.12s, color 0.12s;
+  padding: 10px 20px;
+  background: none;
+  border: 0;
+  border-left: 3px solid transparent;
+  color: var(--stone);
+  text-align: left;
+  cursor: pointer;
 }
-.nav-item:hover { background: rgba(201,168,76,0.06); color: #a09070; }
-.nav-item.active {
-  background: rgba(201,168,76,0.1);
-  color: #c9a84c;
-}
-.nav-icon { font-size: 0.9rem; width: 18px; text-align: center; }
-.nav-label { flex: 1; }
+.side-icon { display: inline-flex; }
+.side-item:hover { color: var(--bone); background: rgba(58, 46, 36, 0.55); }
+.side-item.active { color: var(--bone); font-weight: 700; border-left-color: var(--bronze); background: var(--umbra-light); }
+.side-item.active .side-icon { color: var(--bronze-light); }
 
-.sidebar-footer {
-  padding: 14px 16px;
-  border-top: 1px solid rgba(201,168,76,0.1);
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-.sidebar-user {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-.user-icon { font-size: 0.8rem; opacity: 0.5; }
-.user-name {
-  font-family: 'Cinzel', serif;
-  font-size: 0.72rem;
-  color: #7a6a40;
-  letter-spacing: 0.5px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.sidebar-map-link {
-  font-family: 'Cinzel', serif;
-  font-size: 0.7rem;
-  color: #4a3a20;
-  text-decoration: none;
-  letter-spacing: 0.5px;
-  transition: color 0.12s;
-}
-.sidebar-map-link:hover { color: #c9a84c; }
+.side-foot { display: flex; flex-direction: column; gap: 6px; padding: 16px 20px; border-top: 1px solid var(--umbra-line); }
+.side-user { font-family: var(--font-display); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.side-link { color: var(--bronze-light); text-decoration: none; }
+.side-link:hover { text-decoration: underline; }
 
-/* Content */
-.admin-content {
-  flex: 1;
-  overflow-y: auto;
-  background: #0e0c07;
+.content { flex: 1; min-width: 0; }
+
+@media (max-width: 760px) {
+  .shell { flex-direction: column; }
+  .side { position: static; width: 100%; height: auto; }
+  .brand { padding: 14px 16px; flex-direction: row; align-items: baseline; gap: 10px; }
+  .side-nav { display: flex; overflow-x: auto; padding: 0 8px; border-bottom: 1px solid var(--umbra-line); scrollbar-width: thin; scrollbar-color: var(--umbra-line) transparent; }
+  .side-item { padding: 12px 10px; border-left: 0; border-bottom: 2px solid transparent; white-space: nowrap; }
+  .side-item.active { border-bottom-color: var(--bronze); background: none; }
+  .side-icon { display: none; }
+  .side-foot { display: none; }
 }
 </style>

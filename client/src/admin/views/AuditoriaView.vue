@@ -1,129 +1,147 @@
 <template>
-  <div class="aud">
-    <div class="aud-header">
-      <h1 class="aud-title">Auditoría</h1>
-      <p class="aud-sub">Monitorización de actividad sospechosa de jugadores</p>
-    </div>
+  <div class="adm-page">
+    <header class="adm-head">
+      <div>
+        <h1 class="adm-title">Auditoría</h1>
+        <p class="adm-sub">Registra lo que hacen los jugadores y avisa cuando algo parece automatizado o abusivo.</p>
+      </div>
+    </header>
 
-    <div class="aud-layout">
-
-      <!-- Estado auditoría -->
-      <section class="aud-section">
-        <h2 class="sec-title">Estado</h2>
-        <div v-if="auditStatus" class="status-row">
-          <div class="status-item">
-            <span class="status-dot" :class="auditStatus.enabled ? 'dot--green' : 'dot--red'"></span>
-            <div>
-              <div class="status-val">Auditoría de jugadores: <strong>{{ auditStatus.enabled ? 'ACTIVA' : 'INACTIVA' }}</strong></div>
-              <div class="status-sub" v-if="auditStatus.rules">{{ auditStatus.rules }} reglas de detección</div>
+    <section class="adm-card" v-if="auditStatus">
+      <div class="adm-card-head">
+        <div class="adm-status">
+          <span class="adm-dot" :class="auditStatus.enabled ? 'adm-dot--ok' : 'adm-dot--bad'"></span>
+          <div>
+            <div class="adm-status-main">{{ auditStatus.enabled ? 'La auditoría está activa' : 'La auditoría está apagada' }}</div>
+            <div class="adm-status-sub">
+              {{ auditStatus.enabled ? 'Se registran todas las acciones de los jugadores.' : 'No se registra nada ni se generan alertas.' }}
+              <template v-if="auditStatus.log_size_kb != null"> El registro ocupa {{ Number(auditStatus.log_size_kb).toLocaleString('es-ES') }} KB.</template>
             </div>
           </div>
-          <div class="toggle-group">
-            <button class="ctrl-btn ctrl-btn--green"  v-if="!auditStatus.enabled" @click="enableAudit"  :disabled="acting">▶ Activar</button>
-            <button class="ctrl-btn ctrl-btn--red"    v-else                       @click="disableAudit" :disabled="acting">⏹ Desactivar</button>
-          </div>
         </div>
-      </section>
+        <button type="button" class="adm-btn" v-if="!auditStatus.enabled" @click="enableAudit" :disabled="acting">Activar la auditoría</button>
+        <button type="button" class="adm-btn adm-btn--danger" v-else @click="disableAudit" :disabled="acting">Apagar la auditoría</button>
+      </div>
+    </section>
 
-      <!-- Alertas -->
-      <section class="aud-section">
-        <h2 class="sec-title">
-          Alertas sospechosas
-          <span v-if="alerts.length" class="alert-count">{{ alerts.filter(a => !a.reviewed_at).length }} sin revisar</span>
-          <button class="refresh-sm" @click="loadAlerts">↻</button>
+    <section class="adm-card">
+      <div class="adm-card-head">
+        <h2 class="adm-card-title">
+          Alertas
+          <span v-if="unreviewed" class="adm-tag adm-tag--bad">{{ unreviewed }} sin revisar</span>
         </h2>
-        <div class="filter-row">
-          <label class="filter-label">
-            <input type="checkbox" v-model="showReviewed" @change="loadAlerts" />
-            Mostrar revisadas
+        <div class="aud-tools">
+          <label class="adm-check">
+            <input type="checkbox" v-model="showReviewed" @change="loadAlerts" /> Incluir las revisadas
           </label>
+          <button type="button" class="adm-icon-btn" @click="loadAlerts" :disabled="loadingAlerts" aria-label="Actualizar alertas" title="Actualizar">
+            <span :class="{ 'adm-spin': loadingAlerts }" v-html="iconSvg('refresh', 16)"></span>
+          </button>
         </div>
+      </div>
 
-        <div v-if="loadingAlerts" class="aud-loading">Cargando…</div>
-        <div v-else-if="alerts.length === 0" class="aud-empty">No hay alertas{{ showReviewed ? '' : ' sin revisar' }}.</div>
-
-        <table v-else class="aud-table">
+      <p v-if="loadingAlerts && !alerts.length" class="adm-empty">Cargando alertas…</p>
+      <p v-else-if="alerts.length === 0" class="adm-empty">
+        {{ showReviewed ? 'No hay ninguna alerta.' : 'No hay alertas pendientes de revisar.' }}
+      </p>
+      <div v-else class="adm-table-wrap">
+        <table class="adm-table">
           <thead>
             <tr>
-              <th>Fecha</th>
-              <th>Jugador</th>
-              <th>Regla</th>
-              <th>Severidad</th>
-              <th>Estado</th>
-              <th></th>
+              <th scope="col">Fecha</th>
+              <th scope="col">Jugador</th>
+              <th scope="col">Motivo</th>
+              <th scope="col">Gravedad</th>
+              <th scope="col"><span class="adm-sr">Acciones</span></th>
             </tr>
           </thead>
           <tbody>
-            <tr v-for="a in alerts" :key="a.id" class="aud-row" :class="{ 'row--reviewed': a.reviewed_at }">
-              <td class="td-date">{{ fmtDate(a.created_at) }}</td>
-              <td class="td-player">{{ a.display_name || a.username || a.player_id }}</td>
-              <td class="td-rule">{{ a.rule }}</td>
-              <td><span class="sev-badge" :class="sevCls(a.severity)">{{ a.severity }}</span></td>
-              <td>
-                <span v-if="a.reviewed_at" class="reviewed-tag">✓ Revisada</span>
-                <span v-else class="pending-tag">Pendiente</span>
-              </td>
-              <td>
-                <button v-if="!a.reviewed_at" class="review-btn" @click="reviewAlert(a)" :disabled="acting">
-                  Revisar
-                </button>
-              </td>
-            </tr>
+            <template v-for="a in alerts" :key="a.id">
+              <tr :class="{ 'adm-row-dim': a.reviewed_at }">
+                <td class="muted">{{ fmtDate(a.created_at) }}</td>
+                <td class="adm-name">{{ a.display_name || a.username || a.player_id }}</td>
+                <td>
+                  <button type="button" class="aud-rule" @click="toggleDetail(a)" :aria-expanded="expandedAlert?.id === a.id">
+                    <span class="aud-chev" :class="{ open: expandedAlert?.id === a.id }" v-html="iconSvg('chevron', 14)"></span>
+                    {{ ruleLabel(a.rule) }}
+                  </button>
+                </td>
+                <td><span class="adm-tag" :class="sev(a.severity).tag">{{ sev(a.severity).label }}</span></td>
+                <td class="num">
+                  <span v-if="a.reviewed_at" class="aud-done">Revisada</span>
+                  <button v-else type="button" class="adm-btn adm-btn--sm" @click="reviewAlert(a)" :disabled="acting">Marcar como revisada</button>
+                </td>
+              </tr>
+              <tr v-if="expandedAlert?.id === a.id" class="aud-detail-row">
+                <td colspan="5">
+                  <pre class="aud-detail">{{ JSON.stringify(a.details, null, 2) }}</pre>
+                </td>
+              </tr>
+            </template>
           </tbody>
         </table>
+      </div>
+    </section>
 
-        <!-- Detail expandido al pasar el ratón sobre details -->
-        <div v-if="expandedAlert" class="alert-detail">
-          <strong>Detalles:</strong>
-          <pre>{{ JSON.stringify(expandedAlert.details, null, 2) }}</pre>
-        </div>
-      </section>
-
-      <!-- Actividad reciente -->
-      <section class="aud-section">
-        <h2 class="sec-title">
-          Actividad por jugador
-          <button class="refresh-sm" @click="loadStats">↻</button>
-        </h2>
-        <div class="stats-controls">
-          <label class="field-label">Últimos</label>
-          <select v-model.number="statsMinutes" class="aud-select" @change="loadStats">
-            <option :value="5">5 min</option>
-            <option :value="10">10 min</option>
-            <option :value="30">30 min</option>
-            <option :value="60">60 min</option>
+    <section class="adm-card">
+      <div class="adm-card-head">
+        <h2 class="adm-card-title">Actividad reciente</h2>
+        <div class="aud-tools">
+          <label class="adm-label" for="aud-minutes">En los últimos</label>
+          <select id="aud-minutes" v-model.number="statsMinutes" class="adm-select" @change="loadStats">
+            <option :value="5">5 minutos</option>
+            <option :value="10">10 minutos</option>
+            <option :value="30">30 minutos</option>
+            <option :value="60">60 minutos</option>
           </select>
-          <span class="stats-total" v-if="statsData">{{ statsData.total_entries }} acciones registradas</span>
+          <button type="button" class="adm-icon-btn" @click="loadStats" :disabled="loadingStats" aria-label="Actualizar actividad" title="Actualizar">
+            <span :class="{ 'adm-spin': loadingStats }" v-html="iconSvg('refresh', 16)"></span>
+          </button>
         </div>
+      </div>
+      <p v-if="statsData" class="adm-desc">{{ Number(statsData.total_entries || 0).toLocaleString('es-ES') }} acciones registradas en ese periodo.</p>
 
-        <div v-if="loadingStats" class="aud-loading">Cargando…</div>
-        <div v-else-if="!statsData?.top_players?.length" class="aud-empty">Sin actividad en este periodo.</div>
-
-        <table v-else class="aud-table">
+      <p v-if="loadingStats && !statsData" class="adm-empty">Cargando actividad…</p>
+      <p v-else-if="!statsData?.top_players?.length" class="adm-empty">Nadie ha hecho nada en este periodo.</p>
+      <div v-else class="adm-table-wrap">
+        <table class="adm-table">
           <thead>
             <tr>
-              <th>Jugador</th>
-              <th>Acciones totales</th>
-              <th>Top acción</th>
+              <th scope="col">Jugador</th>
+              <th scope="col" class="num">Acciones</th>
+              <th scope="col">La más repetida</th>
             </tr>
           </thead>
           <tbody>
-            <tr v-for="p in statsData.top_players" :key="p.pid" class="aud-row">
-              <td class="td-player">{{ p.un || p.pid }}</td>
-              <td class="td-count">{{ p.total }}</td>
-              <td class="td-rule">{{ topAction(p.by_action) }}</td>
+            <tr v-for="p in statsData.top_players" :key="p.pid">
+              <td class="adm-name">{{ p.un || p.pid }}</td>
+              <td class="num">{{ p.total }}</td>
+              <td class="aud-code">{{ topAction(p.by_action) }}</td>
             </tr>
           </tbody>
         </table>
-      </section>
-
-    </div>
+      </div>
+    </section>
   </div>
 </template>
 
 <script setup>
-import { ref, onMounted } from 'vue'
+import { ref, computed, onMounted } from 'vue'
 import axios from 'axios'
+import { iconSvg } from '../../utils/icons.js'
+
+const RULE_LABEL = {
+  FAST_ACTIONS:     'Acciones demasiado seguidas',
+  HIGH_4XX_RATE:    'Muchas peticiones rechazadas',
+  INHUMAN_TIMING:   'Ritmo demasiado regular',
+  REPEATED_PAYLOAD: 'La misma petición repetida',
+  LOGIN_BRUTE_WIN:  'Entrada tras muchos intentos fallidos',
+}
+const SEVERITY = {
+  HIGH:   { label: 'Alta',  tag: 'adm-tag--bad'  },
+  MEDIUM: { label: 'Media', tag: 'adm-tag--warn' },
+  LOW:    { label: 'Baja',  tag: ''              },
+}
 
 const auditStatus   = ref(null)
 const alerts        = ref([])
@@ -192,15 +210,17 @@ async function reviewAlert(a) {
   } finally { acting.value = false }
 }
 
+const unreviewed = computed(() => alerts.value.filter(a => !a.reviewed_at).length)
+
 function fmtDate(iso) {
   const d = new Date(iso)
-  return d.toLocaleDateString('es-ES', { day: '2-digit', month: '2-digit' })
-    + ' ' + d.toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' })
+  return d.toLocaleDateString('es-ES', { day: 'numeric', month: 'short' })
+    + ', ' + d.toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' })
 }
 
-function sevCls(s) {
-  return { HIGH: 'sev--high', MEDIUM: 'sev--mid', LOW: 'sev--low' }[s?.toUpperCase()] ?? ''
-}
+function sev(s) { return SEVERITY[s?.toUpperCase()] ?? { label: s || '—', tag: '' } }
+function ruleLabel(r) { return RULE_LABEL[r] || r }
+function toggleDetail(a) { expandedAlert.value = expandedAlert.value?.id === a.id ? null : a }
 
 function topAction(byAction) {
   if (!byAction) return '—'
@@ -211,72 +231,18 @@ onMounted(loadAll)
 </script>
 
 <style scoped>
-.aud { padding: 32px 36px; }
-.aud-header { margin-bottom: 32px; }
-.aud-title { font-family: 'Cinzel', serif; font-size: 1.5rem; color: #c9a84c; letter-spacing: 1px; font-weight: 400; }
-.aud-sub   { font-size: 0.82rem; color: #5a4a30; font-family: sans-serif; margin-top: 6px; }
-
-.aud-layout { display: flex; flex-direction: column; gap: 20px; max-width: 960px; }
-
-.aud-section { background: rgba(255,255,255,0.025); border: 1px solid rgba(201,168,76,0.12); border-radius: 8px; padding: 22px 26px; }
-
-.sec-title { font-family: 'Cinzel', serif; font-size: 0.78rem; color: #c9a84c; letter-spacing: 1.5px; text-transform: uppercase; margin-bottom: 16px; display: flex; align-items: center; gap: 10px; }
-.alert-count { font-family: sans-serif; font-size: 0.7rem; background: rgba(248,113,113,0.15); color: #f87171; border: 1px solid rgba(248,113,113,0.3); border-radius: 20px; padding: 2px 8px; }
-.refresh-sm { background: none; border: 1px solid rgba(201,168,76,0.15); color: #5a4a30; border-radius: 3px; padding: 2px 8px; font-size: 0.75rem; cursor: pointer; }
-.refresh-sm:hover { color: #c9a84c; }
-
-/* Status */
-.status-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
-.status-item { display: flex; align-items: center; gap: 12px; }
-.status-dot { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; }
-.dot--green { background: #6fcf97; box-shadow: 0 0 6px rgba(111,207,151,0.6); }
-.dot--red   { background: #f87171; box-shadow: 0 0 6px rgba(248,113,113,0.6); }
-.status-val { font-family: 'EB Garamond', serif; font-size: 0.95rem; color: #a09070; }
-.status-val strong { color: #c8b87a; }
-.status-sub { font-family: sans-serif; font-size: 0.7rem; color: #4a3a20; }
-.toggle-group { display: flex; gap: 8px; }
-.ctrl-btn { padding: 7px 16px; border-radius: 5px; border: 1px solid; font-family: 'Cinzel', serif; font-size: 0.72rem; cursor: pointer; background: transparent; transition: background 0.12s; }
-.ctrl-btn:disabled { opacity: 0.35; cursor: not-allowed; }
-.ctrl-btn--green { color: #6fcf97; border-color: rgba(111,207,151,0.35); }
-.ctrl-btn--green:hover:not(:disabled) { background: rgba(111,207,151,0.1); }
-.ctrl-btn--red   { color: #f87171; border-color: rgba(248,113,113,0.3); }
-.ctrl-btn--red:hover:not(:disabled)   { background: rgba(248,113,113,0.08); }
-
-/* Filters */
-.filter-row { margin-bottom: 14px; }
-.filter-label { display: flex; align-items: center; gap: 6px; font-family: sans-serif; font-size: 0.78rem; color: #5a4a30; cursor: pointer; }
-.filter-label input { accent-color: #c9a84c; }
-
-/* Table */
-.aud-loading, .aud-empty { color: #4a3a20; font-family: 'Cinzel', serif; font-size: 0.85rem; text-align: center; padding: 24px 0; }
-.aud-table { width: 100%; border-collapse: collapse; font-size: 0.82rem; }
-.aud-table thead th { background: rgba(0,0,0,0.2); color: #5a4a30; font-family: 'Cinzel', serif; font-size: 0.63rem; letter-spacing: 1.5px; text-transform: uppercase; padding: 8px 12px; text-align: left; border-bottom: 1px solid rgba(201,168,76,0.1); }
-.aud-row { border-bottom: 1px solid rgba(201,168,76,0.05); }
-.aud-row:hover { background: rgba(201,168,76,0.04); }
-.row--reviewed { opacity: 0.5; }
-.aud-table td { padding: 8px 12px; vertical-align: middle; }
-.td-date   { color: #4a3a20; font-family: sans-serif; font-size: 0.72rem; white-space: nowrap; }
-.td-player { color: #c9a84c; font-family: 'Cinzel', serif; font-size: 0.78rem; }
-.td-rule   { color: #7a6a40; font-family: sans-serif; font-size: 0.75rem; }
-.td-count  { color: #c8b87a; font-family: 'Cinzel', serif; }
-
-.sev-badge { display: inline-block; padding: 2px 7px; border-radius: 4px; font-size: 0.65rem; font-family: sans-serif; border: 1px solid; text-transform: uppercase; letter-spacing: 0.5px; }
-.sev--high { color: #f87171; border-color: rgba(248,113,113,0.35); background: rgba(248,113,113,0.08); }
-.sev--mid  { color: #fbbf24; border-color: rgba(251,191,36,0.35); background: rgba(251,191,36,0.08); }
-.sev--low  { color: #6fcf97; border-color: rgba(111,207,151,0.3); background: rgba(111,207,151,0.06); }
-
-.reviewed-tag { font-family: sans-serif; font-size: 0.7rem; color: #5a4a30; }
-.pending-tag  { font-family: sans-serif; font-size: 0.7rem; color: #fbbf24; }
-.review-btn { padding: 3px 10px; border-radius: 4px; border: 1px solid rgba(201,168,76,0.25); background: transparent; color: #c9a84c; font-family: 'Cinzel', serif; font-size: 0.65rem; cursor: pointer; }
-.review-btn:hover:not(:disabled) { background: rgba(201,168,76,0.1); }
-.review-btn:disabled { opacity: 0.3; cursor: not-allowed; }
-
-/* Stats */
-.stats-controls { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; }
-.field-label { font-family: sans-serif; font-size: 0.7rem; color: #5a4a30; text-transform: uppercase; letter-spacing: 1px; }
-.aud-select { background: rgba(0,0,0,0.3); border: 1px solid rgba(201,168,76,0.2); border-radius: 4px; color: #e8d4a0; font-family: sans-serif; font-size: 0.8rem; padding: 4px 8px; }
-.stats-total { font-family: sans-serif; font-size: 0.75rem; color: #4a3a20; margin-left: 8px; }
-
-.alert-detail { margin-top: 12px; background: rgba(0,0,0,0.3); border-radius: 4px; padding: 10px; }
-.alert-detail pre { font-size: 0.72rem; color: #7a6a40; white-space: pre-wrap; }
+.aud-tools { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.aud-rule { display: inline-flex; align-items: center; gap: 6px; padding: 0; background: none; border: 0; cursor: pointer; text-align: left; }
+.aud-rule:hover { color: var(--bronze-light); }
+.aud-chev { display: inline-flex; color: var(--stone); transition: transform 0.15s; }
+.aud-chev.open { transform: rotate(90deg); }
+.aud-done { color: var(--stone); font-size: 0.9rem; }
+.aud-detail-row:hover { background: none !important; }
+.aud-detail {
+  margin: 0; padding: 12px 14px; max-height: 260px; overflow: auto;
+  background: var(--umbra-deep); border-left: 3px solid var(--umbra-line);
+  font-family: ui-monospace, Consolas, monospace; font-size: 0.82rem; color: var(--stone); white-space: pre-wrap;
+}
+.aud-code { font-family: ui-monospace, Consolas, monospace; font-size: 0.86rem; color: var(--stone); }
+@media (prefers-reduced-motion: reduce) { .aud-chev { transition: none; } }
 </style>

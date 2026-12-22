@@ -1,197 +1,158 @@
 <template>
-  <div class="pv">
-    <div class="pv-header">
+  <div class="adm-page">
+    <header class="adm-head">
       <div>
-        <h1 class="pv-title">Jugadores</h1>
-        <p class="pv-sub">{{ total }} jugadores registrados</p>
+        <h1 class="adm-title">Jugadores</h1>
+        <p class="adm-sub">{{ total === 1 ? '1 cuenta registrada' : `${total} cuentas registradas` }}</p>
       </div>
-      <div class="pv-controls">
-        <input
-          v-model="search"
-          class="pv-search"
-          placeholder="Buscar nombre o usuario…"
-          @input="debouncedLoad"
-        />
-        <button class="pv-refresh" @click="load">↻</button>
+      <div class="adm-head-actions">
+        <label class="adm-sr" for="ply-search">Buscar jugador</label>
+        <input id="ply-search" v-model="search" type="search" class="adm-input ply-search"
+          placeholder="Buscar por nombre o usuario" @input="debouncedLoad" />
+        <button type="button" class="adm-icon-btn" @click="load" :disabled="loading" aria-label="Actualizar" title="Actualizar">
+          <span :class="{ 'adm-spin': loading }" v-html="iconSvg('refresh', 16)"></span>
+        </button>
       </div>
-    </div>
+    </header>
 
-    <!-- Tabla -->
-    <div v-if="loading" class="pv-loading">Cargando…</div>
-    <div v-else-if="players.length === 0" class="pv-empty">No hay jugadores con ese filtro.</div>
+    <section class="adm-card adm-card--flush">
+      <p v-if="loading && !players.length" class="adm-empty">Cargando jugadores…</p>
+      <p v-else-if="players.length === 0" class="adm-empty">
+        {{ search ? `Ningún jugador coincide con «${search}».` : 'Todavía no hay jugadores registrados.' }}
+      </p>
+      <div v-else class="adm-table-wrap">
+        <table class="adm-table">
+          <thead>
+            <tr>
+              <th scope="col">Jugador</th>
+              <th scope="col">Cultura</th>
+              <th scope="col" class="num">Oro</th>
+              <th scope="col" class="num">Territorios</th>
+              <th scope="col">Estado</th>
+              <th scope="col">Alta</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="p in players" :key="p.player_id" class="adm-row-link" :class="{ 'ply-blocked': p.is_blocked }"
+              @click="openDetail(p)">
+              <td>
+                <button type="button" class="ply-who" @click.stop="openDetail(p)">
+                  <span class="adm-swatch" :style="{ background: p.color || 'var(--stone)' }"></span>
+                  <span>
+                    <span class="adm-name ply-display">{{ p.display_name || p.username }}</span>
+                    <span class="ply-user">{{ p.username }}<template v-if="p.role === 'admin'"> · administrador</template></span>
+                  </span>
+                </button>
+              </td>
+              <td>{{ p.culture_name || '—' }}</td>
+              <td class="num adm-gold">{{ fmt(p.gold) }}</td>
+              <td class="num">{{ p.territory_count }}</td>
+              <td>
+                <span v-if="p.is_blocked" class="adm-tag adm-tag--bad">Bloqueado</span>
+                <span v-else-if="!p.is_initialized" class="adm-tag">Sin empezar</span>
+                <span v-else class="adm-tag adm-tag--ok">Activo</span>
+              </td>
+              <td class="muted">{{ fmtDate(p.created_at) }}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <nav v-if="totalPages > 1" class="adm-pager" aria-label="Páginas">
+        <button type="button" class="adm-icon-btn" :disabled="page === 1" @click="changePage(page - 1)" aria-label="Página anterior">
+          <span class="ply-prev" v-html="iconSvg('chevron', 16)"></span>
+        </button>
+        <span>Página {{ page }} de {{ totalPages }}</span>
+        <button type="button" class="adm-icon-btn" :disabled="page === totalPages" @click="changePage(page + 1)" aria-label="Página siguiente">
+          <span class="ply-next" v-html="iconSvg('chevron', 16)"></span>
+        </button>
+      </nav>
+    </section>
 
-    <table v-else class="pv-table">
-      <thead>
-        <tr>
-          <th></th>
-          <th>Nombre</th>
-          <th>Cultura</th>
-          <th>Oro</th>
-          <th>Territorios</th>
-          <th>Rol</th>
-          <th>Estado</th>
-          <th>Registro</th>
-          <th></th>
-        </tr>
-      </thead>
-      <tbody>
-        <tr
-          v-for="p in players"
-          :key="p.player_id"
-          class="pv-row"
-          :class="{ 'row--blocked': p.is_blocked }"
-        >
-          <td><span class="color-dot" :style="{ background: p.color || '#666' }"></span></td>
-          <td class="td-name">
-            <div>{{ p.display_name || p.username }}</div>
-            <div class="td-username">@{{ p.username }}</div>
-          </td>
-          <td class="td-culture">{{ p.culture_name || '—' }}</td>
-          <td class="td-gold">{{ fmt(p.gold) }}</td>
-          <td class="td-terr">{{ p.territory_count }}</td>
-          <td>
-            <span class="role-badge" :class="p.role === 'admin' ? 'role--admin' : 'role--player'">
-              {{ p.role }}
-            </span>
-          </td>
-          <td>
-            <span v-if="p.is_blocked" class="status-badge status--blocked">🚫 Bloqueado</span>
-            <span v-else-if="!p.is_initialized" class="status-badge status--pending">⏳ Sin iniciar</span>
-            <span v-else class="status-badge status--active">● Activo</span>
-          </td>
-          <td class="td-date">{{ fmtDate(p.created_at) }}</td>
-          <td>
-            <button class="details-btn" @click="openDetail(p)">Ver →</button>
-          </td>
-        </tr>
-      </tbody>
-    </table>
+    <!-- Player drawer -->
+    <div v-if="selected" class="ply-scrim" @click.self="selected = null">
+      <aside class="ply-drawer" role="dialog" aria-modal="true" aria-labelledby="ply-drawer-title">
+        <header class="ply-drawer-head" :style="{ '--faction': selected.color || 'var(--stone)' }">
+          <div>
+            <h2 id="ply-drawer-title" class="ply-drawer-name">{{ selected.display_name || selected.username }}</h2>
+            <p class="adm-sub">{{ selected.username }} · {{ selected.culture_name || 'Sin cultura' }}</p>
+          </div>
+          <button type="button" class="adm-icon-btn" @click="selected = null" aria-label="Cerrar" v-html="iconSvg('close', 16)"></button>
+        </header>
 
-    <!-- Paginación -->
-    <div v-if="totalPages > 1" class="pv-pagination">
-      <button :disabled="page === 1" @click="changePage(page - 1)">‹</button>
-      <span>{{ page }} / {{ totalPages }}</span>
-      <button :disabled="page === totalPages" @click="changePage(page + 1)">›</button>
-    </div>
-
-    <!-- Panel de detalle -->
-    <div v-if="selected" class="detail-overlay" @click.self="selected = null">
-      <div class="detail-panel">
-
-        <div class="detail-header">
-          <div class="detail-player-info">
-            <span class="detail-color" :style="{ background: selected.color || '#666' }"></span>
+        <div class="ply-drawer-body">
+          <dl class="adm-ledger ply-ledger">
+            <div><dt>Oro</dt><dd class="adm-ledger-value adm-gold">{{ fmt(selected.gold) }}</dd></div>
+            <div><dt>Territorios</dt><dd class="adm-ledger-value">{{ selected.territory_count }}</dd></div>
+            <div><dt>Rol</dt><dd class="ply-ledger-text">{{ selected.role === 'admin' ? 'Administrador' : 'Jugador' }}</dd></div>
             <div>
-              <div class="detail-name">{{ selected.display_name || selected.username }}</div>
-              <div class="detail-meta">@{{ selected.username }} · {{ selected.culture_name || 'Sin cultura' }}</div>
+              <dt>Estado</dt>
+              <dd class="ply-ledger-text" :class="selected.is_blocked ? 'tone-bad' : 'tone-ok'">{{ selected.is_blocked ? 'Bloqueado' : 'Activo' }}</dd>
             </div>
-          </div>
-          <button class="detail-close" @click="selected = null">✕</button>
-        </div>
+          </dl>
 
-        <!-- Stats -->
-        <div class="detail-stats">
-          <div class="d-stat">
-            <span class="d-val">{{ fmt(selected.gold) }}</span>
-            <span class="d-label">Oro</span>
-          </div>
-          <div class="d-stat">
-            <span class="d-val">{{ selected.territory_count }}</span>
-            <span class="d-label">Territorios</span>
-          </div>
-          <div class="d-stat">
-            <span class="d-val">
-              <span class="role-badge" :class="selected.role === 'admin' ? 'role--admin' : 'role--player'">{{ selected.role }}</span>
-            </span>
-            <span class="d-label">Rol</span>
-          </div>
-          <div class="d-stat">
-            <span class="d-val">
-              <span v-if="selected.is_blocked" class="status-badge status--blocked">Bloqueado</span>
-              <span v-else class="status-badge status--active">Activo</span>
-            </span>
-            <span class="d-label">Estado</span>
-          </div>
-        </div>
+          <p v-if="selected.is_blocked && selected.blocked_reason" class="adm-alert">
+            <strong>Motivo del bloqueo:</strong> {{ selected.blocked_reason }}
+          </p>
 
-        <div v-if="selected.is_blocked && selected.blocked_reason" class="block-reason">
-          <strong>Motivo del bloqueo:</strong> {{ selected.blocked_reason }}
-        </div>
-
-        <!-- Acciones -->
-        <div class="detail-actions">
-
-          <!-- Bloquear / desbloquear -->
-          <div class="action-group">
-            <h4 class="action-group-title">{{ selected.is_blocked ? 'Desbloquear' : 'Bloquear cuenta' }}</h4>
-            <template v-if="!selected.is_blocked">
-              <input
-                v-model="blockReason"
-                class="pv-input"
-                placeholder="Motivo del bloqueo (opcional)"
-              />
-            </template>
-            <button
-              class="act-btn"
-              :class="selected.is_blocked ? 'act-btn--green' : 'act-btn--red'"
-              @click="toggleBlock"
-              :disabled="acting"
-            >
-              {{ selected.is_blocked ? '✅ Desbloquear cuenta' : '🚫 Bloquear cuenta' }}
-            </button>
-          </div>
-
-          <!-- Cambiar rol -->
-          <div class="action-group">
-            <h4 class="action-group-title">Cambiar rol</h4>
-            <div class="role-btns">
-              <button
-                class="act-btn"
-                :class="selected.role === 'player' ? 'act-btn--active' : 'act-btn--muted'"
-                @click="changeRole('player')"
-                :disabled="acting || selected.role === 'player'"
-              >
-                👤 Player
-              </button>
-              <button
-                class="act-btn"
-                :class="selected.role === 'admin' ? 'act-btn--active' : 'act-btn--muted'"
-                @click="changeRole('admin')"
-                :disabled="acting || selected.role === 'admin'"
-              >
-                👑 Admin
+          <section class="ply-group">
+            <h3 class="ply-group-title">Enviar un aviso</h3>
+            <div class="adm-field">
+              <label for="ply-subject">Asunto</label>
+              <input id="ply-subject" v-model="msgSubject" class="adm-input" />
+            </div>
+            <div class="adm-field">
+              <label for="ply-body">Mensaje</label>
+              <textarea id="ply-body" v-model="msgBody" class="adm-textarea" rows="3"></textarea>
+            </div>
+            <div>
+              <button type="button" class="adm-btn adm-btn--primary" @click="sendMessage" :disabled="acting || !msgSubject.trim() || !msgBody.trim()">
+                Enviar aviso
               </button>
             </div>
-          </div>
+          </section>
 
-          <!-- Enviar mensaje -->
-          <div class="action-group">
-            <h4 class="action-group-title">Enviar aviso</h4>
-            <input v-model="msgSubject" class="pv-input" placeholder="Asunto" />
-            <textarea v-model="msgBody" class="pv-textarea" placeholder="Mensaje…" rows="3"></textarea>
-            <button class="act-btn act-btn--blue" @click="sendMessage" :disabled="acting || !msgSubject.trim() || !msgBody.trim()">
-              💬 Enviar mensaje
-            </button>
-          </div>
+          <section class="ply-group">
+            <h3 class="ply-group-title">Rol</h3>
+            <div class="adm-seg" role="radiogroup" aria-label="Rol">
+              <button type="button" role="radio" class="adm-seg-btn" :aria-checked="selected.role === 'player'"
+                @click="changeRole('player')" :disabled="acting || selected.role === 'player'">Jugador</button>
+              <button type="button" role="radio" class="adm-seg-btn" :aria-checked="selected.role === 'admin'"
+                @click="changeRole('admin')" :disabled="acting || selected.role === 'admin'">Administrador</button>
+            </div>
+          </section>
 
-          <!-- Eliminar -->
-          <div class="action-group action-group--danger">
-            <h4 class="action-group-title">Zona peligrosa</h4>
-            <button class="act-btn act-btn--danger" @click="deletePlayer" :disabled="acting">
-              🗑️ Eliminar cuenta
-            </button>
-          </div>
+          <section class="ply-group">
+            <h3 class="ply-group-title">{{ selected.is_blocked ? 'Desbloquear la cuenta' : 'Bloquear la cuenta' }}</h3>
+            <div v-if="!selected.is_blocked" class="adm-field">
+              <label for="ply-reason">Motivo (opcional, lo verá el jugador)</label>
+              <input id="ply-reason" v-model="blockReason" class="adm-input" />
+            </div>
+            <div>
+              <button type="button" class="adm-btn" :class="{ 'adm-btn--danger': !selected.is_blocked }" @click="toggleBlock" :disabled="acting">
+                {{ selected.is_blocked ? 'Desbloquear la cuenta' : 'Bloquear la cuenta' }}
+              </button>
+            </div>
+          </section>
+
+          <section class="ply-group ply-group--danger">
+            <h3 class="ply-group-title">Eliminar la cuenta</h3>
+            <p class="adm-desc">Borra al jugador y libera su territorio. No se puede deshacer.</p>
+            <div>
+              <button type="button" class="adm-btn adm-btn--danger" @click="deletePlayer" :disabled="acting">Eliminar la cuenta</button>
+            </div>
+          </section>
+
+          <p v-if="actionMsg" class="adm-msg" :class="actionMsgCls" role="status">{{ actionMsg }}</p>
         </div>
-
-        <p v-if="actionMsg" class="action-msg" :class="actionMsgCls">{{ actionMsg }}</p>
-      </div>
+      </aside>
     </div>
   </div>
 </template>
 
 <script setup>
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, onMounted, onUnmounted } from 'vue'
 import axios from 'axios'
+import { iconSvg } from '../../utils/icons.js'
 
 const players   = ref([])
 const total     = ref(0)
@@ -249,10 +210,10 @@ async function toggleBlock() {
       selected.value.is_blocked = newBlock
       selected.value.blocked_reason = newBlock ? blockReason.value : ''
       syncList(selected.value)
-      showMsg(newBlock ? '✅ Cuenta bloqueada.' : '✅ Cuenta desbloqueada.', true)
+      showMsg(newBlock ? 'Cuenta bloqueada.' : 'Cuenta desbloqueada.', true)
       blockReason.value = ''
-    } else showMsg(`❌ ${data.message}`, false)
-  } catch { showMsg('❌ Error.', false) }
+    } else showMsg(data.message, false)
+  } catch { showMsg('No se pudo completar la acción.', false) }
   finally { acting.value = false }
 }
 
@@ -267,9 +228,9 @@ async function changeRole(role) {
     if (data.success) {
       selected.value.role = role
       syncList(selected.value)
-      showMsg(`✅ Rol cambiado a "${role}".`, true)
-    } else showMsg(`❌ ${data.message}`, false)
-  } catch { showMsg('❌ Error.', false) }
+      showMsg(role === 'admin' ? 'Ahora es administrador.' : 'Ahora es jugador.', true)
+    } else showMsg(data.message, false)
+  } catch { showMsg('No se pudo completar la acción.', false) }
   finally { acting.value = false }
 }
 
@@ -284,14 +245,14 @@ async function sendMessage() {
     if (data.success) {
       msgSubject.value = ''
       msgBody.value    = ''
-      showMsg('✅ Mensaje enviado.', true)
-    } else showMsg(`❌ ${data.message}`, false)
-  } catch { showMsg('❌ Error al enviar.', false) }
+      showMsg('Aviso enviado.', true)
+    } else showMsg(data.message, false)
+  } catch { showMsg('No se pudo enviar el aviso.', false) }
   finally { acting.value = false }
 }
 
 async function deletePlayer() {
-  if (!confirm(`¿Eliminar la cuenta de "${selected.value.display_name || selected.value.username}"? Esta acción no se puede deshacer.`)) return
+  if (!confirm(`¿Eliminar la cuenta de «${selected.value.display_name || selected.value.username}»? No se puede deshacer.`)) return
   acting.value = true
   try {
     const { data } = await axios.delete(
@@ -302,8 +263,8 @@ async function deletePlayer() {
       players.value = players.value.filter(p => p.player_id !== selected.value.player_id)
       total.value--
       selected.value = null
-    } else showMsg(`❌ ${data.message}`, false)
-  } catch { showMsg('❌ Error.', false) }
+    } else showMsg(data.message, false)
+  } catch { showMsg('No se pudo completar la acción.', false) }
   finally { acting.value = false }
 }
 
@@ -314,7 +275,7 @@ function syncList(updated) {
 
 function showMsg(msg, ok) {
   actionMsg.value    = msg
-  actionMsgCls.value = ok ? 'msg--ok' : 'msg--err'
+  actionMsgCls.value = ok ? 'adm-msg--ok' : 'adm-msg--err'
   setTimeout(() => { actionMsg.value = '' }, 5000)
 }
 
@@ -322,181 +283,50 @@ function fmt(n) { return Number(n).toLocaleString('es-ES') }
 
 function fmtDate(iso) {
   if (!iso) return '—'
-  return new Date(iso).toLocaleDateString('es-ES', { day: '2-digit', month: '2-digit', year: '2-digit' })
+  return new Date(iso).toLocaleDateString('es-ES', { day: 'numeric', month: 'short', year: 'numeric' })
 }
 
-onMounted(load)
+function onKey(e) { if (e.key === 'Escape' && selected.value) selected.value = null }
+
+onMounted(() => { load(); window.addEventListener('keydown', onKey) })
+onUnmounted(() => window.removeEventListener('keydown', onKey))
 </script>
 
 <style scoped>
-.pv { padding: 32px 36px; }
+.ply-search { width: 260px; }
+.ply-who { display: flex; align-items: center; gap: 10px; padding: 0; background: none; border: 0; text-align: left; cursor: pointer; }
+.ply-display { display: block; }
+.ply-user { display: block; font-size: 0.86rem; color: var(--stone); }
+.ply-blocked td { opacity: 0.6; }
+.ply-prev { display: inline-flex; transform: rotate(180deg); }
+.ply-next { display: inline-flex; }
 
-.pv-header { display: flex; align-items: flex-start; justify-content: space-between; margin-bottom: 28px; gap: 16px; }
-.pv-title  { font-family: 'Cinzel', serif; font-size: 1.5rem; color: #c9a84c; letter-spacing: 1px; font-weight: 400; }
-.pv-sub    { font-size: 0.78rem; color: #4a3a20; font-family: sans-serif; margin-top: 4px; }
-
-.pv-controls { display: flex; gap: 8px; align-items: center; }
-.pv-search {
-  background: rgba(0,0,0,0.3);
-  border: 1px solid rgba(201,168,76,0.2);
-  border-radius: 5px;
-  color: #e8d4a0;
-  font-family: sans-serif;
-  font-size: 0.82rem;
-  padding: 7px 12px;
-  width: 220px;
+.ply-scrim { position: fixed; inset: 0; z-index: 9000; display: flex; justify-content: flex-end; background: rgba(20, 15, 11, 0.6); }
+.ply-drawer {
+  display: flex; flex-direction: column;
+  width: 440px; max-width: 100%; height: 100%;
+  background: var(--umbra); border-left: 1px solid var(--umbra-line);
+  box-shadow: -16px 0 48px rgba(0, 0, 0, 0.5);
 }
-.pv-search:focus { outline: none; border-color: rgba(201,168,76,0.5); }
-.pv-refresh {
-  background: rgba(201,168,76,0.08); border: 1px solid rgba(201,168,76,0.2);
-  color: #7a6a40; border-radius: 5px; padding: 7px 12px;
-  font-size: 0.9rem; cursor: pointer;
+.ply-drawer-head {
+  display: flex; justify-content: space-between; align-items: flex-start; gap: 12px;
+  padding: 22px 24px 18px; border-bottom: 1px solid var(--umbra-line); border-top: 4px solid var(--faction);
 }
-.pv-refresh:hover { color: #c9a84c; }
+.ply-drawer-name { font-family: var(--font-display); font-size: 1.45rem; font-weight: 600; line-height: 1.2; }
+.ply-drawer-body { flex: 1; overflow-y: auto; padding: 20px 24px 28px; display: flex; flex-direction: column; gap: 22px; }
+.ply-ledger { grid-template-columns: 1fr 1fr; background: var(--umbra-deep); }
+.ply-ledger > div { padding: 12px 16px; }
+.ply-ledger .adm-ledger-value { font-size: 1.3rem; }
+.ply-ledger-text { font-weight: 700; font-size: 1.05rem; padding-top: 3px; }
+.tone-ok  { color: var(--verdigris-text); }
+.tone-bad { color: var(--minium-text); }
 
-/* Table */
-.pv-loading, .pv-empty { color: #4a3a20; font-family: 'Cinzel', serif; font-size: 0.85rem; text-align: center; padding: 60px 0; }
+.ply-group { display: flex; flex-direction: column; gap: 10px; padding-top: 18px; border-top: 1px solid var(--umbra-line); }
+.ply-group-title { font-size: 1rem; font-weight: 700; }
+.ply-group--danger .ply-group-title { color: var(--minium-text); }
 
-.pv-table { width: 100%; border-collapse: collapse; font-size: 0.83rem; }
-.pv-table thead th {
-  background: rgba(255,255,255,0.025);
-  color: #5a4a30; font-family: 'Cinzel', serif; font-size: 0.63rem;
-  letter-spacing: 1.5px; text-transform: uppercase;
-  padding: 9px 12px; text-align: left;
-  border-bottom: 1px solid rgba(201,168,76,0.12);
-  position: sticky; top: 0;
+@media (max-width: 760px) {
+  .ply-search { width: 100%; }
+  .adm-head-actions { width: 100%; flex-wrap: nowrap; }
 }
-.pv-row { border-bottom: 1px solid rgba(201,168,76,0.06); transition: background 0.1s; }
-.pv-row:hover { background: rgba(201,168,76,0.04); }
-.row--blocked { opacity: 0.55; }
-.pv-table td { padding: 9px 12px; vertical-align: middle; }
-
-.color-dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; }
-.td-name { color: #c8b87a; font-family: 'EB Garamond', serif; }
-.td-username { font-size: 0.72rem; color: #4a3a20; font-family: sans-serif; }
-.td-culture { color: #7a6a40; font-family: sans-serif; font-size: 0.78rem; }
-.td-gold  { color: #c9a84c; font-family: sans-serif; font-size: 0.8rem; }
-.td-terr  { color: #7a6a40; font-family: sans-serif; }
-.td-date  { color: #4a3a20; font-family: sans-serif; font-size: 0.72rem; white-space: nowrap; }
-
-.role-badge { display: inline-block; padding: 2px 8px; border-radius: 4px; font-family: sans-serif; font-size: 0.65rem; text-transform: uppercase; letter-spacing: 0.5px; border: 1px solid; }
-.role--admin  { color: #c9a84c; border-color: rgba(201,168,76,0.4); background: rgba(201,168,76,0.1); }
-.role--player { color: #7a6a40; border-color: rgba(122,106,64,0.3); background: transparent; }
-
-.status-badge { display: inline-block; padding: 2px 7px; border-radius: 4px; font-family: sans-serif; font-size: 0.65rem; border: 1px solid; }
-.status--active  { color: #6fcf97; border-color: rgba(111,207,151,0.3); background: rgba(111,207,151,0.06); }
-.status--blocked { color: #f87171; border-color: rgba(248,113,113,0.3); background: rgba(248,113,113,0.08); }
-.status--pending { color: #fbbf24; border-color: rgba(251,191,36,0.3); background: rgba(251,191,36,0.06); }
-
-.details-btn {
-  padding: 3px 10px; border-radius: 4px; border: 1px solid rgba(201,168,76,0.2);
-  background: transparent; color: #7a6a40; font-family: 'Cinzel', serif; font-size: 0.65rem;
-  cursor: pointer; white-space: nowrap;
-}
-.details-btn:hover { color: #c9a84c; border-color: rgba(201,168,76,0.4); }
-
-/* Pagination */
-.pv-pagination { display: flex; align-items: center; justify-content: center; gap: 16px; padding: 16px; margin-top: 8px; }
-.pv-pagination button { background: rgba(201,168,76,0.08); border: 1px solid rgba(201,168,76,0.2); color: #c9a84c; border-radius: 4px; padding: 4px 14px; font-size: 1rem; cursor: pointer; }
-.pv-pagination button:disabled { opacity: 0.3; cursor: not-allowed; }
-.pv-pagination span { font-family: sans-serif; font-size: 0.8rem; color: #5a4a30; }
-
-/* Detail panel */
-.detail-overlay {
-  position: fixed; inset: 0; z-index: 9500;
-  background: rgba(0,0,0,0.5);
-  display: flex; justify-content: flex-end;
-}
-.detail-panel {
-  width: 420px;
-  height: 100vh;
-  background: #13100a;
-  border-left: 1px solid rgba(201,168,76,0.2);
-  display: flex; flex-direction: column; gap: 0;
-  overflow-y: auto;
-  box-shadow: -20px 0 60px rgba(0,0,0,0.6);
-}
-
-.detail-header {
-  display: flex; align-items: center; justify-content: space-between;
-  padding: 20px 22px; border-bottom: 1px solid rgba(201,168,76,0.12);
-  background: #0e0c07; flex-shrink: 0;
-}
-.detail-player-info { display: flex; align-items: center; gap: 12px; }
-.detail-color { display: inline-block; width: 14px; height: 14px; border-radius: 50%; flex-shrink: 0; }
-.detail-name { font-family: 'Cinzel', serif; font-size: 0.95rem; color: #c9a84c; }
-.detail-meta { font-family: sans-serif; font-size: 0.72rem; color: #5a4a30; margin-top: 2px; }
-.detail-close { background: none; border: none; color: #5a4a30; font-size: 1rem; cursor: pointer; padding: 4px 8px; }
-.detail-close:hover { color: #c9a84c; }
-
-.detail-stats {
-  display: grid; grid-template-columns: repeat(4, 1fr);
-  gap: 1px; background: rgba(201,168,76,0.08);
-  border-bottom: 1px solid rgba(201,168,76,0.1);
-  flex-shrink: 0;
-}
-.d-stat { background: #13100a; padding: 14px 12px; display: flex; flex-direction: column; gap: 3px; align-items: center; }
-.d-val   { font-family: 'Cinzel', serif; font-size: 1rem; color: #e8d4a0; }
-.d-label { font-family: sans-serif; font-size: 0.65rem; color: #4a3a20; text-transform: uppercase; letter-spacing: 1px; }
-
-.block-reason {
-  margin: 12px 22px 0;
-  background: rgba(248,113,113,0.06);
-  border: 1px solid rgba(248,113,113,0.15);
-  border-radius: 4px;
-  padding: 8px 12px;
-  font-family: sans-serif;
-  font-size: 0.75rem;
-  color: #fca5a5;
-}
-
-.detail-actions { display: flex; flex-direction: column; gap: 0; flex: 1; }
-
-.action-group {
-  padding: 18px 22px;
-  border-bottom: 1px solid rgba(201,168,76,0.07);
-  display: flex; flex-direction: column; gap: 8px;
-}
-.action-group--danger { border-top: 1px solid rgba(248,113,113,0.15); margin-top: auto; }
-
-.action-group-title { font-family: 'Cinzel', serif; font-size: 0.68rem; color: #5a4a30; text-transform: uppercase; letter-spacing: 1.5px; margin-bottom: 4px; }
-
-.pv-input {
-  background: rgba(0,0,0,0.3); border: 1px solid rgba(201,168,76,0.18);
-  border-radius: 4px; color: #e8d4a0; font-family: sans-serif; font-size: 0.82rem;
-  padding: 7px 10px; width: 100%;
-}
-.pv-input:focus { outline: none; border-color: rgba(201,168,76,0.4); }
-.pv-textarea { @extend .pv-input; resize: vertical; min-height: 70px; }
-.pv-textarea {
-  background: rgba(0,0,0,0.3); border: 1px solid rgba(201,168,76,0.18);
-  border-radius: 4px; color: #e8d4a0; font-family: sans-serif; font-size: 0.82rem;
-  padding: 7px 10px; width: 100%; resize: vertical; min-height: 70px;
-}
-
-.role-btns { display: flex; gap: 8px; }
-
-.act-btn {
-  padding: 8px 16px; border-radius: 5px; border: 1px solid;
-  font-family: 'Cinzel', serif; font-size: 0.72rem; letter-spacing: 0.5px;
-  cursor: pointer; transition: background 0.12s; background: transparent;
-  width: 100%; text-align: center;
-}
-.act-btn:disabled { opacity: 0.35; cursor: not-allowed; }
-
-.act-btn--red    { color: #f87171; border-color: rgba(248,113,113,0.35); }
-.act-btn--red:hover:not(:disabled)    { background: rgba(248,113,113,0.1); }
-.act-btn--green  { color: #6fcf97; border-color: rgba(111,207,151,0.35); }
-.act-btn--green:hover:not(:disabled)  { background: rgba(111,207,151,0.1); }
-.act-btn--blue   { color: #60a5fa; border-color: rgba(96,165,250,0.35); }
-.act-btn--blue:hover:not(:disabled)   { background: rgba(96,165,250,0.1); }
-.act-btn--active { color: #c9a84c; border-color: rgba(201,168,76,0.5); background: rgba(201,168,76,0.1); }
-.act-btn--muted  { color: #5a4a30; border-color: rgba(90,74,48,0.3); }
-.act-btn--muted:hover:not(:disabled)  { color: #a09070; }
-.act-btn--danger { color: #f87171; border-color: rgba(248,113,113,0.25); font-size: 0.72rem; }
-.act-btn--danger:hover:not(:disabled) { background: rgba(248,113,113,0.08); }
-
-.action-msg { padding: 12px 22px; font-family: sans-serif; font-size: 0.82rem; flex-shrink: 0; }
-.msg--ok  { color: #6fcf97; }
-.msg--err { color: #f87171; }
 </style>

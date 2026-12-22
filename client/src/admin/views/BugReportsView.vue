@@ -1,90 +1,97 @@
 <template>
-  <div class="br">
-    <div class="br-header">
+  <div class="adm-page">
+    <header class="adm-head">
       <div>
-        <h1 class="br-title">Reportes de error</h1>
-        <p class="br-sub">{{ total }} reportes con los filtros actuales</p>
+        <h1 class="adm-title">Reportes de error</h1>
+        <p class="adm-sub">{{ total === 1 ? '1 reporte' : `${total} reportes` }} con los filtros actuales</p>
       </div>
-      <button class="br-refresh" @click="load">↻ Actualizar</button>
-    </div>
-
-    <!-- Filtros -->
-    <div class="br-filters">
-      <span class="filter-label">Estado:</span>
-      <button
-        v-for="s in STATUSES" :key="s.value"
-        class="filter-btn" :class="[s.cls, { active: activeStatuses.includes(s.value) }]"
-        @click="toggleStatus(s.value)"
-      >
-        {{ s.icon }} {{ s.value }}
+      <button type="button" class="adm-btn adm-btn--quiet" @click="load" :disabled="loading">
+        <span :class="{ 'adm-spin': loading }" v-html="iconSvg('refresh', 16)"></span> Actualizar
       </button>
-    </div>
+    </header>
 
-    <!-- Vista detalle -->
-    <div v-if="selected" class="br-detail">
-      <button class="back-btn" @click="selected = null">← Volver a la lista</button>
-
-      <div class="detail-meta">
-        <span class="meta-date">{{ fmtDate(selected.created_at) }}</span>
-        <span class="meta-player">{{ selected.display_name || selected.username || 'Anónimo' }}</span>
-        <span class="status-badge" :class="statusCls(selected.status)">{{ selected.status }}</span>
-      </div>
-
-      <div class="detail-message">{{ selected.message || '(sin mensaje)' }}</div>
-
-      <img
-        v-if="selected.image_path"
-        :src="`/uploads${selected.image_path}`"
-        class="detail-img"
-        alt="Captura del error"
-      />
-
-      <div class="detail-actions">
-        <span class="filter-label">Cambiar estado:</span>
-        <button
-          v-for="s in STATUSES" :key="s.value"
-          class="filter-btn" :class="[s.cls, { active: selected.status === s.value }]"
-          :disabled="saving"
-          @click="setStatus(selected, s.value)"
-        >
-          {{ s.icon }} {{ s.value }}
+    <!-- Report detail -->
+    <article v-if="selected" class="adm-card bug-detail">
+      <div>
+        <button type="button" class="adm-btn adm-btn--quiet adm-btn--sm" @click="selected = null">
+          <span class="bug-back" v-html="iconSvg('chevron', 14)"></span> Volver a la lista
         </button>
       </div>
-    </div>
 
-    <!-- Tabla -->
-    <template v-else>
-      <div v-if="loading" class="br-loading">Cargando…</div>
-      <div v-else-if="reports.length === 0" class="br-empty">No hay reportes con estos filtros.</div>
+      <header class="bug-detail-head">
+        <div>
+          <h2 class="adm-name bug-who">{{ selected.display_name || selected.username || 'Anónimo' }}</h2>
+          <p class="adm-sub">{{ fmtDate(selected.created_at) }}</p>
+        </div>
+        <span class="adm-tag" :class="statusCls(selected.status)">{{ selected.status }}</span>
+      </header>
 
-      <table v-else class="br-table">
-        <thead>
-          <tr>
-            <th>Fecha</th>
-            <th>Jugador</th>
-            <th>Mensaje</th>
-            <th>Img</th>
-            <th>Estado</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr v-for="r in reports" :key="r.id" class="br-row" @click="selected = r">
-            <td class="td-date">{{ fmtDate(r.created_at) }}</td>
-            <td class="td-player">{{ r.display_name || r.username || '—' }}</td>
-            <td class="td-msg">{{ r.message ? r.message.slice(0, 80) + (r.message.length > 80 ? '…' : '') : '(sin texto)' }}</td>
-            <td class="td-img">
-              <span v-if="r.image_path" title="Tiene imagen">📎</span>
-            </td>
-            <td><span class="status-badge" :class="statusCls(r.status)">{{ r.status }}</span></td>
-          </tr>
-        </tbody>
-      </table>
+      <p class="bug-message">{{ selected.message || 'El jugador no escribió ningún texto.' }}</p>
 
-      <div v-if="totalPages > 1" class="br-pagination">
-        <button :disabled="page === 1" @click="changePage(page - 1)">‹</button>
-        <span>{{ page }} / {{ totalPages }}</span>
-        <button :disabled="page === totalPages" @click="changePage(page + 1)">›</button>
+      <a v-if="selected.image_path" :href="`/uploads${selected.image_path}`" target="_blank" rel="noopener" class="bug-img-link">
+        <img :src="`/uploads${selected.image_path}`" class="bug-img" alt="Captura adjunta al reporte" />
+      </a>
+
+      <div class="adm-field">
+        <span class="adm-label" id="bug-status-label">Estado</span>
+        <div class="adm-seg" role="radiogroup" aria-labelledby="bug-status-label">
+          <button v-for="s in STATUSES" :key="s.value" type="button" role="radio" class="adm-seg-btn"
+            :aria-checked="selected.status === s.value" :disabled="saving" @click="setStatus(selected, s.value)">
+            {{ s.value }}
+          </button>
+        </div>
       </div>
+    </article>
+
+    <template v-else>
+      <div class="adm-field">
+        <span class="adm-label" id="bug-filter-label">Mostrar</span>
+        <div class="adm-seg" role="group" aria-labelledby="bug-filter-label">
+          <button v-for="s in STATUSES" :key="s.value" type="button" class="adm-seg-btn"
+            :aria-pressed="activeStatuses.includes(s.value)" @click="toggleStatus(s.value)">
+            {{ s.value }}
+          </button>
+        </div>
+      </div>
+
+      <section class="adm-card adm-card--flush">
+        <p v-if="loading && !reports.length" class="adm-empty">Cargando reportes…</p>
+        <p v-else-if="reports.length === 0" class="adm-empty">No hay reportes con estos estados. Marca otro filtro para ver más.</p>
+        <div v-else class="adm-table-wrap">
+          <table class="adm-table">
+            <thead>
+              <tr>
+                <th scope="col">Fecha</th>
+                <th scope="col">Jugador</th>
+                <th scope="col">Mensaje</th>
+                <th scope="col">Estado</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="r in reports" :key="r.id" class="adm-row-link" @click="selected = r">
+                <td class="muted">{{ fmtDate(r.created_at) }}</td>
+                <td class="adm-name">{{ r.display_name || r.username || 'Anónimo' }}</td>
+                <td>
+                  <button type="button" class="bug-open" @click.stop="selected = r">
+                    {{ excerpt(r.message) }}
+                    <span v-if="r.image_path" class="bug-has-img">Con captura</span>
+                  </button>
+                </td>
+                <td><span class="adm-tag" :class="statusCls(r.status)">{{ r.status }}</span></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <nav v-if="totalPages > 1" class="adm-pager" aria-label="Páginas">
+          <button type="button" class="adm-icon-btn" :disabled="page === 1" @click="changePage(page - 1)" aria-label="Página anterior">
+            <span class="bug-back" v-html="iconSvg('chevron', 16)"></span>
+          </button>
+          <span>Página {{ page }} de {{ totalPages }}</span>
+          <button type="button" class="adm-icon-btn" :disabled="page === totalPages" @click="changePage(page + 1)" aria-label="Página siguiente">
+            <span class="bug-fwd" v-html="iconSvg('chevron', 16)"></span>
+          </button>
+        </nav>
+      </section>
     </template>
   </div>
 </template>
@@ -92,12 +99,13 @@
 <script setup>
 import { ref, computed, onMounted } from 'vue'
 import axios from 'axios'
+import { iconSvg } from '../../utils/icons.js'
 
 const STATUSES = [
-  { value: 'Nuevo',                icon: '🆕', cls: 'st-nuevo' },
-  { value: 'Pendiente de arreglo', icon: '🔧', cls: 'st-pendiente' },
-  { value: 'Corregido',            icon: '✅', cls: 'st-corregido' },
-  { value: 'Descartado',           icon: '🗑️', cls: 'st-descartado' },
+  { value: 'Nuevo',                tag: 'adm-tag--bad'  },
+  { value: 'Pendiente de arreglo', tag: 'adm-tag--warn' },
+  { value: 'Corregido',            tag: 'adm-tag--ok'   },
+  { value: 'Descartado',           tag: ''              },
 ]
 
 const activeStatuses = ref(['Nuevo', 'Pendiente de arreglo', 'Corregido'])
@@ -161,216 +169,29 @@ async function setStatus(report, status) {
 
 function fmtDate(iso) {
   const d = new Date(iso)
-  return d.toLocaleDateString('es-ES', { day: '2-digit', month: '2-digit', year: '2-digit' })
-    + ' ' + d.toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' })
+  return d.toLocaleDateString('es-ES', { day: 'numeric', month: 'short', year: 'numeric' })
+    + ', ' + d.toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' })
 }
 
-function statusCls(s) { return STATUSES.find(x => x.value === s)?.cls ?? '' }
+function statusCls(s) { return STATUSES.find(x => x.value === s)?.tag ?? '' }
+
+function excerpt(m) { return m ? (m.length > 110 ? m.slice(0, 110) + '…' : m) : 'Sin texto' }
 
 onMounted(load)
 </script>
 
 <style scoped>
-.br { padding: 32px 36px; }
+.bug-back { display: inline-flex; transform: rotate(180deg); }
+.bug-fwd  { display: inline-flex; }
+.bug-open { padding: 0; background: none; border: 0; text-align: left; cursor: pointer; line-height: 1.4; }
+.bug-has-img { display: inline-block; margin-left: 8px; font-size: 0.84rem; color: var(--bronze-light); }
 
-.br-header {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  margin-bottom: 24px;
+.bug-detail-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.bug-who { font-size: 1.3rem; }
+.bug-message {
+  padding: 16px 18px; background: var(--umbra-deep); border-left: 3px solid var(--umbra-line);
+  white-space: pre-wrap; line-height: 1.6; max-width: 75ch;
 }
-.br-title {
-  font-family: 'Cinzel', serif;
-  font-size: 1.5rem;
-  color: #c9a84c;
-  letter-spacing: 1px;
-  font-weight: 400;
-}
-.br-sub { font-size: 0.78rem; color: #4a3a20; font-family: sans-serif; margin-top: 4px; }
-
-.br-refresh {
-  background: rgba(201,168,76,0.08);
-  border: 1px solid rgba(201,168,76,0.2);
-  color: #7a6a40;
-  border-radius: 5px;
-  padding: 7px 16px;
-  font-family: 'Cinzel', serif;
-  font-size: 0.72rem;
-  cursor: pointer;
-}
-.br-refresh:hover { color: #c9a84c; }
-
-/* Filtros */
-.br-filters {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-  margin-bottom: 24px;
-  padding: 12px 16px;
-  background: rgba(255,255,255,0.02);
-  border: 1px solid rgba(201,168,76,0.1);
-  border-radius: 6px;
-}
-
-.filter-label {
-  font-family: sans-serif;
-  font-size: 0.7rem;
-  color: #5a4a30;
-  letter-spacing: 1px;
-  text-transform: uppercase;
-  margin-right: 4px;
-}
-
-.filter-btn {
-  padding: 4px 12px;
-  border-radius: 20px;
-  border: 1px solid;
-  font-size: 0.75rem;
-  font-family: sans-serif;
-  cursor: pointer;
-  opacity: 0.45;
-  transition: opacity 0.15s;
-  background: transparent;
-}
-.filter-btn.active { opacity: 1; }
-.filter-btn:disabled { cursor: not-allowed; }
-
-.st-nuevo      { color: #60a5fa; border-color: #60a5fa44; }
-.st-pendiente  { color: #fbbf24; border-color: #fbbf2444; }
-.st-corregido  { color: #6fcf97; border-color: #6fcf9744; }
-.st-descartado { color: #9ca3af; border-color: #9ca3af44; }
-.st-nuevo.active      { background: rgba(96,165,250,0.1); }
-.st-pendiente.active  { background: rgba(251,191,36,0.1); }
-.st-corregido.active  { background: rgba(111,207,151,0.1); }
-.st-descartado.active { background: rgba(156,163,175,0.08); }
-
-/* Table */
-.br-loading, .br-empty {
-  color: #4a3a20;
-  font-family: 'Cinzel', serif;
-  font-size: 0.88rem;
-  padding: 60px 0;
-  text-align: center;
-}
-
-.br-table { width: 100%; border-collapse: collapse; font-size: 0.85rem; }
-
-.br-table thead th {
-  background: rgba(255,255,255,0.03);
-  color: #5a4a30;
-  font-family: 'Cinzel', serif;
-  font-size: 0.65rem;
-  letter-spacing: 1.5px;
-  text-transform: uppercase;
-  padding: 10px 14px;
-  text-align: left;
-  border-bottom: 1px solid rgba(201,168,76,0.12);
-  position: sticky;
-  top: 0;
-}
-
-.br-row {
-  cursor: pointer;
-  border-bottom: 1px solid rgba(201,168,76,0.06);
-  transition: background 0.1s;
-}
-.br-row:hover { background: rgba(201,168,76,0.05); }
-.br-table td { padding: 10px 14px; vertical-align: middle; }
-
-.td-date   { color: #5a4a30; font-family: sans-serif; font-size: 0.75rem; white-space: nowrap; }
-.td-player { color: #c9a84c; font-family: 'EB Garamond', serif; white-space: nowrap; }
-.td-msg    { color: #a09070; font-family: 'EB Garamond', serif; }
-.td-img    { text-align: center; }
-
-.status-badge {
-  display: inline-block;
-  padding: 2px 8px;
-  border-radius: 20px;
-  font-size: 0.68rem;
-  font-family: sans-serif;
-  border: 1px solid;
-  white-space: nowrap;
-}
-
-/* Pagination */
-.br-pagination {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 16px;
-  padding: 16px;
-  margin-top: 8px;
-}
-.br-pagination button {
-  background: rgba(201,168,76,0.08);
-  border: 1px solid rgba(201,168,76,0.2);
-  color: #c9a84c;
-  border-radius: 4px;
-  padding: 4px 14px;
-  font-size: 1rem;
-  cursor: pointer;
-}
-.br-pagination button:disabled { opacity: 0.3; cursor: not-allowed; }
-.br-pagination span { font-family: sans-serif; font-size: 0.8rem; color: #5a4a30; }
-
-/* Detail */
-.br-detail {
-  display: flex;
-  flex-direction: column;
-  gap: 18px;
-  max-width: 800px;
-}
-
-.back-btn {
-  background: none;
-  border: none;
-  color: #c9a84c;
-  font-family: 'Cinzel', serif;
-  font-size: 0.78rem;
-  cursor: pointer;
-  padding: 0;
-  align-self: flex-start;
-  letter-spacing: 0.5px;
-}
-.back-btn:hover { text-decoration: underline; }
-
-.detail-meta {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  flex-wrap: wrap;
-}
-.meta-date   { color: #5a4a30; font-family: sans-serif; font-size: 0.78rem; }
-.meta-player { color: #c9a84c; font-family: 'Cinzel', serif; font-size: 0.85rem; }
-
-.detail-message {
-  background: rgba(0,0,0,0.3);
-  border: 1px solid rgba(201,168,76,0.12);
-  border-radius: 5px;
-  padding: 16px;
-  font-family: 'EB Garamond', serif;
-  font-size: 0.95rem;
-  color: #c8b87a;
-  line-height: 1.7;
-  white-space: pre-wrap;
-}
-
-.detail-img {
-  max-width: 100%;
-  max-height: 500px;
-  border-radius: 5px;
-  border: 1px solid rgba(201,168,76,0.2);
-  object-fit: contain;
-  align-self: flex-start;
-}
-
-.detail-actions {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-  padding-top: 10px;
-  border-top: 1px solid rgba(201,168,76,0.1);
-}
+.bug-img-link { align-self: flex-start; }
+.bug-img { display: block; max-width: 100%; max-height: 480px; border: 1px solid var(--umbra-line); border-radius: 3px; }
 </style>
