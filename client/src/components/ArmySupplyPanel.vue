@@ -1,52 +1,46 @@
 <template>
   <Teleport to="body">
-    <div v-if="show" class="asp-overlay">
-      <div class="asp-panel">
-        <div class="asp-header">
-          <span>🌾 Abastecer ejército</span>
-          <button class="asp-close" @click="$emit('close')">✕</button>
-        </div>
+    <div v-if="show" class="asp-overlay" @click.self="$emit('close')">
+      <div class="asp" role="dialog" aria-modal="true" aria-labelledby="asp-title">
+        <header class="asp-head">
+          <div>
+            <h2 id="asp-title" class="asp-title">Abastecer el ejército</h2>
+            <p class="asp-sub">En {{ fiefName || 'este territorio' }}. Lo que entregues viaja con el ejército y lo consume en campaña.</p>
+          </div>
+          <button type="button" ref="closeBtn" class="asp-close" @click="$emit('close')" aria-label="Cerrar" v-html="iconSvg('close', 18)"></button>
+        </header>
 
         <div class="asp-body">
-          <div class="asp-info-row">
-            <span class="asp-label">📍 Feudo</span>
-            <span class="asp-val">{{ fiefName }}</span>
-          </div>
-
-          <!-- Food -->
-          <div class="asp-resource-block">
-            <div class="asp-resource-header">
-              <span>🌾 Comida</span>
-              <span class="asp-stocks">
-                Comarca: <strong>{{ formatN(comarcaFood) }}</strong> &nbsp;|&nbsp; Ejército: <strong>{{ formatN(armyFood) }}</strong>
-              </span>
+          <section class="asp-res" aria-labelledby="asp-food-title">
+            <h3 id="asp-food-title" class="asp-res-title">Comida</h3>
+            <dl class="asp-stocks">
+              <div><dt>Graneros de la comarca</dt><dd>{{ formatN(comarcaFood) }}</dd></div>
+              <div><dt>Con el ejército</dt><dd>{{ formatN(armyFood) }}</dd></div>
+            </dl>
+            <div class="asp-row">
+              <label class="sr-only" for="asp-food">Cantidad de comida</label>
+              <input id="asp-food" v-model.number="foodAmount" type="number" min="1" class="asp-input" placeholder="Cantidad" @keyup.enter="doSupply('food', 1)" />
+              <button type="button" class="asp-btn asp-btn--primary" :disabled="loading || !(foodAmount > 0)" @click="doSupply('food', 1)">Dar al ejército</button>
+              <button type="button" class="asp-btn" :disabled="loading || !(foodAmount > 0)" @click="doSupply('food', -1)">Retirar</button>
             </div>
-            <div class="asp-input-row">
-              <input v-model.number="foodAmount" type="number" min="1" class="asp-input" placeholder="Cantidad" @keyup.enter="doSupply('food', 1)" />
+          </section>
 
-              <button class="asp-btn asp-btn-add" :disabled="loading || !(foodAmount > 0)" @click="doSupply('food', 1)">⬆ Aportar</button>
-              <button class="asp-btn asp-btn-rem" :disabled="loading || !(foodAmount > 0)" @click="doSupply('food', -1)">⬇ Detraer</button>
+          <section class="asp-res" aria-labelledby="asp-gold-title">
+            <h3 id="asp-gold-title" class="asp-res-title">Oro</h3>
+            <dl class="asp-stocks">
+              <div><dt>Tesoro del reino</dt><dd class="asp-gold">{{ formatN(playerGold) }}</dd></div>
+              <div><dt>Con el ejército</dt><dd class="asp-gold">{{ formatN(armyGold) }}</dd></div>
+            </dl>
+            <div class="asp-row">
+              <label class="sr-only" for="asp-gold">Cantidad de oro</label>
+              <input id="asp-gold" v-model.number="goldAmount" type="number" min="1" class="asp-input" placeholder="Cantidad" @keyup.enter="doSupply('gold', 1)" />
+              <button type="button" class="asp-btn asp-btn--primary" :disabled="loading || !(goldAmount > 0)" @click="doSupply('gold', 1)">Dar al ejército</button>
+              <button type="button" class="asp-btn" :disabled="loading || !(goldAmount > 0)" @click="doSupply('gold', -1)">Retirar</button>
             </div>
-          </div>
+          </section>
 
-          <!-- Gold -->
-          <div class="asp-resource-block">
-            <div class="asp-resource-header">
-              <span>💰 Oro</span>
-              <span class="asp-stocks">
-                Tesoro: <strong>{{ formatN(playerGold) }}</strong> &nbsp;|&nbsp; Ejército: <strong>{{ formatN(armyGold) }}</strong>
-              </span>
-            </div>
-            <div class="asp-input-row">
-              <input v-model.number="goldAmount" type="number" min="1" class="asp-input" placeholder="Cantidad" @keyup.enter="doSupply('gold', 1)" />
-
-              <button class="asp-btn asp-btn-add" :disabled="loading || !(goldAmount > 0)" @click="doSupply('gold', 1)">⬆ Aportar</button>
-              <button class="asp-btn asp-btn-rem" :disabled="loading || !(goldAmount > 0)" @click="doSupply('gold', -1)">⬇ Detraer</button>
-            </div>
-          </div>
-
-          <div v-if="errorMsg"   class="asp-error">{{ errorMsg }}</div>
-          <div v-if="successMsg" class="asp-success">{{ successMsg }}</div>
+          <p v-if="errorMsg" class="asp-msg asp-msg--err" role="alert">{{ errorMsg }}</p>
+          <p v-if="successMsg" class="asp-msg asp-msg--ok" role="status">{{ successMsg }}</p>
         </div>
       </div>
     </div>
@@ -54,8 +48,9 @@
 </template>
 
 <script setup>
-import { ref, watch, onMounted, onUnmounted } from 'vue';
+import { ref, watch, onMounted, onUnmounted, nextTick } from 'vue';
 import { supplyArmy, getArmyDetail, getEconomySummary } from '../services/mapApi.js';
+import { iconSvg } from '../utils/icons.js';
 
 const props = defineProps({
   show:     { type: Boolean, default: false },
@@ -65,8 +60,8 @@ const props = defineProps({
 });
 const emit = defineEmits(['close', 'done']);
 
-const foodAmount   = ref(0);
-const goldAmount   = ref(0);
+const foodAmount   = ref(null);
+const goldAmount   = ref(null);
 const comarcaFood  = ref(0);
 const armyFood     = ref(0);
 const playerGold = ref(0);
@@ -74,6 +69,7 @@ const armyGold   = ref(0);
 const loading    = ref(false);
 const errorMsg   = ref('');
 const successMsg = ref('');
+const closeBtn   = ref(null);
 
 const formatN = (v) => Math.round(Number(v) || 0).toLocaleString('es-ES');
 
@@ -90,7 +86,7 @@ async function loadData() {
     comarcaFood.value = parseInt(army?.comarca_food)    || 0;
     playerGold.value  = parseInt(econRes?.player_gold)  || 0;
   } catch {
-    errorMsg.value = 'Error al cargar datos';
+    errorMsg.value = 'No se pudieron cargar las reservas.';
   }
 }
 
@@ -100,11 +96,12 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown));
 
 watch(() => props.show, (v) => {
   if (v) {
-    foodAmount.value = 0;
-    goldAmount.value = 0;
+    foodAmount.value = null;
+    goldAmount.value = null;
     errorMsg.value   = '';
     successMsg.value = '';
     loadData();
+    nextTick(() => closeBtn.value?.focus());
   }
 });
 
@@ -122,21 +119,21 @@ async function doSupply(resource, sign) {
     await supplyArmy(props.armyId, food_delta, gold_delta);
     const label = resource === 'food' ? 'comida' : 'oro';
     successMsg.value = sign > 0
-      ? `✅ ${formatN(amount)} de ${label} aportados al ejército`
-      : `✅ ${formatN(amount)} de ${label} retirados del ejército`;
+      ? `${formatN(amount)} de ${label} entregados al ejército.`
+      : `${formatN(amount)} de ${label} devueltos desde el ejército.`;
 
     if (resource === 'food') {
       comarcaFood.value -= food_delta;
       armyFood.value    += food_delta;
-      foodAmount.value   = 0;
+      foodAmount.value   = null;
     } else {
       playerGold.value -= gold_delta;
       armyGold.value   += gold_delta;
-      goldAmount.value  = 0;
+      goldAmount.value  = null;
     }
     emit('done');
   } catch (err) {
-    errorMsg.value = err?.response?.data?.message || 'Error al abastecer';
+    errorMsg.value = err?.response?.data?.message || 'No se pudo abastecer al ejército.';
   } finally {
     loading.value = false;
   }
@@ -145,44 +142,62 @@ async function doSupply(resource, sign) {
 
 <style scoped>
 .asp-overlay {
-  position: fixed; inset: 0; background: rgba(0,0,0,.55);
-  display: flex; align-items: center; justify-content: center; z-index: 9100;
+  position: fixed; inset: 0; z-index: 9600;
+  display: flex; align-items: center; justify-content: center;
+  padding: 24px; background: rgba(20, 15, 11, 0.72);
 }
-.asp-panel {
-  background: #1e1a14; border: 1px solid #7a6a4a; border-radius: 8px;
-  width: 520px; max-width: 96vw; color: #e8dcc8; font-size: 14px;
+.asp {
+  display: flex; flex-direction: column; width: 100%; max-width: 520px;
+  background: var(--umbra); border: 1px solid var(--umbra-line); border-top: 3px solid var(--verdigris); border-radius: 4px;
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.6);
+  font-family: var(--font-text); color: var(--bone); font-variant-numeric: lining-nums;
 }
-.asp-header {
-  display: flex; justify-content: space-between; align-items: center;
-  padding: 10px 14px; border-bottom: 1px solid #3a3020;
-  font-weight: 700; font-size: 14px; color: #d4b870;
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.asp-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; padding: 18px 22px 14px; border-bottom: 1px solid var(--umbra-line); }
+.asp-title { margin: 0; font-family: var(--font-display); font-size: 1.3rem; font-weight: 600; color: var(--bone); }
+.asp-sub { margin: 4px 0 0; color: var(--stone); line-height: 1.45; }
+.asp-close {
+  display: grid; place-items: center; width: 34px; height: 34px; flex-shrink: 0; padding: 0;
+  background: none; border: 1px solid var(--umbra-line); border-radius: 3px; color: var(--stone); cursor: pointer;
 }
-.asp-close { background: none; border: none; color: #888; font-size: 16px; cursor: pointer; }
-.asp-close:hover { color: #e8dcc8; }
-.asp-body { padding: 18px; display: flex; flex-direction: column; gap: 16px; }
-.asp-info-row { display: flex; justify-content: space-between; color: #9a8a6a; font-size: 12px; }
-.asp-resource-block {
-  background: #2a2418; border: 1px solid #3a3020; border-radius: 6px; padding: 14px 16px;
-  display: flex; flex-direction: column; gap: 10px;
-}
-.asp-resource-header { display: flex; justify-content: space-between; align-items: center; font-weight: 600; }
-.asp-stocks { font-size: 11px; color: #9a8a6a; }
-.asp-input-row { display: flex; gap: 6px; align-items: center; }
-.asp-input {
-  flex: 1; background: #14110c; border: 1px solid #5a4a2a; border-radius: 4px;
-  color: #e8dcc8; padding: 7px 10px; font-size: 14px;
-}
-.asp-input:focus { outline: none; border-color: #d4b870; }
-.asp-btn {
-  padding: 7px 14px; border-radius: 4px; border: none; cursor: pointer;
-  font-size: 13px; font-weight: 600; white-space: nowrap;
-}
-.asp-btn:disabled { opacity: .4; cursor: not-allowed; }
+.asp-close:hover { color: var(--bone); border-color: var(--bronze); }
+.asp-body { padding: 16px 22px 22px; display: flex; flex-direction: column; gap: 18px; }
 
-.asp-btn-add { background: #2d5a2d; color: #90d090; }
-.asp-btn-add:not(:disabled):hover { background: #3a7a3a; }
-.asp-btn-rem { background: #5a2d2d; color: #d09090; }
-.asp-btn-rem:not(:disabled):hover { background: #7a3a3a; }
-.asp-error   { color: #e07070; font-size: 12px; text-align: center; }
-.asp-success { color: #70c070; font-size: 12px; text-align: center; }
+.asp-res { display: flex; flex-direction: column; gap: 10px; }
+.asp-res + .asp-res { padding-top: 18px; border-top: 1px solid var(--umbra-line); }
+.asp-res-title { margin: 0; font-family: var(--font-text); font-size: 1.05rem; font-weight: 700; color: var(--bone); }
+.asp-stocks { display: grid; grid-template-columns: 1fr 1fr; margin: 0; background: var(--umbra-deep); border: 1px solid var(--umbra-line); border-radius: 4px; }
+.asp-stocks > div { padding: 10px 14px; }
+.asp-stocks > div + div { border-left: 1px solid var(--umbra-line); }
+.asp-stocks dt { font-size: 0.88rem; color: var(--stone); }
+.asp-stocks dd { margin: 0; font-size: 1.25rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+.asp-gold { color: var(--gold); }
+
+.asp-row { display: flex; gap: 8px; flex-wrap: wrap; }
+.asp-input {
+  flex: 1; min-width: 110px; padding: 8px 12px; background: var(--umbra-deep); border: 1px solid var(--umbra-line); border-radius: 3px;
+  font-family: var(--font-text); font-size: 1rem; font-weight: 700; color: var(--bone); font-variant-numeric: lining-nums tabular-nums;
+}
+.asp-input:focus { outline: 2px solid var(--bronze); outline-offset: 1px; border-color: var(--bronze); }
+.asp-btn {
+  display: inline-flex; align-items: center; justify-content: center; padding: 8px 14px;
+  background: none; border: 1px solid var(--bronze); border-radius: 3px; cursor: pointer; white-space: nowrap;
+  font-family: var(--font-text); font-size: 0.95rem; font-weight: 700; color: var(--bronze-light);
+}
+.asp-btn:hover:not(:disabled) { background: var(--umbra-light); }
+.asp-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+.asp-btn--primary { background: var(--bronze); color: var(--umbra-deep); }
+.asp-btn--primary:hover:not(:disabled) { background: var(--bronze-light); }
+.asp-close:focus-visible, .asp-btn:focus-visible { outline: 2px solid var(--bronze-light); outline-offset: 2px; }
+
+.asp-msg { margin: 0; }
+.asp-msg--err { color: var(--minium-text); }
+.asp-msg--ok { color: var(--verdigris-text); }
+
+@media (max-width: 560px) {
+  .asp-overlay { padding: 0; align-items: flex-end; }
+  .asp { border-radius: 4px 4px 0 0; }
+  .asp-input { flex-basis: 100%; }
+  .asp-btn { flex: 1; }
+}
 </style>

@@ -2,149 +2,115 @@
   <Teleport to="body">
     <Transition name="atp-fade">
       <div v-if="show" class="atp-backdrop" @click.self="$emit('close')">
-        <div class="atp-box" role="dialog" aria-modal="true">
+        <div class="atp" role="dialog" aria-modal="true" aria-labelledby="atp-title">
 
-          <!-- Header -->
-          <div class="atp-header">
-            <div class="atp-header-left">
-              <span class="atp-icon">🔗</span>
-              <div>
-                <h2 class="atp-title">Unir Ejércitos</h2>
-                <span class="atp-subtitle">{{ fiefName || h3_index }}</span>
-              </div>
+          <header class="atp-head">
+            <div>
+              <h2 id="atp-title" class="atp-title">Unir y repartir ejércitos</h2>
+              <p class="atp-sub">{{ fiefName || 'Ejércitos en el mismo territorio' }}. Mueve cada barra para decidir con qué se queda cada uno.</p>
             </div>
-            <button class="atp-close" @click="$emit('close')">✕</button>
+            <button type="button" class="atp-close" @click="$emit('close')" aria-label="Cerrar" v-html="iconSvg('close', 18)"></button>
+          </header>
+
+          <div class="atp-body">
+            <div v-if="coLocated.length > 1" class="atp-pick">
+              <label for="atp-b">Repartir con</label>
+              <select id="atp-b" class="atp-select" v-model="selectedBId" @change="onSelectB">
+                <option v-for="a in coLocated" :key="a.army_id" :value="a.army_id">
+                  {{ a.name }}{{ a.is_garrison ? ' (guarnición)' : '' }}
+                </option>
+              </select>
+            </div>
+
+            <p v-if="loading" class="atp-state">Cargando los ejércitos…</p>
+            <p v-else-if="errorMsg" class="atp-state atp-state--err">{{ errorMsg }}</p>
+
+            <template v-else-if="armyA && armyB">
+              <div class="atp-sides" aria-hidden="true">
+                <span class="atp-side atp-side--a">
+                  <span class="atp-swatch"></span>{{ armyA.army.name }}
+                  <span v-if="armyA.army.is_garrison" class="atp-tag">Guarnición</span>
+                </span>
+                <span class="atp-side atp-side--b">
+                  <span v-if="armyB.army.is_garrison" class="atp-tag">Guarnición</span>
+                  {{ armyB.army.name }}<span class="atp-swatch"></span>
+                </span>
+              </div>
+
+              <section class="atp-group" aria-labelledby="atp-troops">
+                <h3 id="atp-troops" class="atp-group-title">Tropas</h3>
+                <p v-if="!troopRows.length" class="atp-state">Ninguno de los dos tiene tropas.</p>
+                <ul v-else class="atp-rows">
+              <li v-for="r in troopRows" :key="r.id" class="atp-row">
+                <div class="atp-row-head">
+                  <span class="atp-row-name">{{ r.label }}</span>
+                  <span class="atp-row-total">{{ fmtNum(r.total) }} en total</span>
+                </div>
+                <div class="atp-split">
+                  <span class="atp-val atp-val--a">{{ fmtNum(r.a) }}</span>
+                  <input type="range" class="atp-slider" :min="0" :max="r.total" step="1" :value="r.a"
+                    :disabled="r.total === 0" :style="sliderStyle(r.a, r.total)"
+                    :aria-label="`${r.label} para ${armyA.army.name}`" :aria-valuetext="`${fmtNum(r.a)} para ${armyA.army.name}, ${fmtNum(r.total - r.a)} para ${armyB.army.name}`"
+                    @input="onTroopSlider(r.id, $event)" />
+                  <span class="atp-val atp-val--b">{{ fmtNum(r.total - r.a) }}</span>
+                </div>
+                <label class="atp-exact">
+                  <span>Exacto para {{ armyA.army.name }}</span>
+                  <input type="number" class="atp-input" :min="0" :max="r.total" step="1" :value="r.a" @change="onTroopInput(r.id, $event)" />
+                </label>
+              </li>
+                </ul>
+              </section>
+
+              <section class="atp-group" aria-labelledby="atp-prov">
+                <h3 id="atp-prov" class="atp-group-title">Suministros</h3>
+                <ul class="atp-rows">
+              <li v-for="r in provRows" :key="r.id" class="atp-row">
+                <div class="atp-row-head">
+                  <span class="atp-row-name">{{ r.label }}</span>
+                  <span class="atp-row-total">{{ fmtNum(r.total) }} en total</span>
+                </div>
+                <div class="atp-split">
+                  <span class="atp-val atp-val--a">{{ fmtNum(r.a) }}</span>
+                  <input type="range" class="atp-slider" :min="0" :max="r.total" step="1" :value="r.a"
+                    :disabled="r.total === 0" :style="sliderStyle(r.a, r.total)"
+                    :aria-label="`${r.label} para ${armyA.army.name}`" :aria-valuetext="`${fmtNum(r.a)} para ${armyA.army.name}, ${fmtNum(r.total - r.a)} para ${armyB.army.name}`"
+                    @input="onProvSlider(r.id, $event)" />
+                  <span class="atp-val atp-val--b">{{ fmtNum(r.total - r.a) }}</span>
+                </div>
+                <label class="atp-exact">
+                  <span>Exacto para {{ armyA.army.name }}</span>
+                  <input type="number" class="atp-input" :min="0" :max="r.total" step="1" :value="r.a" @change="onProvInput(r.id, $event)" />
+                </label>
+              </li>
+                </ul>
+              </section>
+
+              <p v-if="applyError" class="atp-msg" role="alert">{{ applyError }}</p>
+
+              <div v-if="confirmMerge" class="atp-confirm" role="alertdialog" aria-labelledby="atp-confirm-text">
+                <p id="atp-confirm-text">
+                  Todos tus ejércitos de este territorio pasarán a {{ armyA.army.name }} con sus tropas y suministros, y los demás dejarán de existir.
+                </p>
+                <div class="atp-foot-actions">
+                  <button type="button" class="atp-btn atp-btn--quiet" @click="confirmMerge = false">Cancelar</button>
+                  <button type="button" class="atp-btn atp-btn--primary" :disabled="merging" @click="mergeAll">
+                    {{ merging ? 'Uniendo…' : `Unir todo en ${armyA.army.name}` }}
+                  </button>
+                </div>
+              </div>
+
+              <footer v-else class="atp-foot">
+                <button type="button" class="atp-btn atp-btn--quiet" @click="confirmMerge = true" :disabled="applying || merging">Unir todo en uno</button>
+                <div class="atp-foot-actions">
+                  <button type="button" class="atp-btn atp-btn--quiet" @click="resetAllocations" :disabled="applying || !hasChanges">Deshacer cambios</button>
+                  <button type="button" class="atp-btn atp-btn--primary" @click="applyTransfers" :disabled="applying || !hasChanges">
+                    {{ applying ? 'Aplicando…' : 'Aplicar el reparto' }}
+                  </button>
+                </div>
+              </footer>
+            </template>
           </div>
-
-          <!-- Army B selector (when >2 armies at hex) -->
-          <div v-if="coLocated.length > 1" class="atp-selector-row">
-            <label class="atp-selector-label">Ejército B:</label>
-            <select class="atp-selector" v-model="selectedBId" @change="onSelectB">
-              <option v-for="a in coLocated" :key="a.army_id" :value="a.army_id">
-                {{ a.is_garrison ? '🏰' : '⚔️' }} {{ a.name }}
-              </option>
-            </select>
-          </div>
-
-          <!-- Loading / Error -->
-          <div v-if="loading" class="atp-loading">Cargando ejércitos...</div>
-          <div v-else-if="errorMsg" class="atp-error">❌ {{ errorMsg }}</div>
-
-          <template v-else-if="armyA && armyB">
-
-            <!-- Army name headers -->
-            <div class="atp-army-headers">
-              <div class="atp-army-label army-a">
-                {{ armyA.army.is_garrison ? '🏰' : '⚔️' }}
-                {{ armyA.army.name }}
-                <span v-if="armyA.army.is_garrison" class="atp-garrison-tag">GUARNICIÓN</span>
-              </div>
-              <div class="atp-army-label army-b">
-                {{ armyB.army.is_garrison ? '🏰' : '⚔️' }}
-                {{ armyB.army.name }}
-                <span v-if="armyB.army.is_garrison" class="atp-garrison-tag">GUARNICIÓN</span>
-              </div>
-            </div>
-
-            <!-- Troops section -->
-            <div class="atp-section-label">🗡 TROPAS</div>
-            <div v-if="allUnitTypes.length === 0" class="atp-empty">Ningún ejército tiene tropas.</div>
-            <div v-else class="atp-rows">
-              <div v-for="ut in allUnitTypes" :key="ut.unit_type_id" class="atp-row">
-                <div class="atp-row-title">
-                  <span class="atp-row-name">{{ ut.unit_name }}</span>
-                  <span class="atp-row-total">Total: {{ troopTotal(ut.unit_type_id) }}</span>
-                </div>
-                <div class="atp-slider-row">
-                  <span class="atp-val army-a">{{ troopAllocA(ut.unit_type_id) }}</span>
-                  <div class="atp-slider-wrap">
-                    <input
-                      type="range"
-                      class="atp-slider"
-                      :min="0"
-                      :max="troopTotal(ut.unit_type_id)"
-                      :value="troopAllocA(ut.unit_type_id)"
-                      :disabled="troopTotal(ut.unit_type_id) === 0"
-                      :style="sliderStyle(troopAllocA(ut.unit_type_id), troopTotal(ut.unit_type_id))"
-                      @input="onTroopSlider(ut.unit_type_id, $event)"
-                    />
-                  </div>
-                  <span class="atp-val army-b">{{ troopTotal(ut.unit_type_id) - troopAllocA(ut.unit_type_id) }}</span>
-                </div>
-                <div class="atp-input-row">
-                  <label class="atp-input-label">{{ armyA.army.name }}:</label>
-                  <input
-                    type="number"
-                    class="atp-num-input"
-                    :min="0"
-                    :max="troopTotal(ut.unit_type_id)"
-                    :value="troopAllocA(ut.unit_type_id)"
-                    @change="onTroopInput(ut.unit_type_id, $event)"
-                  />
-                </div>
-              </div>
-            </div>
-
-            <!-- Provisions section -->
-            <div class="atp-section-label">📦 SUMINISTROS</div>
-            <div class="atp-rows">
-              <div v-for="p in PROVISIONS" :key="p.key" class="atp-row">
-                <div class="atp-row-title">
-                  <span class="atp-row-name">{{ p.icon }} {{ p.label }}</span>
-                  <span class="atp-row-total">Total: {{ provTotal(p.key) }}</span>
-                </div>
-                <div class="atp-slider-row">
-                  <span class="atp-val army-a">{{ provAllocA(p.key) }}</span>
-                  <div class="atp-slider-wrap">
-                    <input
-                      type="range"
-                      class="atp-slider"
-                      :min="0"
-                      :max="provTotal(p.key)"
-                      step="1"
-                      :value="provAllocA(p.key)"
-                      :disabled="provTotal(p.key) === 0"
-                      :style="sliderStyle(provAllocA(p.key), provTotal(p.key))"
-                      @input="onProvSlider(p.key, $event)"
-                    />
-                  </div>
-                  <span class="atp-val army-b">{{ provTotal(p.key) - provAllocA(p.key) }}</span>
-                </div>
-                <div class="atp-input-row">
-                  <label class="atp-input-label">{{ armyA.army.name }}:</label>
-                  <input
-                    type="number"
-                    class="atp-num-input"
-                    :min="0"
-                    :max="provTotal(p.key)"
-                    step="1"
-                    :value="provAllocA(p.key)"
-                    @change="onProvInput(p.key, $event)"
-                  />
-                </div>
-              </div>
-            </div>
-
-            <!-- Error -->
-            <div v-if="applyError" class="atp-apply-error">❌ {{ applyError }}</div>
-
-            <!-- Footer -->
-            <div class="atp-footer">
-              <button class="atp-btn atp-btn-reset" @click="resetAllocations" :disabled="applying">
-                🔄 Restablecer
-              </button>
-              <button class="atp-btn atp-btn-merge" @click="mergeAll" :disabled="applying || merging">
-                {{ merging ? 'Fusionando...' : '⚔️ Fusionar todo' }}
-              </button>
-              <button
-                class="atp-btn atp-btn-apply"
-                @click="applyTransfers"
-                :disabled="applying || !hasChanges"
-              >
-                {{ applying ? 'Aplicando...' : '✔ Aplicar' }}
-              </button>
-            </div>
-          </template>
         </div>
       </div>
     </Transition>
@@ -154,6 +120,7 @@
 <script setup>
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue';
 import * as mapApi from '@/services/mapApi.js';
+import { iconSvg } from '../utils/icons.js';
 
 const props = defineProps({
   show:     { type: Boolean, default: false },
@@ -171,6 +138,7 @@ const applying   = ref(false);
 const merging    = ref(false);
 const errorMsg   = ref('');
 const applyError = ref('');
+const confirmMerge = ref(false);
 
 const armyA     = ref(null);  // { army: {}, troops: [] }
 const armyB     = ref(null);
@@ -182,11 +150,9 @@ const allocationsA    = ref({});  // troops
 const provAllocationsA = ref({}); // provisions (rounded integers for slider)
 
 const PROVISIONS = [
-  { key: 'gold',  icon: '🥇', label: 'Oro'    },
-  { key: 'food',  icon: '🍖', label: 'Comida' },
-  // DISABLED: { key: 'wood',  icon: '🌲', label: 'Madera' },
-  // DISABLED: { key: 'stone', icon: '⛰️', label: 'Piedra' },
-  // DISABLED: { key: 'iron',  icon: '⛏️', label: 'Hierro' },
+  { key: 'gold',  label: 'Oro'    },
+  { key: 'food',  label: 'Comida' },
+  // DISABLED: wood, stone, iron
 ];
 
 // ── Raw data helpers ───────────────────────────────────────────────────────
@@ -219,6 +185,13 @@ const allUnitTypes = computed(() => {
   return Object.values(map).sort((a, b) => a.unit_name.localeCompare(b.unit_name));
 });
 
+const troopRows = computed(() => allUnitTypes.value.map(ut => ({
+  id: ut.unit_type_id, label: ut.unit_name, total: troopTotal(ut.unit_type_id), a: troopAllocA(ut.unit_type_id),
+})));
+const provRows = computed(() => PROVISIONS.map(p => ({
+  id: p.key, label: p.label, total: provTotal(p.key), a: provAllocA(p.key),
+})));
+
 function troopTotal(uid) { return rawQtyA(uid) + rawQtyB(uid); }
 function troopAllocA(uid) { return allocationsA.value[uid] ?? rawQtyA(uid); }
 
@@ -235,12 +208,12 @@ const hasChanges = computed(() => {
   return false;
 });
 
-// ── Slider style (dual-color track: blue left = A, red right = B) ──────────
+// ── Slider fill: share kept by A, as a CSS variable read by the track ─────
 function sliderStyle(value, max) {
-  if (max === 0) return '';
-  const pct = Math.round((value / max) * 100);
-  return `background: linear-gradient(to right, #2a6ab5 0%, #3d8ae0 ${pct}%, #7a2020 ${pct}%, #b03030 100%);`;
+  if (max === 0) return { '--pct': '0%' };
+  return { '--pct': `${Math.round((value / max) * 100)}%` };
 }
+const fmtNum = (n) => Number(n || 0).toLocaleString('es-ES');
 
 // ── Controls ───────────────────────────────────────────────────────────────
 function onTroopSlider(uid, event) {
@@ -265,6 +238,7 @@ function resetAllocations() {
   allocationsA.value     = {};
   provAllocationsA.value = {};
   applyError.value       = '';
+  confirmMerge.value     = false;
 }
 
 function setMergeAllocations() {
@@ -307,10 +281,10 @@ async function loadData() {
     }
 
     resetAllocations();
-    if (!armyA.value) errorMsg.value = 'No se pudo cargar el Ejército A.';
-    if (!armyB.value) errorMsg.value = (errorMsg.value ? errorMsg.value + ' ' : '') + 'No se pudo cargar el Ejército B.';
+    if (!armyA.value) errorMsg.value = 'No se pudo cargar este ejército.';
+    if (!armyB.value) errorMsg.value = (errorMsg.value ? errorMsg.value + ' ' : '') + 'No hay otro ejército tuyo en este territorio con el que repartir.';
   } catch {
-    errorMsg.value = 'Error al cargar los ejércitos.';
+    errorMsg.value = 'No se pudieron cargar los ejércitos.';
   } finally {
     loading.value = false;
   }
@@ -356,7 +330,7 @@ async function applyTransfers() {
     const hasAtoB = troopsAtoB.length > 0 || Object.keys(provAtoBFields).length > 0;
     const hasBtoA = troopsBtoA.length > 0 || Object.keys(provBtoAFields).length > 0;
 
-    if (!hasAtoB && !hasBtoA) { applyError.value = 'Sin cambios que aplicar.'; return; }
+    if (!hasAtoB && !hasBtoA) { applyError.value = 'No has cambiado el reparto.'; return; }
 
     let dissolved = false;
     if (hasAtoB) {
@@ -378,7 +352,7 @@ async function applyTransfers() {
       await loadData();
     }
   } catch (e) {
-    applyError.value = e?.response?.data?.message || 'Error al aplicar la transferencia.';
+    applyError.value = e?.response?.data?.message || 'No se pudo aplicar el reparto.';
   } finally {
     applying.value = false;
   }
@@ -386,6 +360,7 @@ async function applyTransfers() {
 
 async function mergeAll() {
   // Set sliders to max then apply — uses existing /merge endpoint for clean dissolution
+  confirmMerge.value = false;
   merging.value    = true;
   applyError.value = '';
   try {
@@ -397,7 +372,7 @@ async function mergeAll() {
       emit('close');
     }
   } catch (e) {
-    applyError.value = e?.response?.data?.message || 'Error al fusionar ejércitos.';
+    applyError.value = e?.response?.data?.message || 'No se pudieron unir los ejércitos.';
   } finally {
     merging.value = false;
   }
@@ -418,182 +393,112 @@ onUnmounted(() => document.removeEventListener('keydown', onKeydown));
 </script>
 
 <style scoped>
+.atp-fade-enter-active, .atp-fade-leave-active { transition: opacity 0.15s; }
+.atp-fade-enter-from, .atp-fade-leave-to { opacity: 0; }
+@media (prefers-reduced-motion: reduce) { .atp-fade-enter-active, .atp-fade-leave-active { transition: none; } }
+
 .atp-backdrop {
-  position: fixed; inset: 0;
-  background: rgba(0,0,0,0.72);
-  z-index: 3000;
+  position: fixed; inset: 0; z-index: 9600;
   display: flex; align-items: center; justify-content: center;
+  padding: 24px; background: rgba(20, 15, 11, 0.72);
 }
-.atp-box {
-  background: #1a1a2e;
-  border: 1.5px solid #4a3f6b;
-  border-radius: 8px;
-  width: min(620px, 96vw);
-  max-height: 88vh;
-  overflow-y: auto;
+.atp {
+  --side-a: var(--bronze-light);
+  --side-b: var(--verdigris-text);
   display: flex; flex-direction: column;
-  color: #e0d9f0; font-size: 13px;
+  width: 100%; max-width: 640px; max-height: min(90vh, 900px);
+  background: var(--umbra); border: 1px solid var(--umbra-line); border-top: 3px solid var(--bronze); border-radius: 4px;
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.6);
+  font-family: var(--font-text); color: var(--bone); font-variant-numeric: lining-nums;
 }
-
-/* ── Header ── */
-.atp-header {
-  display: flex; align-items: center; justify-content: space-between;
-  padding: 13px 18px 10px;
-  border-bottom: 1px solid #2e2550;
-  background: #16122a; flex-shrink: 0;
-}
-.atp-header-left { display: flex; align-items: center; gap: 10px; }
-.atp-icon { font-size: 19px; }
-.atp-title { font-size: 15px; font-weight: 700; color: #c8b8f0; margin: 0; }
-.atp-subtitle { font-size: 11px; color: #777; }
+.atp-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; padding: 18px 22px 14px; border-bottom: 1px solid var(--umbra-line); }
+.atp-title { margin: 0; font-family: var(--font-display); font-size: 1.3rem; font-weight: 600; color: var(--bone); }
+.atp-sub { margin: 4px 0 0; color: var(--stone); line-height: 1.45; }
 .atp-close {
-  background: none; border: none; color: #777; font-size: 17px;
-  cursor: pointer; padding: 4px 8px; border-radius: 4px;
+  display: grid; place-items: center; width: 34px; height: 34px; flex-shrink: 0; padding: 0;
+  background: none; border: 1px solid var(--umbra-line); border-radius: 3px; color: var(--stone); cursor: pointer;
 }
-.atp-close:hover { background: rgba(255,255,255,0.1); color: #fff; }
+.atp-close:hover { color: var(--bone); border-color: var(--bronze); }
+.atp-body { padding: 14px 22px 22px; overflow-y: auto; display: flex; flex-direction: column; gap: 16px; }
+.atp-state { margin: 0; padding: 14px 16px; border: 1px dashed var(--umbra-line); border-radius: 4px; color: var(--stone); }
+.atp-state--err { color: var(--minium-text); border-color: var(--minium); }
 
-/* ── Army B selector ── */
-.atp-selector-row {
-  display: flex; align-items: center; gap: 10px;
-  padding: 7px 18px; background: rgba(255,255,255,0.03);
-  border-bottom: 1px solid #2e2550;
-}
-.atp-selector-label { font-size: 12px; color: #999; }
-.atp-selector {
-  background: #0d0b1e; border: 1px solid #4a3f6b; color: #e0d9f0;
-  border-radius: 4px; padding: 4px 8px; font-size: 12px;
+.atp-pick { display: flex; align-items: center; gap: 10px; color: var(--stone); }
+.atp-select {
+  flex: 1; padding: 7px 10px; background: var(--umbra-deep); border: 1px solid var(--umbra-line); border-radius: 3px;
+  font-family: var(--font-text); font-size: 1rem; color: var(--bone);
 }
 
-/* ── Status ── */
-.atp-loading, .atp-error { padding: 20px; text-align: center; color: #999; }
-.atp-error { color: #ef9a9a; }
-.atp-empty { padding: 8px 18px; color: #666; font-style: italic; font-size: 12px; }
+/* Who is who */
+.atp-sides { display: flex; justify-content: space-between; gap: 12px; padding-bottom: 10px; border-bottom: 1px solid var(--umbra-line); }
+.atp-side { display: inline-flex; align-items: center; gap: 8px; font-family: var(--font-display); font-weight: 600; }
+.atp-side--a { color: var(--side-a); }
+.atp-side--b { color: var(--side-b); text-align: right; }
+.atp-swatch { display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: var(--stone); }
+.atp-side--a .atp-swatch { background: var(--side-a); }
+.atp-side--b .atp-swatch { background: var(--side-b); }
+.atp-tag { padding: 0 8px; border: 1px solid var(--umbra-line); border-radius: 10px; font-family: var(--font-text); font-weight: 500; font-size: 0.8rem; color: var(--stone); }
 
-/* ── Army name headers ── */
-.atp-army-headers {
-  display: flex; justify-content: space-between;
-  padding: 9px 18px 7px;
-  border-bottom: 1px solid #2e2550;
-}
-.atp-army-label {
-  font-weight: 700; font-size: 13px;
-  display: flex; align-items: center; gap: 5px;
-}
-.atp-army-label.army-a { color: #7eb8f7; }
-.atp-army-label.army-b { color: #f78787; }
-.atp-garrison-tag {
-  font-size: 9px; background: #2a3f5f; border: 1px solid #607d9e;
-  color: #9ecaff; border-radius: 3px; padding: 1px 4px; letter-spacing: 0.5px;
-}
+.atp-group { display: flex; flex-direction: column; gap: 8px; }
+.atp-group-title { margin: 0; font-family: var(--font-text); font-size: 1.02rem; font-weight: 700; color: var(--bone); }
+.atp-rows { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.atp-row { display: flex; flex-direction: column; gap: 6px; padding: 10px 0; }
+.atp-row + .atp-row { border-top: 1px solid rgba(90, 72, 56, 0.45); }
+.atp-row-head { display: flex; justify-content: space-between; gap: 10px; }
+.atp-row-name { font-weight: 700; }
+.atp-row-total { color: var(--stone); font-size: 0.9rem; }
 
-/* ── Section label ── */
-.atp-section-label {
-  font-size: 10px; font-weight: 700; letter-spacing: 1px;
-  color: #555; padding: 9px 18px 3px; text-transform: uppercase;
-}
-
-/* ── Rows ── */
-.atp-rows { padding: 0 18px 8px; display: flex; flex-direction: column; gap: 10px; }
-
-.atp-row {
-  background: rgba(255,255,255,0.03);
-  border: 1px solid rgba(255,255,255,0.07);
-  border-radius: 6px;
-  padding: 8px 12px;
-  display: flex; flex-direction: column; gap: 6px;
-}
-
-.atp-row-title {
-  display: flex; justify-content: space-between; align-items: baseline;
-}
-.atp-row-name { font-size: 12px; font-weight: 600; color: #d0c8e8; }
-.atp-row-total { font-size: 10px; color: #666; }
-
-/* ── Slider row ── */
-.atp-slider-row {
-  display: flex; align-items: center; gap: 10px;
-}
-.atp-val {
-  font-size: 13px; font-weight: 700; min-width: 38px; text-align: center;
-  font-variant-numeric: tabular-nums;
-}
-.atp-val.army-a { color: #7eb8f7; text-align: left; }
-.atp-val.army-b { color: #f78787; text-align: right; }
-
-.atp-slider-wrap { flex: 1; }
+.atp-split { display: grid; grid-template-columns: 64px 1fr 64px; align-items: center; gap: 12px; }
+.atp-val { font-weight: 700; font-size: 1.05rem; font-variant-numeric: tabular-nums; }
+.atp-val--a { color: var(--side-a); }
+.atp-val--b { color: var(--side-b); text-align: right; }
 
 .atp-slider {
-  -webkit-appearance: none;
-  appearance: none;
-  width: 100%;
-  height: 7px;
-  border-radius: 4px;
-  outline: none;
-  cursor: pointer;
-  transition: opacity 0.15s;
+  -webkit-appearance: none; appearance: none; width: 100%; height: 8px; margin: 0; border-radius: 4px; cursor: pointer;
+  background: linear-gradient(to right, var(--bronze) 0 var(--pct), var(--verdigris) var(--pct) 100%);
 }
-.atp-slider:disabled { opacity: 0.3; cursor: not-allowed; }
-
-/* Thumb — Webkit */
+.atp-slider:disabled { opacity: 0.35; cursor: not-allowed; }
 .atp-slider::-webkit-slider-thumb {
-  -webkit-appearance: none;
-  appearance: none;
-  width: 16px; height: 16px;
-  border-radius: 50%;
-  background: #e0d9f0;
-  border: 2px solid #8870d0;
-  cursor: pointer;
-  box-shadow: 0 1px 4px rgba(0,0,0,0.5);
+  -webkit-appearance: none; width: 18px; height: 18px; border-radius: 50%;
+  background: var(--bone); border: 2px solid var(--umbra-deep); box-shadow: 0 0 0 1px var(--umbra-line);
 }
-.atp-slider::-webkit-slider-thumb:hover { background: #fff; }
-
-/* Thumb — Firefox */
 .atp-slider::-moz-range-thumb {
-  width: 14px; height: 14px;
-  border-radius: 50%;
-  background: #e0d9f0;
-  border: 2px solid #8870d0;
-  cursor: pointer;
+  width: 16px; height: 16px; border-radius: 50%;
+  background: var(--bone); border: 2px solid var(--umbra-deep);
 }
+.atp-slider:focus-visible { outline: 2px solid var(--bronze-light); outline-offset: 4px; }
 
-/* ── Textbox row ── */
-.atp-input-row {
-  display: flex; align-items: center; gap: 8px;
+.atp-exact { display: flex; align-items: center; justify-content: flex-start; gap: 10px; font-size: 0.88rem; }
+.atp-exact > span { color: var(--stone); }
+.atp-input {
+  width: 96px; padding: 4px 8px; background: var(--umbra-deep); border: 1px solid var(--umbra-line); border-radius: 3px;
+  font-family: var(--font-text); font-size: 0.95rem; font-weight: 700; color: var(--bone); font-variant-numeric: lining-nums tabular-nums;
 }
-.atp-input-label { font-size: 11px; color: #7eb8f7; white-space: nowrap; }
-.atp-num-input {
-  width: 72px;
-  background: #0d0b1e; border: 1px solid #4a3f6b; color: #e0d9f0;
-  border-radius: 4px; padding: 3px 6px; font-size: 12px; text-align: center;
-}
-.atp-num-input:focus { outline: none; border-color: #8870d0; }
+.atp-input:focus { outline: 2px solid var(--bronze); outline-offset: 1px; border-color: var(--bronze); }
 
-/* ── Error / Footer ── */
-.atp-apply-error {
-  margin: 0 18px 8px;
-  padding: 6px 10px;
-  background: rgba(183,28,28,0.2); border: 1px solid #8c2f23;
-  border-radius: 4px; color: #ef9a9a; font-size: 12px;
-}
-.atp-footer {
-  display: flex; align-items: center; justify-content: flex-end; gap: 8px;
-  padding: 11px 18px;
-  border-top: 1px solid #2e2550;
-  background: #16122a; flex-shrink: 0;
-}
+.atp-msg { margin: 0; color: var(--minium-text); }
+.atp-confirm { display: flex; flex-direction: column; gap: 12px; padding: 12px 14px; background: var(--umbra-deep); border-left: 3px solid var(--bronze); }
+.atp-confirm p { margin: 0; line-height: 1.5; }
+.atp-foot { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; padding-top: 4px; }
+.atp-foot-actions { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+
 .atp-btn {
-  padding: 6px 13px; border: none; border-radius: 5px;
-  font-size: 12px; font-weight: 600; cursor: pointer;
+  display: inline-flex; align-items: center; justify-content: center; padding: 8px 16px;
+  background: none; border: 1px solid var(--bronze); border-radius: 3px; cursor: pointer; white-space: nowrap;
+  font-family: var(--font-text); font-size: 0.95rem; font-weight: 700; color: var(--bronze-light);
 }
 .atp-btn:disabled { opacity: 0.45; cursor: not-allowed; }
-.atp-btn-reset { background: #2d2450; color: #c8b8f0; border: 1px solid #5040a0; }
-.atp-btn-reset:hover:not(:disabled) { background: #3d3460; }
-.atp-btn-merge { background: #5a2a2a; color: #ffb3b3; border: 1px solid #8b3a3a; }
-.atp-btn-merge:hover:not(:disabled) { background: #6e3333; }
-.atp-btn-apply { background: #1e4d2e; color: #a5d6b3; border: 1px solid #2e7d50; }
-.atp-btn-apply:hover:not(:disabled) { background: #265d38; }
+.atp-btn--primary { background: var(--bronze); color: var(--umbra-deep); }
+.atp-btn--primary:hover:not(:disabled) { background: var(--bronze-light); }
+.atp-btn--quiet { border-color: var(--umbra-line); color: var(--stone); font-weight: 500; }
+.atp-btn--quiet:hover:not(:disabled) { color: var(--bone); border-color: var(--bronze); }
+.atp-close:focus-visible, .atp-btn:focus-visible { outline: 2px solid var(--bronze-light); outline-offset: 2px; }
 
-/* ── Transition ── */
-.atp-fade-enter-active, .atp-fade-leave-active { transition: opacity 0.2s; }
-.atp-fade-enter-from, .atp-fade-leave-to { opacity: 0; }
+@media (max-width: 600px) {
+  .atp-backdrop { padding: 0; }
+  .atp { max-height: 100%; height: 100%; border-radius: 0; }
+  .atp-head, .atp-body { padding-left: 16px; padding-right: 16px; }
+  .atp-split { grid-template-columns: 52px 1fr 52px; gap: 8px; }
+  .atp-pick { flex-direction: column; align-items: stretch; gap: 4px; }
+}
 </style>
