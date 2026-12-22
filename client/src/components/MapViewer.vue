@@ -21,34 +21,34 @@
     <!-- ── MOBILE DRAWER ──────────────────────────────────────────────── -->
     <div class="mobile-drawer" :class="{ open: showMobileMenu }">
       <div class="mobile-drawer-header">
-        <span>⚔️ Hispania 210 a.C.</span>
-        <button class="mobile-drawer-close" @click="showMobileMenu = false">✕</button>
+        <span class="mobile-drawer-brand">Hispania 210 a.C.</span>
+        <button class="mobile-drawer-close" @click="showMobileMenu = false" aria-label="Cerrar el menú" v-html="uiIcon('close')"></button>
       </div>
       <nav class="mobile-drawer-nav">
-        <button class="mobile-drawer-btn" @click="openOverlay('reino');  showMobileMenu = false"><span>🏰</span> Imperium</button>
-        <button class="mobile-drawer-btn" @click="openOverlay('characters'); showMobileMenu = false"><span>👑</span> Dinastía</button>
+        <button class="mobile-drawer-btn" @click="openOverlay('reino');  showMobileMenu = false"><span class="mobile-drawer-icon" v-html="uiIcon('realm')"></span> Imperium</button>
+        <button class="mobile-drawer-btn" @click="openOverlay('characters'); showMobileMenu = false"><span class="mobile-drawer-icon" v-html="uiIcon('dynasty')"></span> Dinastía</button>
         <button class="mobile-drawer-btn" @click="openOverlay('diplomacy'); showMobileMenu = false">
-          <span>⚖️</span> Diplomacia
+          <span class="mobile-drawer-icon" v-html="uiIcon('diplomacy')"></span> Diplomacia
           <span v-if="pendingRelationsCount > 0" class="mobile-badge">{{ pendingRelationsCount }}</span>
         </button>
-        <button class="mobile-drawer-btn" @click="openOverlay('economy'); showMobileMenu = false"><span>💰</span> Economía</button>
-        <button class="mobile-drawer-btn" @click="togglePanel('market');  showMobileMenu = false"><span>🏪</span> Mercado</button>
-        <button class="mobile-drawer-btn" @click="openOverlay('troops');  showMobileMenu = false"><span>⚔️</span> Tropas</button>
-        <button class="mobile-drawer-btn" @click="openOverlay('naval');   showMobileMenu = false"><span>⛵</span> Flotas</button>
+        <button class="mobile-drawer-btn" @click="openOverlay('economy'); showMobileMenu = false"><span class="mobile-drawer-icon" v-html="uiIcon('economy')"></span> Economía</button>
+        <button class="mobile-drawer-btn" @click="togglePanel('market');  showMobileMenu = false"><span class="mobile-drawer-icon" v-html="uiIcon('market')"></span> Mercado</button>
+        <button class="mobile-drawer-btn" @click="openOverlay('troops');  showMobileMenu = false"><span class="mobile-drawer-icon" v-html="uiIcon('troops')"></span> Tropas</button>
+        <button class="mobile-drawer-btn" @click="openOverlay('naval');   showMobileMenu = false"><span class="mobile-drawer-icon" v-html="uiIcon('fleet')"></span> Flotas</button>
         <button class="mobile-drawer-btn" @click="openOverlay('messages'); showMobileMenu = false">
-          <span>📜</span> Mensajes
+          <span class="mobile-drawer-icon" v-html="uiIcon('messages')"></span> Mensajes
           <span v-if="unreadCount > 0" class="mobile-badge">{{ unreadCount }}</span>
         </button>
         <button class="mobile-drawer-btn" @click="togglePanel('notifications'); showMobileMenu = false">
-          <span>🔔</span> Notificaciones
+          <span class="mobile-drawer-icon" v-html="uiIcon('bell')"></span> Notificaciones
           <span v-if="unreadNotifCount > 0" class="mobile-badge">{{ unreadNotifCount }}</span>
         </button>
-        <button class="mobile-drawer-btn" @click="openOverlay('layers'); showMobileMenu = false"><span>🗺️</span> Mapa</button>
+        <button class="mobile-drawer-btn" @click="openOverlay('layers'); showMobileMenu = false"><span class="mobile-drawer-icon" v-html="uiIcon('map')"></span> Mapa</button>
       </nav>
       <div class="mobile-drawer-footer">
-        <button v-if="currentUser && currentUser.role === 'admin'" class="mobile-drawer-btn" @click="openAdminPanel(); showMobileMenu = false"><span>⚙️</span> Administración</button>
-        <button class="mobile-drawer-btn" @click="showChangelog = !showChangelog; showMobileMenu = false"><span>📋</span> Novedades</button>
-        <button class="mobile-drawer-btn mobile-drawer-logout" @click="handleLogout"><span>🚪</span> Cerrar Sesión</button>
+        <button v-if="currentUser && currentUser.role === 'admin'" class="mobile-drawer-btn" @click="openAdminPanel(); showMobileMenu = false"><span class="mobile-drawer-icon" v-html="uiIcon('settings')"></span> Administración</button>
+        <button class="mobile-drawer-btn" @click="showChangelog = !showChangelog; showMobileMenu = false"><span class="mobile-drawer-icon" v-html="uiIcon('news')"></span> Novedades</button>
+        <button class="mobile-drawer-btn mobile-drawer-logout" @click="handleLogout"><span class="mobile-drawer-icon" v-html="uiIcon('leave')"></span> Cerrar sesión</button>
       </div>
     </div>
 
@@ -10525,11 +10525,16 @@ onBeforeUnmount(() => {
     background: rgba(184, 134, 59,0.12);
     color: #b8863b;
   }
-  .mobile-drawer-btn span:first-child {
-    font-size: 1.2rem;
+  .mobile-drawer-icon {
+    display: inline-flex;
+    justify-content: center;
     width: 24px;
-    text-align: center;
+    color: #9b8f7d;
   }
+  .mobile-drawer-btn:hover .mobile-drawer-icon { color: inherit; }
+  .mobile-drawer-logout .mobile-drawer-icon { color: inherit; }
+  .mobile-drawer-brand { font-family: var(--font-display); font-weight: 600; color: var(--bone); }
+  .mobile-drawer-close { display: inline-flex; }
 
   .mobile-badge {
     position: absolute;
