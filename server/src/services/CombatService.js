@@ -151,11 +151,11 @@ class CombatService {
             return res.status(400).json({ success: false, message: 'No puedes atacar tu propio ejército' });
         }
 
-        // ── Bloqueo estacional: no se puede atacar en invierno ─────────────────
+        // ── Seasonal lock: no attacks during the truce (00:00–12:00 Spain) ─────
         if (!isCampaignSeason()) {
             return res.status(403).json({
                 success: false,
-                message: 'Es invierno — los ejércitos no pueden atacar hasta abril. La temporada de campaña comienza al mediodía.'
+                message: 'Es tiempo de tregua: los ejércitos no pueden atacar hasta las 12:00 (hora de España), cuando empieza la campaña.'
             });
         }
 

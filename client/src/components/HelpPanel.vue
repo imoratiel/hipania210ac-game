@@ -1,61 +1,74 @@
 <template>
-  <div class="help-overlay" @click.self="$emit('close')">
-    <div class="help-panel">
+  <div class="hlp-overlay" @click.self="$emit('close')" @keydown.esc="$emit('close')">
+    <div class="hlp" role="dialog" aria-modal="true" aria-labelledby="hlp-title">
 
-      <!-- Header -->
-      <div class="help-header">
-        <span class="help-title">📖 Manual del Imperium</span>
-        <button class="help-close" @click="$emit('close')" title="Cerrar">✕</button>
-      </div>
+      <header class="hlp-head">
+        <h1 id="hlp-title" class="hlp-title">Manual</h1>
+        <button type="button" class="hlp-close" ref="closeBtn" @click="$emit('close')" aria-label="Cerrar el manual" v-html="iconSvg('close', 18)"></button>
+      </header>
 
-      <div class="help-body">
-
-        <!-- Sidebar de navegación -->
-        <nav class="help-nav">
+      <div class="hlp-body">
+        <nav class="hlp-nav" aria-label="Capítulos">
           <button
             v-for="page in pages"
             :key="page.id"
-            class="help-nav-item"
+            type="button"
+            class="hlp-nav-item"
             :class="{ active: currentPage === page.id }"
+            :aria-current="currentPage === page.id ? 'page' : null"
             @click="currentPage = page.id"
           >
-            <span class="help-nav-icon">{{ page.icon }}</span>
-            <span class="help-nav-label">{{ page.title }}</span>
+            <span class="hlp-nav-icon" v-html="iconSvg(page.icon, 18)"></span>
+            <span>{{ page.title }}</span>
           </button>
         </nav>
 
-        <!-- Contenido -->
-        <div class="help-content" ref="contentEl">
+        <article class="hlp-content" ref="contentEl">
           <div
             v-for="page in pages"
             :key="page.id"
             v-show="currentPage === page.id"
-            class="help-page"
+            class="hlp-page"
             v-html="page.content"
           />
-        </div>
-
+          <footer class="hlp-pager">
+            <button v-if="prevPage" type="button" class="hlp-pager-btn" @click="currentPage = prevPage.id">
+              <span class="hlp-pager-label">Anterior</span>{{ prevPage.title }}
+            </button>
+            <span v-else></span>
+            <button v-if="nextPage" type="button" class="hlp-pager-btn hlp-pager-next" @click="currentPage = nextPage.id">
+              <span class="hlp-pager-label">Siguiente</span>{{ nextPage.title }}
+            </button>
+          </footer>
+        </article>
       </div>
     </div>
   </div>
 </template>
 
 <script setup>
-import { ref, watch } from 'vue';
+import { ref, computed, watch, onMounted } from 'vue';
+import { iconSvg } from '../utils/icons.js';
 
 defineEmits(['close']);
 
 const currentPage = ref('intro');
 const contentEl   = ref(null);
+const closeBtn    = ref(null);
+onMounted(() => closeBtn.value?.focus());
 
 watch(currentPage, () => {
   if (contentEl.value) contentEl.value.scrollTop = 0;
 });
 
+const pageIndex = computed(() => pages.findIndex(p => p.id === currentPage.value));
+const prevPage  = computed(() => pages[pageIndex.value - 1] ?? null);
+const nextPage  = computed(() => pages[pageIndex.value + 1] ?? null);
+
 const pages = [
   {
     id: 'intro',
-    icon: '🏛️',
+    icon: 'help',
     title: 'Introducción',
     content: `
       <h2>Bienvenido a Hispania 210</h2>
@@ -65,26 +78,22 @@ const pages = [
       <h3>Conceptos clave</h3>
       <div class="help-cards">
         <div class="help-card">
-          <span class="hc-icon">🗺️</span>
           <div><strong>Mapa hexagonal</strong><br>El mundo está dividido en hexágonos. Cada uno tiene un tipo de terreno con propiedades únicas.</div>
         </div>
         <div class="help-card">
-          <span class="hc-icon">⏱️</span>
-          <div><strong>Turnos de 10 min</strong><br>El juego avanza automáticamente. No es necesario estar conectado todo el tiempo.</div>
+          <div><strong>Turnos de 10 minutos</strong><br>El juego avanza automáticamente. No es necesario estar conectado todo el tiempo.</div>
         </div>
         <div class="help-card">
-          <span class="hc-icon">⚔️</span>
-          <div><strong>Temporadas</strong><br>Solo se puede combatir entre las 12:00 y las 00:00 (España). El invierno es tiempo de construcción.</div>
+          <div><strong>Campaña y tregua</strong><br>Solo se puede combatir entre las 12:00 y las 00:00, hora de España. El resto del día es tregua, tiempo de construir.</div>
         </div>
         <div class="help-card">
-          <span class="hc-icon">👑</span>
           <div><strong>Tu capital</strong><br>El primer territorio que colonices será tu capital. No puede ser conquistada directamente.</div>
         </div>
       </div>
 
       <h3>Primeros pasos</h3>
       <ol>
-        <li>Coloniza tu primer hexágono — se convierte en tu capital automáticamente.</li>
+        <li>Coloniza tu primer hexágono: se convierte en tu capital automáticamente.</li>
         <li>Expande a los hexágonos adyacentes para ganar población y recursos.</li>
         <li>Recluta tu primer ejército desde la capital.</li>
         <li>Crea una comarca (señorío) para organizar tu territorio.</li>
@@ -94,7 +103,7 @@ const pages = [
   },
   {
     id: 'mapa',
-    icon: '🗺️',
+    icon: 'map',
     title: 'El mapa',
     content: `
       <h2>El mapa hexagonal</h2>
@@ -102,37 +111,37 @@ const pages = [
 
       <h3>Tipos de terreno</h3>
       <table class="help-table">
-        <thead><tr><th>Terreno</th><th>Movimiento</th><th>Stamina/hex</th><th>Notas</th></tr></thead>
+        <thead><tr><th>Terreno</th><th>Movimiento</th><th>Estamina por casilla</th><th>Notas</th></tr></thead>
         <tbody>
-          <tr><td>🟨 Llanura / Cultivo / Costa</td><td>Normal</td><td>2</td><td>Ideal para colonizar</td></tr>
-          <tr><td>🟫 Cerros / Bosque / Colinas</td><td>Lento (×3)</td><td>6</td><td>Buen terreno defensivo</td></tr>
-          <tr><td>🟦 Pantano</td><td>Muy lento (×5)</td><td>10</td><td>Difícil de atravesar</td></tr>
-          <tr><td>⛰️ Alta Montaña</td><td>Extremo (×10)</td><td>20</td><td>Casi infranqueable</td></tr>
-          <tr><td>🔵 Río / Mar</td><td>Bloqueado</td><td>—</td><td>Solo cruzable por puentes o flotas</td></tr>
+          <tr><td>Llanura, cultivo, costa</td><td>Normal</td><td>2</td><td>Ideal para colonizar</td></tr>
+          <tr><td>Cerros, bosque, colinas</td><td>Lento (×3)</td><td>6</td><td>Buen terreno defensivo</td></tr>
+          <tr><td>Pantano</td><td>Muy lento (×5)</td><td>10</td><td>Difícil de atravesar</td></tr>
+          <tr><td>Alta montaña</td><td>Extremo (×10)</td><td>20</td><td>Casi infranqueable</td></tr>
+          <tr><td>Río, mar</td><td>Bloqueado</td><td>—</td><td>Solo cruzable por puentes o flotas</td></tr>
         </tbody>
       </table>
 
       <h3>Navegación</h3>
       <ul>
-        <li><strong>Rueda del ratón</strong> — zoom</li>
-        <li><strong>Clic izquierdo + arrastrar</strong> — mover el mapa</li>
-        <li><strong>Clic en un hexágono</strong> — ver detalles del territorio</li>
-        <li><strong>Barra de búsqueda</strong> — ir a un hexágono por coordenadas H3</li>
+        <li><strong>Rueda del ratón:</strong> acercar y alejar</li>
+        <li><strong>Clic y arrastrar:</strong> mover el mapa</li>
+        <li><strong>Clic en un hexágono:</strong> ver los detalles del territorio</li>
+        <li><strong>Barra de búsqueda:</strong> ir a un hexágono por sus coordenadas</li>
       </ul>
 
       <h3>Iconos en el mapa</h3>
       <div class="help-cards">
-        <div class="help-card"><span class="hc-icon">👑</span><div><strong>Corona</strong> — Capital de un jugador</div></div>
-        <div class="help-card"><span class="hc-icon">🔵</span><div><strong>Círculo redondo</strong> — Ejército en campo</div></div>
-        <div class="help-card"><span class="hc-icon">🟦</span><div><strong>Cuadrado</strong> — Guarnición acuartelada</div></div>
-        <div class="help-card"><span class="hc-icon">🔨</span><div><strong>Martillo</strong> — Edificio en construcción</div></div>
-        <div class="help-card"><span class="hc-icon">👁️</span><div><strong>Ojo</strong> — Trabajador explorador</div></div>
+        <div class="help-card"><div><strong>Corona</strong><br>Capital de un jugador</div></div>
+        <div class="help-card"><div><strong>Insignia redonda</strong><br>Ejército en campaña</div></div>
+        <div class="help-card"><div><strong>Insignia cuadrada</strong><br>Guarnición acuartelada</div></div>
+        <div class="help-card"><div><strong>Martillo</strong><br>Edificio en construcción</div></div>
+        <div class="help-card"><div><strong>Ojo</strong><br>Trabajador explorador</div></div>
       </div>
     `
   },
   {
     id: 'territorios',
-    icon: '🏰',
+    icon: 'garrison',
     title: 'Territorios',
     content: `
       <h2>Territorios y colonización</h2>
@@ -149,22 +158,22 @@ const pages = [
       <table class="help-table">
         <thead><tr><th>Edificio</th><th>Efecto</th></tr></thead>
         <tbody>
-          <tr><td>🌾 Granja</td><td>Aumenta producción de comida</td></tr>
-          <tr><td>⚒️ Cuartel</td><td>Permite reclutar tropas fuera de la capital</td></tr>
-          <tr><td>🏪 Mercado</td><td>Aumenta ingresos de oro</td></tr>
-          <tr><td>🏛️ Templo</td><td>Aumenta la felicidad de la comarca</td></tr>
-          <tr><td>🏰 Muralla</td><td>Bonus defensivo a ejércitos guarnicionados</td></tr>
+          <tr><td>Granja</td><td>Aumenta producción de comida</td></tr>
+          <tr><td>Cuartel</td><td>Permite reclutar tropas fuera de la capital</td></tr>
+          <tr><td>Mercado</td><td>+15% de recaudación en la comarca y +3% de cosecha</td></tr>
+          <tr><td>Templo</td><td>Aumenta la felicidad de la comarca</td></tr>
+          <tr><td>Muralla</td><td>Bonus defensivo a ejércitos guarnicionados</td></tr>
         </tbody>
       </table>
 
       <h3>Población y felicidad</h3>
-      <p>Cada feudo tiene una <strong>población</strong> que crece lentamente y produce recursos. La <strong>felicidad</strong> (0-100) determina cuánto rinde ese feudo y el riesgo de rebelión.</p>
-      <div class="help-tip">💡 Mantén los impuestos bajos y las reservas de comida altas para tener una población feliz.</div>
+      <p>Cada feudo tiene una <strong>población</strong> que crece lentamente y produce recursos. La <strong>felicidad</strong> (0–100) determina cuánto rinde ese feudo y el riesgo de rebelión.</p>
+      <div class="help-tip">Mantén los impuestos bajos y las reservas de comida altas para tener una población feliz.</div>
     `
   },
   {
     id: 'ejercitos',
-    icon: '⚔️',
+    icon: 'troops',
     title: 'Ejércitos',
     content: `
       <h2>Ejércitos y movimiento</h2>
@@ -178,19 +187,19 @@ const pages = [
       <table class="help-table">
         <thead><tr><th>Clase</th><th>Velocidad</th><th>Ejemplos</th></tr></thead>
         <tbody>
-          <tr><td>Caballería ligera</td><td>6–7 hex/turno</td><td>Caballería Numida, Jinetes con Lanza</td></tr>
-          <tr><td>Caballería pesada</td><td>4 hex/turno</td><td>Jinetes de Élite, Caballería Hispana</td></tr>
-          <tr><td>Infantería ligera</td><td>3–5 hex/turno</td><td>Caetrati, Hastati</td></tr>
-          <tr><td>Infantería pesada</td><td>2–4 hex/turno</td><td>Triarii, Lanceros del Norte</td></tr>
-          <tr><td>Asedio</td><td>1 hex/turno</td><td>Ariete, Onagro</td></tr>
+          <tr><td>Caballería ligera</td><td>6–7 casillas/turno</td><td>Caballería Numida, Jinetes con Lanza</td></tr>
+          <tr><td>Caballería pesada</td><td>4 casillas/turno</td><td>Jinetes de Élite, Caballería Hispana</td></tr>
+          <tr><td>Infantería ligera</td><td>3–5 casillas/turno</td><td>Caetrati, Hastati</td></tr>
+          <tr><td>Infantería pesada</td><td>2–4 casillas/turno</td><td>Triarii, Lanceros del Norte</td></tr>
+          <tr><td>Asedio</td><td>1 casilla/turno</td><td>Ariete, Onagro</td></tr>
         </tbody>
       </table>
 
-      <h3>Stamina y fatiga</h3>
-      <p>Cada unidad tiene <strong>100 puntos de stamina</strong>. Moverse consume stamina según el terreno. Si llega a 0, la unidad entra en <em>force_rest</em> y el ejército no puede moverse hasta recuperar al menos 25.</p>
+      <h3>Estamina y fatiga</h3>
+      <p>Cada unidad tiene <strong>100 puntos de estamina</strong>. Moverse consume estamina según el terreno. Si llega a 0, la unidad entra en <em>descanso forzoso</em> y el ejército no puede moverse hasta recuperar al menos 25.</p>
       <ul>
-        <li>Recuperación: <strong>+4 stamina/turno</strong> cuando el ejército no se mueve.</li>
-        <li>La <strong>caballería</strong> consume la mitad de stamina en terreno abierto (llanura, costa).</li>
+        <li>Recuperación: <strong>+4 de estamina por turno</strong> cuando el ejército no se mueve.</li>
+        <li>La <strong>caballería</strong> consume la mitad de estamina en terreno abierto (llanura, costa).</li>
         <li>En bosque, montaña y pantano, todos pagan el coste completo.</li>
       </ul>
 
@@ -200,30 +209,30 @@ const pages = [
   },
   {
     id: 'combate',
-    icon: '🛡️',
+    icon: 'attack',
     title: 'Combate',
     content: `
       <h2>Sistema de combate</h2>
 
       <h3>Cómo atacar</h3>
-      <p>Mueve tu ejército al mismo hexágono que un ejército enemigo. Aparecerá el botón <em>Atacar</em> en el panel de tropas. El combate es <strong>manual</strong> — solo ocurre cuando tú pulsas atacar.</p>
+      <p>Mueve tu ejército al mismo hexágono que un ejército enemigo. Aparecerá el botón <em>Atacar</em> en el panel de tropas. El combate es <strong>manual</strong>: solo ocurre cuando tú pulsas atacar.</p>
 
-      <div class="help-tip">⚔️ Solo puedes atacar durante la <strong>Temporada de Campaña</strong> (12:00–00:00 hora española).</div>
+      <div class="help-tip">Solo puedes atacar durante la <strong>campaña</strong> (de 12:00 a 00:00, hora de España).</div>
 
       <h3>Resolución de batalla</h3>
       <ol>
         <li>Se calcula el <strong>Poder de Combate (PC)</strong> de cada ejército:<br>
-          <code>PC = Σ (cantidad × ataque × terreno × contador × moral × stamina)</code></li>
+          <code>PC = Σ (cantidad × ataque × terreno × contador × moral × estamina)</code></li>
         <li>El defensor recibe un <strong>+10% de bonus defensivo</strong>.</li>
         <li>Se calcula el ratio R = PC_mayor / PC_menor:<br>
-          — R &lt; 1.1 → <strong>Empate</strong>: ambos pierden 5–10%, nadie retrocede.<br>
-          — R ≥ 1.1 → <strong>Victoria</strong>: ganador pierde 0–10%, perdedor 5–20% y huye.</li>
+          Si R &lt; 1,1 hay <strong>empate</strong>: ambos pierden un 5–10% y nadie retrocede.<br>
+          Si R ≥ 1,1 hay <strong>victoria</strong>: el ganador pierde un 0–10% y el perdedor un 5–20% y huye.</li>
         <li>El perdedor huye al hex adyacente más cercano sin enemigos. Si no hay salida, el ejército es destruido.</li>
         <li>El ganador saquea entre 25% y 75% de las provisiones del perdedor.</li>
       </ol>
 
-      <h3>Counters de unidades</h3>
-      <p>Algunas unidades tienen ventaja contra otras. Un buen counter puede multiplicar tu poder de combate efectivo. Revisa las estadísticas de cada unidad en el panel de reclutamiento.</p>
+      <h3>Ventajas entre unidades</h3>
+      <p>Algunas unidades tienen ventaja contra otras. Elegir bien contra quién luchas puede multiplicar tu poder de combate efectivo. Revisa las estadísticas de cada unidad en el panel de reclutamiento.</p>
 
       <h3>Conquista de territorio</h3>
       <p>Al vencer en combate en un hexágono enemigo, el territorio pasa a ser tuyo. La comarca del propietario anterior acumula <strong>resistencia</strong> — cuanta más resistencia, mayor riesgo de rebelión futura.</p>
@@ -231,27 +240,26 @@ const pages = [
   },
   {
     id: 'economia',
-    icon: '💰',
+    icon: 'economy',
     title: 'Economía',
     content: `
       <h2>Economía e impuestos</h2>
 
       <h3>Recursos</h3>
       <div class="help-cards">
-        <div class="help-card"><span class="hc-icon">💰</span><div><strong>Oro</strong> — Moneda principal. Se usa para reclutar, construir y pagar soldadas.</div></div>
-        <div class="help-card"><span class="hc-icon">🌾</span><div><strong>Comida</strong> — Alimenta a tu población y ejércitos. Sin comida hay hambruna y desertores.</div></div>
-        <div class="help-card"><span class="hc-icon">👥</span><div><strong>Población</strong> — Determina cuántos reclutas tienes y cuánto produce cada feudo.</div></div>
+        <div class="help-card"><div><strong>Oro</strong><br>La moneda principal. Se usa para reclutar, construir y pagar soldadas.</div></div>
+        <div class="help-card"><div><strong>Comida</strong><br>Alimenta a tu población y a tus ejércitos. Sin comida hay hambruna y deserciones.</div></div>
+        <div class="help-card"><div><strong>Población</strong><br>Determina cuántos reclutas tienes y cuánto produce cada feudo.</div></div>
       </div>
 
       <h3>Impuestos</h3>
-      <p>Puedes ajustar el impuesto de cada <strong>comarca</strong> de forma independiente (1%–15%) o aplicar un impuesto global.</p>
+      <p>Puedes ajustar el impuesto de cada <strong>comarca</strong> por separado (del 1% al 15%) o emitir un edicto fiscal que fija la misma tasa para todo el reino. Se recauda el <strong>día 10 de cada mes</strong>.</p>
       <table class="help-table">
-        <thead><tr><th>Tasa</th><th>Efecto en felicidad</th></tr></thead>
+        <thead><tr><th>Tasa</th><th>Efecto en la felicidad</th></tr></thead>
         <tbody>
-          <tr><td>Exenta (0%)</td><td class="positive">+8/turno ✦</td></tr>
-          <tr><td>1%–5%</td><td class="positive">+4/turno</td></tr>
-          <tr><td>6%–10%</td><td>Neutral</td></tr>
-          <tr><td>11%–15%</td><td class="negative">−4/turno</td></tr>
+          <tr><td>1%–5%</td><td class="positive">+4 al mes</td></tr>
+          <tr><td>6%–10%</td><td>Sin cambio</td></tr>
+          <tr><td>11%–15%</td><td class="negative">−4 al mes</td></tr>
         </tbody>
       </table>
 
@@ -264,7 +272,7 @@ const pages = [
   },
   {
     id: 'comarcas',
-    icon: '🏘️',
+    icon: 'realm',
     title: 'Comarcas',
     content: `
       <h2>Comarcas y señoríos</h2>
@@ -281,60 +289,61 @@ const pages = [
       </ul>
 
       <h3>Rebeliones</h3>
-      <p>Si la resistencia de una comarca alcanza 100, o si la felicidad cae por debajo de 10, puede producirse una rebelión durante la <strong>temporada de campaña</strong>:</p>
+      <p>Si la resistencia de una comarca alcanza 100, o si la felicidad cae por debajo de 10, puede producirse una rebelión durante la <strong>campaña</strong>:</p>
       <ol>
         <li>Algunos feudos se liberan del control del jugador.</li>
         <li>Aparece un ejército rebelde ("Rebeldes") que intentará recuperar el territorio.</li>
         <li>Si derrota a los rebeldes, puede generar hasta 2 ejércitos por ciclo.</li>
       </ol>
-      <div class="help-tip">💡 Las rebeliones <strong>no ocurren en invierno</strong>. Úsalo para asentar conquistas recientes.</div>
+      <div class="help-tip">Las rebeliones <strong>no ocurren durante la tregua</strong> (de 00:00 a 12:00). Aprovéchala para asentar las conquistas recientes.</div>
 
-      <h3>Exención fiscal</h3>
-      <p>Puedes eximir una comarca de impuestos. Los habitantes pagan 0% y reciben el doble de bonus de felicidad. Útil para calmar comarcas con resistencia alta.</p>
+      <h3>Territorios sin comarca</h3>
+      <p>Los feudos que no pertenecen a ninguna comarca no pagan impuestos, pero su felicidad depende de la tasa del último edicto fiscal del reino.</p>
     `
   },
   {
     id: 'temporadas',
-    icon: '🌡️',
-    title: 'Temporadas',
+    icon: 'calendar',
+    title: 'Tiempo y campaña',
     content: `
-      <h2>Sistema de temporadas</h2>
-      <p>El calendario del juego sigue el reloj real de España. Un día real equivale a un año de juego.</p>
+      <h2>El tiempo en el juego</h2>
+      <p>El juego tiene dos relojes distintos: la <strong>fecha del juego</strong>, que marca la economía, y la <strong>campaña</strong>, que marca cuándo se puede guerrear.</p>
+
+      <h3>La fecha del juego</h3>
+      <p>Cada turno es <strong>un día</strong> del calendario del juego. Se procesa un turno cada <strong>10 minutos</strong>, en los minutos :00, :10, :20, :30, :40 y :50 de cada hora, así que un día real son 144 días de juego y un año pasa en unos dos días y medio reales.</p>
+      <p>De la fecha dependen la recaudación y el diezmo (el <strong>día 10 de cada mes</strong>), las dos cosechas del año (primavera y verano) y la edad de tu familia. La fecha aparece en la barra superior.</p>
+
+      <h3>Campaña y tregua</h3>
+      <p>La guerra no sigue la fecha del juego sino la <strong>hora real de España</strong>. La barra superior indica en todo momento si es campaña o tregua y cuánto falta para el cambio.</p>
 
       <div class="season-blocks">
         <div class="season-block campaign">
-          <div class="sb-header">⚔️ Campaña — Abril a Septiembre</div>
-          <div class="sb-time">12:00 – 00:00 hora española</div>
+          <div class="sb-header">Campaña</div>
+          <div class="sb-time">De 12:00 a 00:00, hora de España</div>
           <ul>
-            <li class="ok">✅ Atacar ejércitos enemigos</li>
-            <li class="ok">✅ Conquistar territorios</li>
-            <li class="ok">✅ Construir y reclutar</li>
-            <li class="warn">⚠️ Riesgo de rebeliones</li>
+            <li class="ok">Atacar ejércitos enemigos</li>
+            <li class="ok">Conquistar territorios</li>
+            <li class="ok">Construir y reclutar</li>
+            <li class="warn">Riesgo de rebeliones</li>
           </ul>
         </div>
         <div class="season-block winter">
-          <div class="sb-header">❄️ Invierno — Octubre a Marzo</div>
-          <div class="sb-time">00:00 – 12:00 hora española</div>
+          <div class="sb-header">Tregua</div>
+          <div class="sb-time">De 00:00 a 12:00, hora de España</div>
           <ul>
-            <li class="no">❌ Sin combate</li>
-            <li class="no">❌ Sin rebeliones</li>
-            <li class="ok">✅ Construir y reclutar</li>
-            <li class="ok">✅ Mover ejércitos</li>
+            <li class="no">Sin combate</li>
+            <li class="no">Sin rebeliones</li>
+            <li class="ok">Construir y reclutar</li>
+            <li class="ok">Mover ejércitos</li>
           </ul>
         </div>
       </div>
 
-      <h3>El mes actual</h3>
-      <p>El mes de juego se muestra en el panel lateral izquierdo. Cada mes real dura <strong>2 horas</strong>. Los meses de campaña van de abril a septiembre y coinciden con las horas activas del día.</p>
-
-      <h3>Los turnos</h3>
-      <p>El juego procesa un turno cada <strong>10 minutos</strong>, alineado exactamente a los minutos :00, :10, :20, :30, :40 y :50 de cada hora. No hay deriva — siempre es predecible cuándo ocurrirá el siguiente turno.</p>
-
-      <h3>Estrategia estacional</h3>
+      <h3>Cómo aprovecharlo</h3>
       <ul>
-        <li>Usa el <strong>invierno</strong> para construir cuarteles, consolidar conquistas y asentar comarcas recién tomadas.</li>
-        <li>La resistencia sigue acumulándose en invierno, pero la rebelión se congela hasta abril.</li>
-        <li>Planifica tus campañas militares para tener ejércitos bien descansados al inicio de abril.</li>
+        <li>Usa la <strong>tregua</strong> para construir cuarteles, consolidar conquistas y asentar comarcas recién tomadas.</li>
+        <li>La resistencia sigue acumulándose durante la tregua, pero ninguna rebelión estalla hasta que empieza la campaña a las 12:00.</li>
+        <li>Mueve y deja descansar a tus ejércitos por la mañana para llegar a mediodía con la estamina llena.</li>
       </ul>
     `
   }
@@ -342,304 +351,218 @@ const pages = [
 </script>
 
 <style scoped>
-.help-overlay {
+.hlp-overlay {
   position: fixed;
   inset: 0;
   z-index: 9000;
-  background: rgba(0,0,0,0.55);
   display: flex;
   align-items: center;
   justify-content: center;
   padding: 24px;
+  background: rgba(20, 15, 11, 0.7);
 }
-
-.help-panel {
-  background: #16120a;
-  border: 1px solid rgba(201,168,76,0.3);
-  border-radius: 8px;
-  width: 100%;
-  max-width: 1100px;
-  height: 90vh;
+.hlp {
   display: flex;
   flex-direction: column;
-  box-shadow: 0 16px 60px rgba(0,0,0,0.7);
+  width: 100%;
+  max-width: 1080px;
+  height: min(90vh, 900px);
+  background: var(--umbra);
+  border: 1px solid var(--umbra-line);
+  border-radius: 4px;
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.6);
   overflow: hidden;
+  font-family: var(--font-text);
+  color: var(--bone);
 }
 
-/* Header */
-.help-header {
+.hlp-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 14px 20px;
-  background: #1c1710;
-  border-bottom: 1px solid rgba(201,168,76,0.2);
+  padding: 16px 22px;
+  border-bottom: 1px solid var(--umbra-line);
   flex-shrink: 0;
 }
-
-.help-title {
-  font-family: 'Cinzel', 'Georgia', serif;
-  font-size: 0.95rem;
-  color: #b8863b;
-  letter-spacing: 1px;
-}
-
-.help-close {
+.hlp-title { margin: 0; font-family: var(--font-display); font-size: 1.35rem; font-weight: 600; color: var(--bone); }
+.hlp-close {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
   background: none;
-  border: none;
-  color: #5a4a30;
-  font-size: 1rem;
+  border: 1px solid var(--umbra-line);
+  border-radius: 3px;
+  color: var(--stone);
   cursor: pointer;
-  padding: 4px 8px;
-  border-radius: 4px;
-  transition: color 0.15s, background 0.15s;
 }
-.help-close:hover { color: #b8863b; background: rgba(201,168,76,0.08); }
+.hlp-close:hover { color: var(--bone); border-color: var(--bronze); }
 
-/* Body */
-.help-body {
-  display: flex;
-  flex: 1;
-  overflow: hidden;
-}
+.hlp-body { display: flex; flex: 1; min-height: 0; }
 
-/* Nav */
-.help-nav {
-  width: 200px;
+/* Chapters */
+.hlp-nav {
+  width: 220px;
   flex-shrink: 0;
-  background: #110e07;
-  border-right: 1px solid rgba(201,168,76,0.15);
+  padding: 12px 0;
+  background: var(--umbra-deep);
+  border-right: 1px solid var(--umbra-line);
   overflow-y: auto;
-  padding: 8px 0;
 }
-
-.help-nav-item {
+.hlp-nav-item {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 12px;
   width: 100%;
-  padding: 12px 16px;
+  padding: 11px 20px;
   background: none;
-  border: none;
-  color: #8a7a58;
-  font-family: 'Alegreya Sans', 'Segoe UI', sans-serif;
-  font-size: 0.88rem;
+  border: 0;
+  border-left: 3px solid transparent;
+  font-family: var(--font-text);
+  font-size: 1rem;
+  color: var(--stone);
   text-align: left;
   cursor: pointer;
-  transition: background 0.15s, color 0.15s;
-  border-left: 3px solid transparent;
 }
+.hlp-nav-item > span { color: inherit; }
+.hlp-nav-icon { display: inline-flex; flex-shrink: 0; }
+.hlp-nav-item:hover { color: var(--bone); background: rgba(58, 46, 36, 0.5); }
+.hlp-nav-item.active { color: var(--bone); font-weight: 700; background: var(--umbra); border-left-color: var(--bronze); }
+.hlp-nav-item.active .hlp-nav-icon { color: var(--bronze-light); }
 
-.help-nav-item:hover {
-  background: rgba(201,168,76,0.06);
-  color: #b8863b;
+/* Reading column */
+.hlp-content { flex: 1; overflow-y: auto; padding: 36px 48px 28px; }
+.hlp-page { max-width: 68ch; font-size: 1.04rem; line-height: 1.65; color: var(--bone); }
+
+.hlp-page :deep(h2) {
+  margin: 0 0 18px;
+  font-family: var(--font-display);
+  font-size: 1.6rem;
+  font-weight: 600;
+  line-height: 1.25;
+  color: var(--bone);
 }
-
-.help-nav-item.active {
-  background: rgba(201,168,76,0.1);
-  color: #f4e8a0;
-  border-left-color: #b8863b;
+.hlp-page :deep(h3) {
+  margin: 30px 0 8px;
+  font-family: var(--font-text);
+  font-size: 1.12rem;
+  font-weight: 700;
+  color: var(--bronze-light);
 }
-
-.help-nav-icon { font-size: 1rem; flex-shrink: 0; }
-.help-nav-label { font-size: 0.8rem; }
-
-/* Content */
-.help-content {
-  flex: 1;
-  overflow-y: auto;
-  padding: 36px 48px;
-  font-family: 'Alegreya Sans', 'Segoe UI', sans-serif;
-  font-size: 1rem;
-  line-height: 1.8;
-  color: #c8b87a;
-}
-
-/* Page content styles */
-.help-content :deep(h2) {
-  font-family: 'Cinzel', 'Georgia', serif;
-  font-size: 1.3rem;
-  color: #f4e8a0;
-  margin-bottom: 16px;
-  padding-bottom: 10px;
-  border-bottom: 1px solid rgba(201,168,76,0.2);
-}
-
-.help-content :deep(h3) {
-  font-family: 'Cinzel', 'Georgia', serif;
-  font-size: 0.95rem;
-  color: #b8863b;
-  margin: 24px 0 10px;
-  letter-spacing: 0.5px;
-}
-
-.help-content :deep(p) {
-  margin-bottom: 12px;
-  color: #b0a07a;
-}
-
-.help-content :deep(ul), .help-content :deep(ol) {
-  padding-left: 20px;
-  margin-bottom: 14px;
-  color: #b0a07a;
-}
-
-.help-content :deep(li) { margin-bottom: 5px; }
-
-.help-content :deep(strong) { color: #e8d48a; }
-
-.help-content :deep(code) {
-  background: rgba(201,168,76,0.08);
-  border: 1px solid rgba(201,168,76,0.2);
+.hlp-page :deep(p) { margin: 0 0 12px; color: var(--bone); }
+.hlp-page :deep(ul), .hlp-page :deep(ol) { margin: 0 0 14px; padding-left: 22px; color: var(--bone); }
+.hlp-page :deep(li) { margin-bottom: 6px; }
+.hlp-page :deep(li::marker) { color: var(--bronze); }
+.hlp-page :deep(strong) { color: var(--bone); font-weight: 700; }
+.hlp-page :deep(em) { color: var(--bone); }
+.hlp-page :deep(code) {
+  display: inline-block;
+  margin: 4px 0;
+  padding: 2px 8px;
+  background: var(--umbra-deep);
+  border: 1px solid var(--umbra-line);
   border-radius: 3px;
-  padding: 1px 6px;
-  font-size: 0.85rem;
-  color: #f4e8a0;
-  font-family: monospace;
+  font-family: var(--font-text);
+  font-size: 0.95rem;
+  color: var(--bone);
 }
 
-/* Table */
-.help-content :deep(.help-table) {
-  width: 100%;
-  border-collapse: collapse;
-  margin: 12px 0 20px;
-  font-size: 0.85rem;
-}
-
-.help-content :deep(.help-table th) {
-  background: rgba(201,168,76,0.1);
-  color: #b8863b;
+.hlp-page :deep(.help-table) { width: 100%; margin: 10px 0 22px; border-collapse: collapse; font-size: 0.95rem; }
+.hlp-page :deep(.help-table th) {
   padding: 8px 12px;
   text-align: left;
-  font-family: 'Cinzel', serif;
-  font-size: 0.75rem;
-  letter-spacing: 0.5px;
-  border-bottom: 1px solid rgba(201,168,76,0.2);
+  font-weight: 500;
+  color: var(--stone);
+  border-bottom: 1px solid var(--umbra-line);
+}
+.hlp-page :deep(.help-table td) { padding: 9px 12px; border-bottom: 1px solid rgba(90, 72, 56, 0.45); }
+.hlp-page :deep(.help-table tr:last-child td) { border-bottom: 0; }
+.hlp-page :deep(.positive) { color: var(--verdigris-text); font-weight: 700; }
+.hlp-page :deep(.negative) { color: var(--minium-text); font-weight: 700; }
+
+.hlp-page :deep(.help-cards) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin: 12px 0 22px; }
+.hlp-page :deep(.help-card) {
+  padding: 12px 14px;
+  background: var(--umbra-deep);
+  border: 1px solid var(--umbra-line);
+  border-radius: 4px;
+  font-size: 0.95rem;
+  line-height: 1.5;
 }
 
-.help-content :deep(.help-table td) {
-  padding: 8px 12px;
-  color: #b0a07a;
-  border-bottom: 1px solid rgba(201,168,76,0.08);
-}
-
-.help-content :deep(.help-table tr:hover td) {
-  background: rgba(201,168,76,0.04);
-}
-
-.help-content :deep(.positive) { color: #7cc0ac; }
-.help-content :deep(.negative) { color: #e07a63; }
-
-/* Cards */
-.help-content :deep(.help-cards) {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 10px;
-  margin: 12px 0 20px;
-}
-
-.help-content :deep(.help-card) {
-  display: flex;
-  gap: 10px;
-  align-items: flex-start;
-  background: rgba(201,168,76,0.05);
-  border: 1px solid rgba(201,168,76,0.15);
-  border-radius: 5px;
-  padding: 12px;
-  font-size: 0.83rem;
-  color: #a09070;
-}
-
-.help-content :deep(.hc-icon) { font-size: 1.4rem; flex-shrink: 0; }
-
-/* Tip */
-.help-content :deep(.help-tip) {
-  background: rgba(201,168,76,0.07);
-  border-left: 3px solid #b8863b;
+.hlp-page :deep(.help-tip) {
+  margin: 14px 0;
   padding: 10px 14px;
-  border-radius: 0 4px 4px 0;
-  font-size: 0.85rem;
-  color: #b8863b;
-  margin: 12px 0;
+  border-left: 3px solid var(--bronze);
+  background: var(--umbra-deep);
+  font-size: 0.98rem;
 }
 
-/* Season blocks */
-.help-content :deep(.season-blocks) {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 14px;
-  margin: 14px 0 20px;
+.hlp-page :deep(.season-blocks) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin: 14px 0 22px; }
+.hlp-page :deep(.season-block) { padding: 14px 16px; background: var(--umbra-deep); border: 1px solid var(--umbra-line); border-radius: 4px; }
+.hlp-page :deep(.season-block.campaign) { border-top: 3px solid var(--minium); }
+.hlp-page :deep(.season-block.winter) { border-top: 3px solid var(--stone); }
+.hlp-page :deep(.sb-header) { font-weight: 700; color: var(--bone); }
+.hlp-page :deep(.sb-time) { margin-bottom: 10px; font-size: 0.9rem; color: var(--stone); }
+.hlp-page :deep(.season-block ul) { list-style: none; margin: 0; padding: 0; }
+.hlp-page :deep(.season-block li) { position: relative; padding-left: 22px; margin-bottom: 4px; }
+.hlp-page :deep(.season-block li::before) { position: absolute; left: 0; font-weight: 700; }
+.hlp-page :deep(.ok::before)   { content: '✓'; color: var(--verdigris-text); }
+.hlp-page :deep(.no::before)   { content: '✕'; color: var(--minium-text); }
+.hlp-page :deep(.warn::before) { content: '!'; color: var(--bronze-light); left: 4px; }
+
+/* Previous / next */
+.hlp-pager {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  max-width: 68ch;
+  margin-top: 36px;
+  padding-top: 18px;
+  border-top: 1px solid var(--umbra-line);
 }
-
-.help-content :deep(.season-block) {
-  border-radius: 5px;
-  padding: 16px;
-  font-size: 0.83rem;
-}
-
-.help-content :deep(.season-block.campaign) {
-  background: rgba(180,120,20,0.1);
-  border: 1px solid rgba(201,168,76,0.3);
-}
-
-.help-content :deep(.season-block.winter) {
-  background: rgba(40,60,100,0.1);
-  border: 1px solid rgba(80,120,180,0.3);
-}
-
-.help-content :deep(.sb-header) {
-  font-family: 'Cinzel', serif;
-  font-size: 0.85rem;
-  font-weight: 700;
-  margin-bottom: 4px;
-  color: #e8d48a;
-}
-
-.help-content :deep(.season-block.winter .sb-header) { color: #90c0f0; }
-
-.help-content :deep(.sb-time) {
-  font-size: 0.75rem;
-  color: #7a6a48;
-  margin-bottom: 10px;
-  font-family: 'Alegreya Sans', 'Segoe UI', sans-serif;
-}
-
-.help-content :deep(.season-block ul) {
-  list-style: none;
-  padding: 0;
-  margin: 0;
+.hlp-pager-btn {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 2px;
+  padding: 8px 12px;
+  background: none;
+  border: 1px solid var(--umbra-line);
+  border-radius: 3px;
+  font-family: var(--font-text);
+  font-size: 1rem;
+  font-weight: 700;
+  color: var(--bronze-light);
+  text-align: left;
+  cursor: pointer;
 }
+.hlp-pager-btn:hover { border-color: var(--bronze); background: var(--umbra-light); }
+.hlp-pager-next { text-align: right; align-items: flex-end; }
+.hlp-pager-label { font-size: 0.82rem; font-weight: 400; color: var(--stone); }
 
-.help-content :deep(.ok)   { color: #7cc0ac; }
-.help-content :deep(.warn) { color: #f4c430; }
-.help-content :deep(.no)   { color: #e07a63; }
-
-/* Scrollbar */
-.help-nav::-webkit-scrollbar,
-.help-content::-webkit-scrollbar { width: 5px; }
-.help-nav::-webkit-scrollbar-track,
-.help-content::-webkit-scrollbar-track { background: transparent; }
-.help-nav::-webkit-scrollbar-thumb,
-.help-content::-webkit-scrollbar-thumb { background: rgba(201,168,76,0.2); border-radius: 3px; }
-
-/* Mobile */
-@media (max-width: 600px) {
-  .help-body { flex-direction: column; }
-  .help-nav {
-    width: 100%;
+@media (max-width: 720px) {
+  .hlp-overlay { padding: 0; }
+  .hlp { height: 100%; max-width: none; border-radius: 0; }
+  .hlp-body { flex-direction: column; }
+  .hlp-nav {
     display: flex;
+    width: 100%;
+    padding: 0 8px;
     overflow-x: auto;
-    border-right: none;
-    border-bottom: 1px solid rgba(201,168,76,0.15);
-    padding: 4px;
+    border-right: 0;
+    border-bottom: 1px solid var(--umbra-line);
+    flex-shrink: 0;
+    scrollbar-width: none;
   }
-  .help-nav-item { flex-direction: column; gap: 2px; padding: 8px 10px; border-left: none; border-bottom: 3px solid transparent; min-width: 60px; text-align: center; }
-  .help-nav-item.active { border-bottom-color: #b8863b; border-left: none; }
-  .help-content { padding: 20px 16px; }
-  .help-content :deep(.help-cards),
-  .help-content :deep(.season-blocks) { grid-template-columns: 1fr; }
+  .hlp-nav::-webkit-scrollbar { display: none; }
+  .hlp-nav-item { width: auto; padding: 12px 10px; white-space: nowrap; border-left: 0; border-bottom: 2px solid transparent; }
+  .hlp-nav-item.active { border-bottom-color: var(--bronze); background: none; }
+  .hlp-nav-icon { display: none; }
+  .hlp-content { padding: 22px 18px; }
+  .hlp-page :deep(.help-cards),
+  .hlp-page :deep(.season-blocks) { grid-template-columns: 1fr; }
+  .hlp-page :deep(.help-table) { font-size: 0.88rem; }
+  .hlp-page :deep(.help-table th), .hlp-page :deep(.help-table td) { padding: 7px 8px; }
 }
 </style>

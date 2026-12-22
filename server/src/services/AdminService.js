@@ -558,7 +558,7 @@ class AdminService {
                 season: {
                     is_campaign: spainHour >= 12,
                     spain_hour:  spainHour,
-                    label:       spainHour >= 12 ? 'Campaña' : 'Invierno',
+                    label:       spainHour >= 12 ? 'Campaña' : 'Tregua',
                 },
             });
         } catch (error) {

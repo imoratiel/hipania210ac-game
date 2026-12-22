@@ -39,6 +39,7 @@ const PATHS = {
   close:     '<path d="M6 6l12 12M18 6L6 18"/>',
   refresh:   '<path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/>',
   chevron:   '<path d="M9 5l7 7l-7 7"/>',
+  calendar:  '<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/>',
   sortAsc:   '<path d="M7 14l5-5l5 5"/>',
   sortDesc:  '<path d="M7 10l5 5l5-5"/>',
   bug:       '<rect x="8" y="7" width="8" height="12" rx="4"/><path d="M12 7V5M9 4l1.5 1.5M15 4l-1.5 1.5M4 11h4M16 11h4M4 17h4M16 17h4M12 11v8"/>',

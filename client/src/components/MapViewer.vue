@@ -87,7 +87,7 @@
       </span>
       <span class="top-bar-item">{{ formattedDate }}</span>
       <span class="top-bar-item season-badge" :class="gameSeason.isCampaign ? 'season-campaign' : 'season-winter'" :title="seasonTooltip">
-        {{ gameSeason.month }}, {{ gameSeason.isCampaign ? 'campaña' : 'invierno' }}
+        {{ gameSeason.isCampaign ? 'Campaña' : 'Tregua' }}
       </span>
       <span v-if="isTurnProcessing" class="top-bar-item turn-processing-banner">Calculando turno…</span>
       <span v-else class="top-bar-item">
@@ -278,104 +278,63 @@
     >
       <div class="panel-header">
         <h3 class="panel-title">
-          {{ activeOverlay === 'layers' ? '🗺️ Capas del Mapa' : panelTitle }}
+          {{ activeOverlay === 'layers' ? 'Mapa' : panelTitle }}
         </h3>
-        <button class="panel-close" @click="activeOverlay ? activeOverlay = null : closePanel()">✕</button>
+        <button class="panel-close" @click="activeOverlay ? activeOverlay = null : closePanel()" title="Cerrar" aria-label="Cerrar" v-html="uiIcon('close', 18)"></button>
       </div>
 
       <div class="panel-content">
         <!-- Layers Panel -->
-        <div v-if="activeOverlay === 'layers'" class="panel-section layers-panel">
-          <!-- Legend -->
-          <div class="legend-section">
-            <h4 class="section-title">📜 Leyenda de Terrenos</h4>
-            <div v-if="terrainTypes.length === 0" class="section-loading">
-              Cargando tipos de terreno...
-            </div>
-            <div v-else class="legend-items">
-              <div
-                v-for="terrain in terrainTypes"
-                :key="terrain.terrain_type_id"
-                class="legend-item"
-              >
-                <div
-                  class="legend-color-circle"
-                  :style="{ backgroundColor: terrain.color }"
-                ></div>
-                <div class="legend-info">
-                  <span class="legend-name">{{ terrain.name }}</span>
-                  <span class="legend-capacity">Máx: {{ getTerrainCapacity(terrain.name) }}</span>
-                </div>
-              </div>
-            </div>
-          </div>
+        <div v-if="activeOverlay === 'layers'" class="lyr">
+          <section class="lyr-block">
+            <h4 class="lyr-title">Capas</h4>
+            <label class="lyr-switch">
+              <span class="lyr-switch-text">
+                <span class="lyr-switch-name">Vista política</span>
+                <span class="lyr-switch-desc">Colorea cada casilla según su señor</span>
+              </span>
+              <input type="checkbox" role="switch" v-model="isPoliticalView" @change="togglePoliticalView" />
+              <span class="lyr-switch-track" aria-hidden="true"></span>
+            </label>
+            <label class="lyr-switch">
+              <span class="lyr-switch-text">
+                <span class="lyr-switch-name">Cuadrícula de casillas</span>
+                <span class="lyr-switch-desc">Dibuja el borde de cada hexágono</span>
+              </span>
+              <input type="checkbox" role="switch" v-model="showH3Layer" @change="toggleH3Layer" />
+              <span class="lyr-switch-track" aria-hidden="true"></span>
+            </label>
+          </section>
 
-          <!-- Visibility Controls -->
-          <div class="visibility-section">
-            <h4 class="section-title">👁️ Capas de Visualización</h4>
-
-            <div class="toggle-container">
-              <label class="toggle-label">
-                <input
-                  type="checkbox"
-                  v-model="isPoliticalView"
-                  @change="togglePoliticalView"
-                  class="toggle-checkbox"
-                />
-                <span class="toggle-slider"></span>
-                <span class="toggle-text">🏛️ Vista Política</span>
-              </label>
+          <section class="lyr-block">
+            <div class="lyr-row">
+              <label class="lyr-title" for="lyr-opacity">Opacidad de las casillas</label>
+              <output class="lyr-value" for="lyr-opacity">{{ hexagonOpacity }}%</output>
             </div>
-            <div class="toggle-container">
-              <label class="toggle-label">
-                <input
-                  type="checkbox"
-                  v-model="showH3Layer"
-                  @change="toggleH3Layer"
-                  class="toggle-checkbox"
-                />
-                <span class="toggle-slider"></span>
-                <span class="toggle-text">⬡ Cuadrícula H3</span>
-              </label>
-            </div>
-          </div>
+            <input id="lyr-opacity" type="range" min="0" max="100" v-model="hexagonOpacity"
+              @input="updateHexagonOpacity" class="lyr-range"
+              :style="{ '--fill': hexagonOpacity + '%' }" />
+          </section>
 
-          <!-- Transparency Slider -->
-          <div class="transparency-section">
-            <h4 class="section-title">💎 Transparencia de Capas</h4>
-            <div class="slider-container">
-              <label class="slider-label">Opacidad:</label>
-              <input
-                type="range"
-                min="0"
-                max="100"
-                v-model="hexagonOpacity"
-                @input="updateHexagonOpacity"
-                class="opacity-slider"
-              />
-              <span class="opacity-value">{{ hexagonOpacity }}%</span>
-            </div>
-          </div>
+          <section class="lyr-block">
+            <h4 class="lyr-title">Terrenos</h4>
+            <p v-if="terrainTypes.length === 0" class="lyr-note">Cargando terrenos…</p>
+            <ul v-else class="lyr-legend">
+              <li v-for="terrain in terrainTypes" :key="terrain.terrain_type_id">
+                <span class="lyr-swatch" :style="{ backgroundColor: terrain.color }"></span>
+                {{ terrain.name }}
+              </li>
+            </ul>
+          </section>
 
-          <!-- Dynamic Telemetry -->
-          <div class="telemetry-section">
-            <h4 class="section-title">📊 Telemetría en Tiempo Real</h4>
-            <div class="telemetry-grid">
-              <div class="telemetry-item">
-                <span class="telemetry-label">Zoom Actual:</span>
-                <span class="telemetry-value">{{ currentZoom }}</span>
-              </div>
-              <div class="telemetry-item">
-                <span class="telemetry-label">Resolución H3:</span>
-                <span class="telemetry-value">{{ currentResolution }}</span>
-              </div>
-              <div class="telemetry-item">
-                <span class="telemetry-label">Hexágonos Totales:</span>
-                <span class="telemetry-value">{{ hexagonCount }}</span>
-              </div>
-            </div>
-          </div>
-
+          <details class="lyr-block lyr-tech">
+            <summary>Datos técnicos</summary>
+            <dl>
+              <div><dt>Zoom</dt><dd>{{ currentZoom }}</dd></div>
+              <div><dt>Resolución H3</dt><dd>{{ currentResolution }}</dd></div>
+              <div><dt>Casillas cargadas</dt><dd>{{ Number(hexagonCount).toLocaleString('es-ES') }}</dd></div>
+            </dl>
+          </details>
         </div>
 
         <!-- Kingdom Management Panel - MOVED TO FULLSCREEN OVERLAY -->
@@ -1416,10 +1375,15 @@ const SUMMER_HARVEST_DAY = 180;
 const dayOfYear = computed(() => currentTurn.value % DAYS_PER_YEAR);
 
 // Season (campaign / winter) from the server calendar
-const gameSeason = ref({ month: 'Enero', isCampaign: false, nextTransitionMinutes: 0, nextSeason: 'Campaña' });
-const seasonTooltip = computed(() => gameSeason.value.isCampaign
-  ? 'Temporada de campaña: se puede atacar, colonizar y conquistar. Posibles rebeliones en comarcas descontentas.'
-  : 'Invierno: no se puede atacar y no hay rebeliones. Se puede colonizar, construir, reclutar y mover ejércitos.');
+const gameSeason = ref({ isCampaign: false, nextTransitionMinutes: 0, nextSeason: 'Campaña' });
+// Campaign / truce follow real Spain time (12:00–00:00 / 00:00–12:00); the game date is a separate clock
+const seasonTooltip = computed(() => {
+  const mins = gameSeason.value.nextTransitionMinutes || 0;
+  const left = mins >= 60 ? `${Math.floor(mins / 60)} h ${mins % 60} min` : `${mins} min`;
+  return gameSeason.value.isCampaign
+    ? `Campaña (de 12:00 a 00:00, hora de España): se puede atacar y conquistar, y puede haber rebeliones. La tregua empieza en ${left}.`
+    : `Tregua (de 00:00 a 12:00, hora de España): no se puede atacar y no hay rebeliones. Se puede colonizar, construir, reclutar y mover ejércitos. La campaña empieza en ${left}.`;
+});
 
 // Computed property for next harvest information
 const nextHarvestLabel = computed(() => {
@@ -1955,15 +1919,15 @@ const activePanel = ref(null); // Currently open panel: 'layers', 'market', 'not
 const pendingOrdersPanelRef = ref(null);
 const panelTitle = computed(() => {
   const titles = {
-    economy: '💰 Economía',
-    layers: '🗺️ Capas del Mapa',
+    economy: 'Economía',
+    layers: 'Mapa',
     troops: 'Tropas',
     market: 'Mercado',
-    kingdom: '🏰 Imperium',
-    messages: '📜 Mensajes',
-    notifications: '🔔 Notificaciones',
-    profile: '👤 Perfil',
-    orders: '📋 Órdenes Pendientes',
+    kingdom: 'Imperium',
+    messages: 'Mensajes',
+    notifications: 'Notificaciones',
+    profile: 'Perfil',
+    orders: 'Órdenes pendientes',
   };
   return titles[activePanel.value] || '';
 });
@@ -4847,23 +4811,6 @@ const togglePoliticalView = () => {
 };
 
 
-/**
- * Get terrain capacity by name
- * @param {string} terrainName - Name of the terrain type
- * @returns {string} Formatted capacity (e.g., "10k")
- */
-const getTerrainCapacity = (terrainName) => {
-  const capacities = {
-    'Plains': '10k',
-    'Grass': '8k',
-    'Forest': '4k',
-    'Hills': '1.5k',
-    'Swamp': '800',
-    'Desert': '500',
-    'Tundra': '500'
-  };
-  return capacities[terrainName] || '1k';
-};
 
 /**
  * Toggle legend collapsed/expanded state
@@ -8520,51 +8467,40 @@ onBeforeUnmount(() => {
 }
 
 .panel-header {
-  padding: 20px;
-  margin: -20px -20px 20px -20px; /* Extiende hasta los bordes */
-  border-bottom: 2px solid #b8863b;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  background: linear-gradient(135deg, #2a211a 0%, #0d0b09 100%);
-  box-shadow:
-    inset 0 -1px 0 rgba(184, 134, 59, 0.3),
-    0 2px 10px rgba(0, 0, 0, 0.5);
+  gap: 12px;
+  padding: 0 0 16px;
+  margin: 0 0 20px;
+  border-bottom: 1px solid var(--umbra-line);
 }
 
 .panel-title {
   margin: 0;
-  font-size: 20px;
-  color: #f2e6d0; /* Texto crema brillante */
-  font-family: var(--font-serif);
-  text-transform: uppercase;
-  letter-spacing: 1.5px;
-  text-shadow:
-    0 0 15px rgba(184, 134, 59, 0.6),
-    0 2px 3px rgba(0, 0, 0, 0.9);
-  font-weight: bold;
+  font-family: var(--font-display);
+  font-size: 1.35rem;
+  font-weight: 600;
+  color: var(--bone);
 }
 
 .panel-close {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
   background: transparent;
-  border: 2px solid var(--color-border);
-  color: var(--color-text-cream);
-  font-size: 18px;
-  font-weight: bold;
-  width: 32px;
-  height: 32px;
-  border-radius: 4px;
+  border: 1px solid var(--umbra-line);
+  border-radius: 3px;
+  color: var(--stone);
   cursor: pointer;
-  transition: all 0.3s ease;
-  display: flex;
-  align-items: center;
-  justify-content: center;
+  flex-shrink: 0;
 }
 
 .panel-close:hover {
-  background: rgba(231, 76, 60, 0.2);
-  border-color: #e74c3c;
-  color: #e74c3c;
+  color: var(--bone);
+  border-color: var(--bronze);
 }
 
 .panel-content {
@@ -8929,6 +8865,99 @@ onBeforeUnmount(() => {
 .worker-terrain { font-size: 10px; color: #60a5fa; }
 
 /* Layers Panel Sections */
+/* ── Map / layers side panel ── */
+.lyr { display: flex; flex-direction: column; gap: 26px; font-family: var(--font-text); color: var(--bone); }
+.lyr-block { display: flex; flex-direction: column; gap: 10px; }
+.lyr-title { margin: 0; font-family: var(--font-text); font-size: 1rem; font-weight: 700; color: var(--bone); }
+.lyr-row { display: flex; align-items: baseline; justify-content: space-between; }
+.lyr-value { font-weight: 700; font-variant-numeric: tabular-nums; color: var(--bone); }
+.lyr-note { margin: 0; color: var(--stone); }
+
+.lyr-switch {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 12px 14px;
+  background: var(--umbra);
+  border: 1px solid var(--umbra-line);
+  border-radius: 4px;
+  cursor: pointer;
+  position: relative;
+}
+.lyr-switch:hover { border-color: var(--bronze); }
+.lyr-switch-text { flex: 1; display: flex; flex-direction: column; }
+.lyr-switch-name { font-weight: 700; color: var(--bone); }
+.lyr-switch-desc { font-size: 0.86rem; color: var(--stone); }
+.lyr-switch input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.lyr-switch-track {
+  position: relative;
+  width: 42px;
+  height: 24px;
+  flex-shrink: 0;
+  border-radius: 12px;
+  background: var(--umbra-deep);
+  border: 1px solid var(--umbra-line);
+  transition: background 0.15s, border-color 0.15s;
+}
+.lyr-switch-track::after {
+  content: '';
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--stone);
+  transition: transform 0.15s, background 0.15s;
+}
+.lyr-switch input:checked + .lyr-switch-track { background: var(--verdigris); border-color: var(--verdigris); }
+.lyr-switch input:checked + .lyr-switch-track::after { transform: translateX(18px); background: var(--bone); }
+.lyr-switch input:focus-visible + .lyr-switch-track { outline: 2px solid var(--bronze-light); outline-offset: 2px; }
+
+.lyr-range {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 6px;
+  border-radius: 3px;
+  background: linear-gradient(to right, var(--bronze) var(--fill, 50%), var(--umbra-deep) var(--fill, 50%));
+  cursor: pointer;
+}
+.lyr-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--bone);
+  border: 2px solid var(--bronze);
+}
+.lyr-range::-moz-range-thumb {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--bone);
+  border: 2px solid var(--bronze);
+}
+.lyr-range:focus-visible { outline: 2px solid var(--bronze-light); outline-offset: 4px; }
+
+.lyr-legend {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px 16px;
+}
+.lyr-legend li { display: flex; align-items: center; gap: 10px; font-size: 0.95rem; }
+.lyr-swatch { width: 18px; height: 18px; border-radius: 3px; border: 1px solid rgba(0, 0, 0, 0.35); flex-shrink: 0; }
+
+.lyr-tech { gap: 0; border-top: 1px solid var(--umbra-line); padding-top: 14px; }
+.lyr-tech summary { cursor: pointer; color: var(--stone); font-size: 0.92rem; }
+.lyr-tech summary:hover { color: var(--bone); }
+.lyr-tech dl { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 10px 0 0; }
+.lyr-tech dt { font-size: 0.82rem; color: var(--stone); }
+.lyr-tech dd { margin: 0; font-weight: 700; font-variant-numeric: tabular-nums; }
+
 .layers-panel {
   display: flex;
   flex-direction: column;

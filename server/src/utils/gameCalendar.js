@@ -2,11 +2,14 @@
 
 /**
  * gameCalendar.js
- * Maps real-world Spain time (Europe/Madrid) to in-game seasons and months.
+ * Maps real-world Spain time (Europe/Madrid) to the combat window.
  *
- * One real day = one in-game year (48 turns × 30 min each).
- * Campaign season (combat allowed):  12:00–23:59 Madrid → April–September
- * Winter season   (no combat):       00:00–11:59 Madrid → October–March
+ * Campaign (combat and rebellions allowed): 12:00–23:59 Madrid
+ * Truce    (no combat, no rebellions):      00:00–11:59 Madrid
+ *
+ * This is independent of the game date, which advances one day per turn
+ * (see turn_engine). HOUR_TO_MONTH is a legacy label kept in the API
+ * response; the client no longer shows it to avoid two conflicting months.
  *
  * DST is handled automatically by the Europe/Madrid timezone.
  */
@@ -86,7 +89,7 @@ function getSeasonSnapshot() {
     const spainNow   = new Date(now.toLocaleString('en-US', { timeZone: 'Europe/Madrid' }));
     const minutesNow = spainNow.getHours() * 60 + spainNow.getMinutes();
     const transition = campaign
-        ? (24 * 60 - minutesNow)         // minutes until midnight (winter starts)
+        ? (24 * 60 - minutesNow)         // minutes until midnight (truce starts)
         : (12 * 60 - minutesNow);        // minutes until noon     (campaign starts)
 
     return {
@@ -94,7 +97,7 @@ function getSeasonSnapshot() {
         isCampaign: campaign,
         spainHour,
         nextTransitionMinutes: transition,
-        nextSeason: campaign ? 'Invierno' : 'Campaña',
+        nextSeason: campaign ? 'Tregua' : 'Campaña',
     };
 }
 

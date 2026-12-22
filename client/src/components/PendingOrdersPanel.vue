@@ -1,145 +1,55 @@
 <template>
-  <div class="orders-panel">
-    <div v-if="loading" class="orders-empty">Cargando órdenes...</div>
+  <div class="ord">
+    <p v-if="loading" class="ord-empty">Consultando a tus capataces…</p>
+
+    <p v-else-if="totalCount === 0" class="ord-empty">
+      No tienes obras en curso. Las construcciones, demoliciones y destrucciones de puentes que ordenes aparecerán aquí hasta que terminen.
+    </p>
 
     <template v-else>
-      <div v-if="totalCount === 0" class="orders-empty">
-        No hay órdenes pendientes.
-      </div>
-
-      <template v-else>
-        <!-- Construcciones -->
-        <section v-if="orders.constructions.length" class="orders-section">
-          <h3 class="orders-section-title">
-            <img src="/icons/barracks.png" class="orders-section-icon" draggable="false" />
-            Construcciones
-            <span class="orders-count">{{ orders.constructions.length }}</span>
-          </h3>
-          <article
-            v-for="item in orders.constructions"
-            :key="'c_' + item.h3_index"
-            class="order-card order-construct"
-          >
-            <div class="order-info">
-              <span class="order-name">{{ item.building_name }}</span>
-              <span class="order-coords" @click="emit('focusHex', item.h3_index)" title="Ir al feudo">
-                📍 {{ formatCoords(item.h3_index) }}
-              </span>
-            </div>
-            <div class="order-footer">
-              <span class="order-turns">
-                <span class="turns-icon">⏳</span>{{ item.turns_remaining }} turno{{ item.turns_remaining !== 1 ? 's' : '' }}
-              </span>
-              <button
-                class="order-cancel-btn"
-                :disabled="cancelling === 'c_' + item.h3_index"
-                @click="requestCancel('construction', item)"
-                title="Cancelar construcción"
-              >
-                {{ cancelling === 'c_' + item.h3_index ? '...' : '✕ Cancelar' }}
+      <section v-for="group in groups" :key="group.type" class="ord-group" :class="`ord-${group.type}`">
+        <h4 class="ord-group-title">{{ group.title }} <span class="ord-count">{{ group.items.length }}</span></h4>
+        <ul class="ord-list">
+          <li v-for="item in group.items" :key="group.prefix + item.h3_index" class="ord-item">
+            <div class="ord-main">
+              <span class="ord-name">{{ group.type === 'bridge' ? 'Puente' : item.building_name }}</span>
+              <button type="button" class="ord-place" @click="emit('focusHex', item.h3_index)" :title="`Ver ${formatCoords(item.h3_index)} en el mapa`">
+                <span v-html="iconSvg('locate', 14)"></span>{{ formatCoords(item.h3_index) }}
               </button>
             </div>
-          </article>
-        </section>
-
-        <!-- Demoliciones -->
-        <section v-if="orders.demolitions.length" class="orders-section">
-          <h3 class="orders-section-title">
-            <img src="/icons/castle.png" class="orders-section-icon" draggable="false" />
-            Demoliciones
-            <span class="orders-count">{{ orders.demolitions.length }}</span>
-          </h3>
-          <article
-            v-for="item in orders.demolitions"
-            :key="'d_' + item.h3_index"
-            class="order-card order-demolish"
-          >
-            <div class="order-info">
-              <span class="order-name">{{ item.building_name }}</span>
-              <span class="order-coords" @click="emit('focusHex', item.h3_index)" title="Ir al feudo">
-                📍 {{ formatCoords(item.h3_index) }}
-              </span>
-            </div>
-            <div class="order-footer">
-              <span class="order-turns">
-                <span class="turns-icon">⏳</span>{{ item.turns_remaining }} turno{{ item.turns_remaining !== 1 ? 's' : '' }}
-              </span>
-              <button
-                class="order-cancel-btn"
-                :disabled="cancelling === 'd_' + item.h3_index"
-                @click="requestCancel('demolition', item)"
-                title="Cancelar demolición"
-              >
-                {{ cancelling === 'd_' + item.h3_index ? '...' : '✕ Cancelar' }}
+            <div class="ord-side">
+              <span class="ord-eta">{{ item.turns_remaining === 1 ? 'Falta' : 'Faltan' }} <strong>{{ item.turns_remaining }}</strong> {{ item.turns_remaining === 1 ? 'día' : 'días' }}</span>
+              <button type="button" class="ord-cancel"
+                :disabled="cancelling === group.prefix + item.h3_index"
+                @click="requestCancel(group.type, item)">
+                {{ cancelling === group.prefix + item.h3_index ? 'Cancelando…' : 'Cancelar' }}
               </button>
             </div>
-          </article>
-        </section>
-
-        <!-- Destrucciones de puentes -->
-        <section v-if="orders.bridge_destructions.length" class="orders-section">
-          <h3 class="orders-section-title">
-            <img src="/icons/bridge.png" class="orders-section-icon" draggable="false" />
-            Destrucción de puentes
-            <span class="orders-count">{{ orders.bridge_destructions.length }}</span>
-          </h3>
-          <article
-            v-for="item in orders.bridge_destructions"
-            :key="'b_' + item.h3_index"
-            class="order-card order-bridge"
-          >
-            <div class="order-info">
-              <span class="order-name">Puente</span>
-              <span class="order-coords" @click="emit('focusHex', item.h3_index)" title="Ir al puente">
-                📍 {{ formatCoords(item.h3_index) }}
-              </span>
-            </div>
-            <div class="order-footer">
-              <span class="order-turns">
-                <span class="turns-icon">⏳</span>{{ item.turns_remaining }} turno{{ item.turns_remaining !== 1 ? 's' : '' }}
-              </span>
-              <button
-                class="order-cancel-btn"
-                :disabled="cancelling === 'b_' + item.h3_index"
-                @click="requestCancel('bridge', item)"
-                title="Cancelar destrucción"
-              >
-                {{ cancelling === 'b_' + item.h3_index ? '...' : '✕ Cancelar' }}
-              </button>
-            </div>
-          </article>
-        </section>
-      </template>
+          </li>
+        </ul>
+      </section>
     </template>
 
-    <!-- Confirmación de cancelación -->
+    <!-- Cancel confirmation -->
     <Teleport to="body">
-      <div v-if="confirmTarget" class="orders-confirm-backdrop" @click.self="confirmTarget = null">
-        <div class="orders-confirm-dialog">
-          <p class="orders-confirm-title">¿Cancelar orden?</p>
-          <p class="orders-confirm-body">
+      <div v-if="confirmTarget" class="ord-backdrop" @click.self="confirmTarget = null" @keydown.esc="confirmTarget = null">
+        <div class="ord-dialog" role="alertdialog" aria-modal="true" aria-labelledby="ord-dialog-title">
+          <h2 id="ord-dialog-title" class="ord-dialog-title">{{ confirmTitle }}</h2>
+          <p class="ord-dialog-body">
             <template v-if="confirmTarget.type === 'construction'">
-              Se cancelará la construcción de
-              <strong>{{ confirmTarget.item.building_name }}</strong>.<br>
-              <span class="orders-confirm-warn">El oro invertido no se recuperará.</span>
+              La obra de <strong>{{ confirmTarget.item.building_name }}</strong> se detendrá y <strong class="ord-loss">no recuperarás el oro invertido</strong>.
             </template>
             <template v-else-if="confirmTarget.type === 'demolition'">
-              Se cancelará la demolición de
-              <strong>{{ confirmTarget.item.building_name }}</strong>.
+              <strong>{{ confirmTarget.item.building_name }}</strong> seguirá en pie.
             </template>
             <template v-else>
-              Se cancelará la destrucción del puente en
-              <strong>{{ formatCoords(confirmTarget.item.h3_index) }}</strong>.
+              El puente de <strong>{{ formatCoords(confirmTarget.item.h3_index) }}</strong> seguirá en pie.
             </template>
           </p>
-          <div class="orders-confirm-actions">
-            <button class="orders-confirm-no" @click="confirmTarget = null">No, mantener</button>
-            <button
-              class="orders-confirm-yes"
-              :disabled="cancelling !== null"
-              @click="confirmCancel"
-            >
-              {{ cancelling ? '...' : 'Sí, cancelar' }}
+          <div class="ord-dialog-actions">
+            <button type="button" class="ord-btn" ref="keepBtn" @click="confirmTarget = null">Seguir con la obra</button>
+            <button type="button" class="ord-btn ord-btn-danger" :disabled="cancelling !== null" @click="confirmCancel">
+              {{ cancelling ? 'Cancelando…' : confirmVerb }}
             </button>
           </div>
         </div>
@@ -149,7 +59,8 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted } from 'vue';
+import { ref, computed, onMounted, watch, nextTick } from 'vue';
+import { iconSvg } from '../utils/icons.js';
 import { cellToLatLng } from 'h3-js';
 import { getPendingOrders, cancelBuildingConstruction, cancelBuildingDemolition, cancelBridgeDestruction } from '@/services/mapApi.js';
 
@@ -169,9 +80,32 @@ const totalCount = computed(() =>
 function formatCoords(h3_index) {
   try {
     const [lat, lng] = cellToLatLng(h3_index);
-    return `${lat.toFixed(3)}, ${lng.toFixed(3)}`;
+    return `${Math.abs(lat).toFixed(2)}° ${lat >= 0 ? 'N' : 'S'}, ${Math.abs(lng).toFixed(2)}° ${lng >= 0 ? 'E' : 'O'}`;
   } catch { return h3_index; }
 }
+
+const groups = computed(() => [
+  { type: 'construction', prefix: 'c_', title: 'Construcciones',          items: orders.value.constructions },
+  { type: 'demolition',   prefix: 'd_', title: 'Demoliciones',            items: orders.value.demolitions },
+  { type: 'bridge',       prefix: 'b_', title: 'Destrucción de puentes',  items: orders.value.bridge_destructions },
+].filter(g => g.items.length > 0));
+
+const confirmTitle = computed(() => {
+  const t = confirmTarget.value?.type;
+  if (t === 'construction') return '¿Cancelar la construcción?';
+  if (t === 'demolition')   return '¿Cancelar la demolición?';
+  return '¿Cancelar la destrucción del puente?';
+});
+const confirmVerb = computed(() => {
+  const t = confirmTarget.value?.type;
+  if (t === 'construction') return 'Cancelar la construcción';
+  if (t === 'demolition')   return 'Cancelar la demolición';
+  return 'Cancelar la destrucción';
+});
+
+// Focus the safe option when the dialog opens
+const keepBtn = ref(null);
+watch(confirmTarget, async (v) => { if (v) { await nextTick(); keepBtn.value?.focus(); } });
 
 async function load() {
   loading.value = true;
@@ -216,216 +150,103 @@ defineExpose({ load });
 </script>
 
 <style scoped>
-.orders-panel {
-  padding: 8px 6px;
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-}
+.ord { display: flex; flex-direction: column; gap: 24px; font-family: var(--font-text); color: var(--bone); }
+.ord-empty { margin: 0; padding: 16px 18px; border: 1px dashed var(--umbra-line); border-radius: 4px; color: var(--stone); line-height: 1.5; }
 
-.orders-empty {
-  text-align: center;
-  color: #9e8f78;
-  font-size: 13px;
-  padding: 24px 0;
-}
+/* Order kind colours: building = verdigris, demolition = bronze, bridge = minium */
+.ord-construction { --kind: var(--verdigris); }
+.ord-demolition   { --kind: var(--bronze); }
+.ord-bridge       { --kind: var(--minium); }
 
-.orders-section {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
+.ord-group { display: flex; flex-direction: column; gap: 10px; }
+.ord-group-title { display: flex; align-items: center; gap: 8px; margin: 0; font-family: var(--font-text); font-size: 1rem; font-weight: 700; color: var(--bone); }
+.ord-count { min-width: 22px; padding: 0 6px; border-radius: 10px; background: var(--umbra-light); color: var(--stone); font-size: 0.8rem; font-weight: 700; line-height: 20px; text-align: center; }
 
-.orders-section-title {
+.ord-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.ord-item {
   display: flex;
   align-items: center;
-  gap: 6px;
-  font-size: 12px;
-  font-weight: 700;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: #c9b87a;
-  margin: 0 0 2px 0;
-  padding-bottom: 4px;
-  border-bottom: 1px solid rgba(201,184,122,0.2);
-}
-
-.orders-section-icon {
-  width: 14px;
-  height: 14px;
-  filter: drop-shadow(0 1px 1px rgba(0,0,0,0.5));
-}
-
-.orders-count {
-  margin-left: auto;
-  background: rgba(201,184,122,0.15);
-  color: #c9b87a;
-  border-radius: 10px;
-  padding: 0 7px;
-  font-size: 11px;
-  line-height: 18px;
-}
-
-.order-card {
-  background: rgba(255,255,255,0.04);
-  border: 1px solid rgba(255,255,255,0.08);
-  border-radius: 6px;
-  padding: 8px 10px;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.order-construct { border-left: 3px solid #4a9eff; }
-.order-demolish  { border-left: 3px solid #f97316; }
-.order-bridge    { border-left: 3px solid #e07a63; }
-
-.order-info {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 8px;
-}
-
-.order-name {
-  font-size: 13px;
-  font-weight: 600;
-  color: #e8dcc8;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  max-width: 60%;
-}
-
-.order-coords {
-  font-size: 11px;
-  color: #9e8f78;
-  cursor: pointer;
-  white-space: nowrap;
-  flex-shrink: 0;
-}
-
-.order-coords:hover { color: #c9b87a; }
-
-.order-footer {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-}
-
-.order-turns {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  font-size: 12px;
-  color: #b0a080;
-}
-
-.turns-icon { font-size: 13px; }
-
-.order-cancel-btn {
-  font-size: 11px;
-  padding: 3px 8px;
+  gap: 12px;
+  padding: 10px 12px 10px 14px;
+  background: var(--umbra);
+  border: 1px solid var(--umbra-line);
+  border-left: 3px solid var(--kind);
   border-radius: 4px;
-  border: 1px solid rgba(239,68,68,0.4);
-  background: rgba(239,68,68,0.1);
-  color: #fca5a5;
+}
+.ord-main { flex: 1; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.ord-name { font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ord-place {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  align-self: flex-start;
+  padding: 0;
+  background: none;
+  border: 0;
+  font-family: var(--font-text);
+  font-size: 0.86rem;
+  color: var(--bronze-light);
   cursor: pointer;
-  transition: background 0.15s, border-color 0.15s;
 }
-
-.order-cancel-btn:hover:not(:disabled) {
-  background: rgba(239,68,68,0.25);
-  border-color: rgba(239,68,68,0.7);
+.ord-place > span { display: inline-flex; color: inherit; }
+.ord-place:hover { text-decoration: underline; }
+.ord-side { display: flex; align-items: center; gap: 12px; flex-shrink: 0; }
+.ord-eta { font-size: 0.9rem; color: var(--stone); white-space: nowrap; }
+.ord-eta strong { color: var(--bone); font-variant-numeric: tabular-nums; }
+.ord-cancel {
+  padding: 5px 10px;
+  background: transparent;
+  border: 1px solid var(--umbra-line);
+  border-radius: 3px;
+  font-family: var(--font-text);
+  font-size: 0.88rem;
+  color: var(--minium-text);
+  cursor: pointer;
 }
+.ord-cancel:hover:not(:disabled) { border-color: var(--minium); background: rgba(179, 57, 43, 0.12); }
+.ord-cancel:disabled { opacity: 0.5; cursor: progress; }
 
-.order-cancel-btn:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
-}
-
-/* ── Confirm dialog ── */
-.orders-confirm-backdrop {
+/* Dialog */
+.ord-backdrop {
   position: fixed;
   inset: 0;
-  background: rgba(0,0,0,0.55);
+  z-index: 9999;
   display: flex;
   align-items: center;
   justify-content: center;
-  z-index: 9999;
+  padding: 16px;
+  background: rgba(20, 15, 11, 0.7);
 }
-
-.orders-confirm-dialog {
-  background: #1e1810;
-  border: 1px solid rgba(201,184,122,0.35);
-  border-radius: 8px;
+.ord-dialog {
+  width: 100%;
+  max-width: 380px;
   padding: 20px 22px;
-  max-width: 300px;
-  width: 90%;
-  box-shadow: 0 8px 32px rgba(0,0,0,0.7);
+  background: var(--umbra);
+  border: 1px solid var(--umbra-line);
+  border-top: 3px solid var(--minium);
+  border-radius: 4px;
+  box-shadow: 0 16px 48px rgba(0, 0, 0, 0.6);
+  font-family: var(--font-text);
+  color: var(--bone);
 }
-
-.orders-confirm-title {
-  font-size: 15px;
+.ord-dialog-title { margin: 0 0 8px; font-family: var(--font-text); font-size: 1.1rem; font-weight: 700; color: var(--bone); }
+.ord-dialog-body { margin: 0 0 18px; line-height: 1.5; color: var(--bone); }
+.ord-dialog-body strong { font-weight: 700; }
+.ord-loss { color: var(--minium-text); }
+.ord-dialog-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+.ord-btn {
+  padding: 8px 14px;
+  background: transparent;
+  border: 1px solid var(--bronze);
+  border-radius: 3px;
+  font-family: var(--font-text);
+  font-size: 0.95rem;
   font-weight: 700;
-  color: #e8dcc8;
-  margin: 0 0 10px 0;
-}
-
-.orders-confirm-body {
-  font-size: 13px;
-  color: #b0a080;
-  margin: 0 0 16px 0;
-  line-height: 1.5;
-}
-
-.orders-confirm-body strong {
-  color: #e8dcc8;
-}
-
-.orders-confirm-warn {
-  display: inline-block;
-  margin-top: 6px;
-  color: #e2b54a;
-  font-weight: 600;
-}
-
-.orders-confirm-actions {
-  display: flex;
-  gap: 8px;
-  justify-content: flex-end;
-}
-
-.orders-confirm-no {
-  font-size: 12px;
-  padding: 5px 12px;
-  border-radius: 4px;
-  border: 1px solid rgba(255,255,255,0.15);
-  background: rgba(255,255,255,0.06);
-  color: #9e8f78;
+  color: var(--bronze-light);
   cursor: pointer;
 }
-
-.orders-confirm-no:hover { background: rgba(255,255,255,0.12); color: #e8dcc8; }
-
-.orders-confirm-yes {
-  font-size: 12px;
-  padding: 5px 12px;
-  border-radius: 4px;
-  border: 1px solid rgba(239,68,68,0.5);
-  background: rgba(239,68,68,0.15);
-  color: #fca5a5;
-  cursor: pointer;
-  font-weight: 600;
-}
-
-.orders-confirm-yes:hover:not(:disabled) {
-  background: rgba(239,68,68,0.3);
-  border-color: rgba(239,68,68,0.8);
-}
-
-.orders-confirm-yes:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
-}
+.ord-btn:hover:not(:disabled) { background: var(--umbra-light); }
+.ord-btn-danger { background: var(--minium); border-color: var(--minium); color: var(--bone); }
+.ord-btn-danger:hover:not(:disabled) { filter: brightness(1.12); }
+.ord-btn:disabled { opacity: 0.5; cursor: progress; }
 </style>
