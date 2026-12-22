@@ -174,7 +174,7 @@ Modelo actual: 19 feudos, unos 22.800 habitantes.
 
 ## 7. Territorio, comarcas y rangos
 
-- **(P1) No se puede proclamar una comarca a mano.** El rango Señorío exige `min_fiefs_required = 50`, pero `max_fiefs_limit` es `NULL` y el código usa 40 por defecto. La búsqueda de feudos contiguos se corta en 40 (`can_found = false`) y la proclamación rechaza más de 40. Verificado en `DivisionService.js:95,107,208-224` y en la BD. **Propuesta:** `max_fiefs_limit` del Señorío a 80, o un valor por defecto mayor que el mínimo.
+- **(Corregido 22-12-2026, `sql/113` + `senorioMaxFiefs`) No se podía proclamar una comarca a mano, y los bots tampoco.** El rango Señorío exige `min_fiefs_required = 50`, pero `max_fiefs_limit` es `NULL` y el código usa 40 por defecto. La búsqueda de feudos contiguos se corta en 40 (`can_found = false`) y la proclamación rechaza más de 40. Verificado en `DivisionService.js:95,107,208-224` y en la BD. **Propuesta:** `max_fiefs_limit` del Señorío a 80, o un valor por defecto mayor que el mínimo.
 - **(P1) Los bots fundan un señorío con rango 2** (`_botFoundPagus`, `:1846`) y al mes los degrada porque hacen falta 3 comarcas.
 - **(P2) Los rangos solo suben el límite de ejércitos.** Propuesta: que cada rango dé además otro beneficio, por ejemplo +5 % de impuestos o un edificio extra.
 - **(P2) Fuera de una comarca no se cobran impuestos.** Hace que proclamar sea obligatorio, y ahora mismo está roto (ver arriba).

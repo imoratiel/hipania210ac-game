@@ -13,9 +13,10 @@ const { Logger } = require('../utils/logger');
 const DivisionModel = require('../models/DivisionModel.js');
 const KingdomModel  = require('../models/KingdomModel.js');
 const MapService = require('./MapService.js');
-const { findContiguousFiefs } = require('../logic/contiguitySearch.js');
+const { findContiguousFiefs, senorioMaxFiefs } = require('../logic/contiguitySearch.js');
 const { getUniqueDivisionName } = require('../logic/NamingService.js');
 const { generateDivisionName }  = require('../logic/CulturalNameGenerator.js');
+
 
 class DivisionService {
 
@@ -92,7 +93,7 @@ class DivisionService {
             const freeFiefsSet = new Set(freeFiefs.map(f => f.h3_index));
             const terrainMap   = Object.fromEntries(freeFiefs.map(f => [f.h3_index, f.terrain_name]));
 
-            const maxLimit     = senorioRank.max_fiefs_limit ?? 40;
+            const maxLimit     = senorioMaxFiefs(senorioRank);
             const contiguous   = findContiguousFiefs(freeFiefsSet, h3_index, maxLimit);
 
             // Construir objetos con terrain para el generador de nombre
@@ -206,7 +207,7 @@ class DivisionService {
             }
 
             const minRequired = senorioRank.min_fiefs_required ?? 1;
-            const maxLimit    = senorioRank.max_fiefs_limit ?? 40;
+            const maxLimit    = senorioMaxFiefs(senorioRank);
 
             if (fiefs.length < minRequired) {
                 await client.query('ROLLBACK');

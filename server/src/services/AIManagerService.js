@@ -35,7 +35,7 @@ const CharacterNameGenerator = require('../logic/CharacterNameGenerator');
 const infrastructure = require('../logic/infrastructure');
 const CONFIG         = require('../config.js');
 const GAME_CONFIG    = require('../config/constants');
-const { findContiguousFiefs }   = require('../logic/contiguitySearch.js');
+const { findContiguousFiefs, senorioMaxFiefs } = require('../logic/contiguitySearch.js');
 const { getUniqueDivisionName } = require('../logic/NamingService.js');
 
 // ── Constantes del perfil Dummy (no hace nada, solo ocupa territorio) ────────
@@ -1794,7 +1794,7 @@ class AIManagerService {
                 return;
             }
             const minRequired = senorioRank.min_fiefs_required ?? 1;
-            const maxLimit    = senorioRank.max_fiefs_limit    ?? 40;
+            const maxLimit    = senorioMaxFiefs(senorioRank);
 
             // 3. Feudos libres (sin division_id) del jugador para el BFS
             const freeFiefs = await DivisionModel.GetPlayerFreeFiefs(client, playerId);

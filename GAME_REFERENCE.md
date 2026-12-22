@@ -177,8 +177,7 @@ Los feudos sin ejército se defienden con una milicia (`calcMilitiaPower`, ±15 
   - Conquistar la capital de un reino transfiere todas sus comarcas y feudos.
   - Conquistar la capital de una comarca transfiere la comarca entera.
 - **Comarcas (señoríos):**
-  - Para proclamar hace falta una fortaleza en la capital y feudos contiguos libres entre `min_fiefs_required` y `max_fiefs_limit` del rango 2 (por defecto 40).
-  - Con los datos actuales (mínimo 50) no se puede proclamar a mano.
+  - Para proclamar hace falta una fortaleza en la capital y entre 50 y 100 feudos contiguos libres (`min_fiefs_required` y `max_fiefs_limit` del rango 2; migración 113). Si el máximo falta, se usa el doble del mínimo.
   - La comarca fija su tasa de impuestos (1–15 %).
   - Los feudos fuera de una comarca no pagan impuestos.
 - **Rangos nobiliarios:** se recalculan el día 25 según el número de comarcas (0/3/6/9/14/20). Se sube como mucho un nivel al mes; la degradación es inmediata. Solo afectan a `army_limit` y `fleet_limit` (2/2/2/3/3/4).

@@ -96,4 +96,15 @@ function suggestDivisionName(fiefs, rankTitle) {
     return `${rankTitle} de las Tierras`;
 }
 
-module.exports = { findContiguousFiefs, suggestDivisionName };
+/**
+ * Max fiefs for a Señorío. Falls back to twice the minimum when the rank has no
+ * explicit limit, so the maximum can never be lower than the minimum (that made
+ * manual proclamation impossible: min 50 vs fallback 40).
+ */
+function senorioMaxFiefs(rank) {
+    const min = Number(rank.min_fiefs_required) || 1;
+    const max = Number(rank.max_fiefs_limit);
+    return Number.isFinite(max) && max > 0 ? Math.max(max, min) : min * 2;
+}
+
+module.exports = { findContiguousFiefs, suggestDivisionName, senorioMaxFiefs };
