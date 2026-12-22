@@ -659,13 +659,6 @@
         </div>
       </div>
 
-    <!-- Admin Panel Overlay (admin only) -->
-    <AdminPanel
-      v-if="activeOverlay === 'admin'"
-      @close="closeOverlay"
-      @go-to-hex="handleAdminGoToHex"
-    />
-
     <!-- Full-Screen Messages Overlay -->
     <div v-if="activeOverlay === 'messages'" class="game-overlay title-overlay">
       <div class="overlay-container">
@@ -1179,7 +1172,6 @@
   <ChangelogPanel v-if="showChangelog" @close="showChangelog = false" />
   <HelpPanel       v-if="showHelp"      @close="showHelp = false" />
   <BugReportPanel       v-if="showBugReport"       @close="showBugReport = false" />
-  <BugReportsAdminPanel v-if="showBugReportsAdmin" @close="showBugReportsAdmin = false" />
 
   <!-- ── Confirmación de construcción de puente ────────────────────────── -->
   <div v-if="pendingBridgeConfirm" class="bridge-confirm-backdrop" @click.self="pendingBridgeConfirm = null">
@@ -1319,7 +1311,6 @@ import NotificationsPanel from './NotificationsPanel.vue';
 import PendingOrdersPanel from './PendingOrdersPanel.vue';
 import BattleSummaryModal from './BattleSummaryModal.vue';
 import EconomyPanel from './EconomyPanel.vue';
-import AdminPanel from './AdminPanel.vue';
 import ArmyTransferPanel from './ArmyTransferPanel.vue';
 import ArmySupplyPanel   from './ArmySupplyPanel.vue';
 import WelcomePanel from './WelcomePanel.vue';
@@ -1331,7 +1322,6 @@ import CreateFleetModal from './CreateFleetModal.vue';
 import ChangelogPanel from './ChangelogPanel.vue';
 import HelpPanel       from './HelpPanel.vue';
 import BugReportPanel       from './BugReportPanel.vue';
-import BugReportsAdminPanel from './BugReportsAdminPanel.vue';
 
 const mapContainer = ref(null);
 const loading = ref(false);
@@ -1352,7 +1342,6 @@ const showWelcomePanel = ref(false); // Epic Initialization overlay for new play
 const showChangelog = ref(false);
 const showHelp      = ref(false);
 const showBugReport       = ref(false);
-const showBugReportsAdmin = ref(false);
 function openAdminPanel() { window.open('/admin', '_blank'); }
 const playerId = computed(() => currentUser.value?.player_id || 1); // Player ID from session
 const playerGold = ref(0); // Oro inicial (se carga del servidor)
@@ -4912,18 +4901,6 @@ const closeOverlay = () => {
   if (wasOverlay === 'troops' || wasOverlay === 'reino') {
     fetchArmyData();
   }
-};
-
-/**
- * Fly to an H3 cell from the Admin Panel (e.g. bot capital)
- */
-const handleAdminGoToHex = (h3_index) => {
-  closeOverlay();
-  if (!map || !h3_index) return;
-  try {
-    const [lat, lng] = cellToLatLng(h3_index);
-    map.flyTo([lat, lng], 11, { duration: 1.2 });
-  } catch { /* índice H3 inválido */ }
 };
 
 /**
