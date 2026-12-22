@@ -248,15 +248,15 @@
     <!-- ── Worker Buy Panel ─────────────────────────────────────────────────── -->
     <Teleport to="body">
       <div v-if="workerPanel.show" class="worker-panel-backdrop" @click.self="closeWorkerPanel">
-        <div class="worker-panel">
+        <div class="worker-panel" role="dialog" aria-modal="true" aria-labelledby="kp-worker-title" tabindex="-1" ref="workerDialog" @keydown.esc="closeWorkerPanel">
           <div class="worker-panel-header">
-            <span class="worker-panel-title">Contratar trabajador</span>
+            <h2 id="kp-worker-title" class="worker-panel-title">Contratar trabajador</h2>
             <button class="worker-panel-close" @click="closeWorkerPanel" title="Cerrar" aria-label="Cerrar" v-html="iconSvg('close')"></button>
           </div>
 
           <div class="worker-panel-body">
             <p class="worker-panel-fief">
-              {{ workerPanel.fief?.name }}<span v-if="workerPanel.fief?.is_capital" class="kp-muted"> (capital)</span>
+              En {{ workerPanel.fief?.name || workerPanel.fief?.location_name || (workerPanel.fief ? cellToLatLng(workerPanel.fief.h3_index).map(v => v.toFixed(3)).join(', ') : '') }}<span v-if="workerPanel.fief?.is_capital" class="kp-muted"> (capital)</span>
             </p>
 
             <div class="worker-type-list">
@@ -283,18 +283,19 @@
             </div>
 
             <p v-if="selectedWorkerType && playerGold < selectedWorkerType.cost" class="worker-gold-warning">
-              Oro insuficiente: tienes {{ Math.floor(playerGold).toLocaleString('es-ES') }}.
+              Te faltan {{ Math.ceil(selectedWorkerType.cost - playerGold).toLocaleString('es-ES') }} de oro.
             </p>
           </div>
 
           <div class="worker-panel-footer">
-            <button class="worker-btn-cancel" @click="closeWorkerPanel">Cancelar</button>
+            <button type="button" class="worker-btn-cancel" @click="closeWorkerPanel">Cancelar</button>
             <button
+              type="button"
               class="worker-btn-hire"
               :disabled="!workerPanel.selectedTypeId || (selectedWorkerType && playerGold < selectedWorkerType.cost)"
               @click="confirmHire"
             >
-              Contratar
+              {{ selectedWorkerType ? `Contratar por ${selectedWorkerType.cost.toLocaleString('es-ES')} de oro` : 'Contratar' }}
             </button>
           </div>
         </div>
@@ -304,7 +305,7 @@
 </template>
 
 <script setup>
-import { computed, onMounted, reactive, ref, watch } from 'vue';
+import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue';
 import { cellToLatLng } from 'h3-js';
 import { getUpgradeAllFarmsQuote } from '../services/mapApi';
 import { iconSvg } from '@/utils/icons.js';
@@ -514,10 +515,13 @@ const canBuyWorkers = (fief) =>
   fief.is_capital ||
   (fief.fief_building?.name === 'Mercado' && !fief.fief_building.is_under_construction);
 
-const openWorkerPanel = (fief) => {
+const workerDialog = ref(null);
+const openWorkerPanel = async (fief) => {
   workerPanel.fief = fief;
   workerPanel.selectedTypeId = props.workerTypes[0]?.id ?? null;
   workerPanel.show = true;
+  await nextTick();
+  workerDialog.value?.focus();
 };
 
 const closeWorkerPanel = () => {
@@ -559,6 +563,7 @@ const formatGold = (val) => {
   gap: 14px;
   color: var(--bone);
   font-family: var(--font-text);
+  font-variant-numeric: lining-nums;
 }
 
 .sr-only {
@@ -820,182 +825,58 @@ const formatGold = (val) => {
 
 /* ── Worker Buy Panel ─────────────────────────────────────────────────────── */
 .worker-panel-backdrop {
-  position: fixed;
-  inset: 0;
-  background: rgba(0, 0, 0, 0.65);
-  z-index: 9000;
-  display: flex;
-  align-items: center;
-  justify-content: center;
+  position: fixed; inset: 0; z-index: 9000;
+  display: flex; align-items: center; justify-content: center; padding: 16px;
+  background: rgba(20, 15, 11, 0.72);
 }
-
 .worker-panel {
-  background: #2a211a;
-  border: 1px solid var(--umbra-line);
-  border-radius: 8px;
-  min-width: 340px;
-  max-width: 420px;
-  width: 90vw;
-  box-shadow: 0 12px 48px rgba(0, 0, 0, 0.8), inset 0 1px 0 rgba(184, 134, 59, 0.15);
-  display: flex;
-  flex-direction: column;
+  width: 100%; max-width: 440px; display: flex; flex-direction: column;
+  background: var(--umbra); border: 1px solid var(--umbra-line); border-top: 3px solid var(--bronze); border-radius: 4px;
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.6);
+  font-family: var(--font-text); font-variant-numeric: lining-nums; color: var(--bone);
 }
-
-.worker-panel-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 14px 18px 12px;
-  border-bottom: 1px solid rgba(184, 134, 59, 0.3);
-}
-
-.worker-panel-title {
-  font-family: var(--font-display);
-  font-size: 1rem;
-  font-weight: 700;
-  color: var(--bone);
-}
-
+.worker-panel:focus { outline: none; }
+.worker-panel-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 18px 10px; }
+.worker-panel-title { margin: 0; font-family: var(--font-display); font-size: 1.15rem; font-weight: 600; color: var(--bone); }
 .worker-panel-close {
-  display: inline-grid;
-  place-items: center;
-  background: none;
-  border: none;
-  color: #9b8f7d;
-  cursor: pointer;
-  padding: 2px 6px;
-  border-radius: 3px;
-  transition: color 0.2s;
+  width: 34px; height: 34px; display: inline-grid; place-items: center; padding: 0;
+  background: none; border: 1px solid var(--umbra-line); border-radius: 3px; color: var(--stone); cursor: pointer;
 }
-.worker-panel-close:hover { color: #e9dcc4; }
-
-.worker-panel-body {
-  padding: 16px 18px;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-
-.worker-panel-fief {
-  font-size: 0.9rem;
-  color: #b8863b;
-  font-weight: 600;
-  margin: 0;
-}
-
-.worker-type-list {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
+.worker-panel-close:hover { color: var(--bone); border-color: var(--bronze); }
+.worker-panel-body { padding: 4px 18px 16px; display: flex; flex-direction: column; gap: 12px; }
+.worker-panel-fief { margin: 0; color: var(--stone); }
+.worker-type-list { display: flex; flex-direction: column; gap: 6px; }
 .worker-type-option {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 10px 12px;
-  border: 1px solid rgba(93, 78, 55, 0.5);
-  border-radius: 6px;
-  cursor: pointer;
-  transition: all 0.15s;
-  background: rgba(0, 0, 0, 0.25);
+  display: flex; align-items: center; gap: 12px; padding: 10px 12px; cursor: pointer;
+  background: var(--umbra-deep); border: 1px solid var(--umbra-line); border-radius: 3px;
 }
-
-.worker-type-option:hover {
-  border-color: rgba(184, 134, 59, 0.5);
-  background: rgba(184, 134, 59, 0.08);
+.worker-type-option:hover { border-color: var(--bronze); }
+.worker-type-option.selected { border-color: var(--bronze-light); background: var(--umbra-light); box-shadow: inset 3px 0 0 var(--bronze); }
+.worker-type-option:focus-within { outline: 2px solid var(--bronze-light); outline-offset: 2px; }
+.worker-type-radio { width: 16px; height: 16px; flex-shrink: 0; accent-color: var(--bronze); }
+.worker-type-info { flex: 1; display: flex; flex-direction: column; gap: 2px; }
+.worker-type-name { font-weight: 700; color: var(--bone); }
+.worker-type-name::first-letter { text-transform: uppercase; }
+.worker-type-stats { font-size: 0.88rem; color: var(--stone); }
+.worker-type-cost { white-space: nowrap; font-weight: 700; color: var(--gold); }
+.worker-type-cost.cost-unaffordable { color: var(--minium-text); }
+.worker-gold-warning { margin: 0; padding: 8px 12px; border-left: 3px solid var(--minium); background: var(--umbra-deep); color: var(--minium-text); }
+.worker-panel-footer { display: flex; justify-content: flex-end; gap: 8px; padding: 12px 18px 16px; border-top: 1px solid var(--umbra-line); }
+.worker-btn-cancel, .worker-btn-hire {
+  padding: 8px 16px; border-radius: 3px; cursor: pointer; font-family: var(--font-text); font-size: 0.95rem;
 }
-
-.worker-type-option.selected {
-  border-color: #b8863b;
-  background: rgba(184, 134, 59, 0.12);
+.worker-btn-cancel { background: none; border: 1px solid var(--umbra-line); color: var(--stone); }
+.worker-btn-cancel:hover { color: var(--bone); border-color: var(--bronze); }
+.worker-btn-hire { background: var(--bronze); border: 1px solid var(--bronze); color: var(--umbra-deep); font-weight: 700; }
+.worker-btn-hire:hover:not(:disabled) { background: var(--bronze-light); }
+.worker-btn-hire:disabled { opacity: 0.45; cursor: not-allowed; }
+.worker-btn-cancel:focus-visible, .worker-btn-hire:focus-visible, .worker-panel-close:focus-visible, .kp-icon-btn:focus-visible, .kp-btn:focus-visible, .th-sort:focus-visible {
+  outline: 2px solid var(--bronze-light); outline-offset: 2px;
 }
-
-.worker-type-radio {
-  accent-color: #b8863b;
-  width: 16px;
-  height: 16px;
-  flex-shrink: 0;
-}
-
-.worker-type-info {
-  display: flex;
-  flex-direction: column;
-  flex: 1;
-  gap: 2px;
-}
-
-.worker-type-name {
-  font-size: 0.9rem;
-  color: #e9dcc4;
-  font-weight: 600;
-  text-transform: capitalize;
-}
-
-.worker-type-stats {
-  font-size: 0.72rem;
-  color: #7a6a50;
-}
-
-.worker-type-cost {
-  font-size: 0.88rem;
-  color: #e2b54a;
-  font-weight: bold;
-  white-space: nowrap;
-}
-
-.worker-type-cost.cost-unaffordable {
-  color: #e07a63;
-}
-
-.worker-gold-warning {
-  font-size: 0.8rem;
-  color: #e07a63;
-  background: rgba(231, 76, 60, 0.1);
-  border: 1px solid rgba(231, 76, 60, 0.3);
-  border-radius: 4px;
-  padding: 8px 10px;
-  margin: 0;
-}
-
-.worker-panel-footer {
-  display: flex;
-  gap: 10px;
-  padding: 12px 18px 16px;
-  border-top: 1px solid rgba(93, 78, 55, 0.3);
-  justify-content: flex-end;
-}
-
-.worker-btn-cancel {
-  background: rgba(255, 255, 255, 0.06);
-  border: 1px solid rgba(93, 78, 55, 0.6);
-  color: #9b8f7d;
-  padding: 8px 18px;
-  border-radius: 5px;
-  cursor: pointer;
-  font-size: 0.88rem;
-  transition: all 0.15s;
-}
-.worker-btn-cancel:hover { background: rgba(255, 255, 255, 0.1); color: #e9dcc4; }
-
-.worker-btn-hire {
-  background: var(--bronze);
-  border: 1px solid var(--bronze);
-  color: var(--umbra);
-  padding: 8px 22px;
-  border-radius: 5px;
-  cursor: pointer;
-  font-size: 0.88rem;
-  font-weight: bold;
-  transition: all 0.15s;
-}
-.worker-btn-hire:hover:not(:disabled) {
-  background: var(--bronze-light);
-}
-.worker-btn-hire:disabled {
-  opacity: 0.4;
-  cursor: not-allowed;
-  box-shadow: none;
+@media (max-width: 600px) {
+  .worker-panel-backdrop { padding: 0; align-items: stretch; }
+  .worker-panel { max-width: none; border-radius: 0; }
+  .worker-panel-body { flex: 1; }
 }
 
 /* ── Mobile: each centuria becomes a card ────────────────────────────────── */
