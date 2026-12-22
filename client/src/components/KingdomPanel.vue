@@ -53,11 +53,11 @@
       <span class="kp-muted kp-land-quote">
         <template v-if="loadingQuote">Calculando…</template>
         <template v-else-if="landQuote && landQuote.count > 0">
-          Cuesta <strong class="text-gold">{{ landQuote.total_cost.toLocaleString('es-ES') }}</strong> de oro
+          Cuesta <strong class="text-gold">{{ landQuote.total_cost.toLocaleString('es-ES', { useGrouping: 'always' }) }}</strong> de oro
           por {{ landQuote.count }} terreno{{ landQuote.count !== 1 ? 's' : '' }}
-          ({{ landQuote.unit_cost.toLocaleString('es-ES') }} cada uno).
+          ({{ landQuote.unit_cost.toLocaleString('es-ES', { useGrouping: 'always' }) }} cada uno).
           <span v-if="!canAffordLand" class="text-danger">
-            Te faltan {{ Math.ceil(landQuote.total_cost - playerGold).toLocaleString('es-ES') }} de oro.
+            Te faltan {{ Math.ceil(landQuote.total_cost - playerGold).toLocaleString('es-ES', { useGrouping: 'always' }) }} de oro.
           </span>
         </template>
         <template v-else-if="landQuote">No tienes terrenos de ese tipo en el nivel {{ landForm.from }}.</template>
@@ -78,7 +78,7 @@
           </button>
         </template>
         <template v-else>
-          <span class="kp-confirm">¿Gastar {{ landQuote.total_cost.toLocaleString('es-ES') }} de oro?</span>
+          <span class="kp-confirm">¿Gastar {{ landQuote.total_cost.toLocaleString('es-ES', { useGrouping: 'always' }) }} de oro?</span>
           <button class="kp-btn" :disabled="upgradingAllFarms" @click="confirmingAllFarms = false">No</button>
           <button class="kp-btn kp-btn-primary" :disabled="upgradingAllFarms" @click="doUpgradeAllFarms">Sí, mejorar</button>
         </template>
@@ -151,7 +151,7 @@
                   v-if="fief.farm_level < 5 && fief.food_output > 0"
                   class="kp-btn kp-btn-small"
                   :disabled="upgradingFarm === fief.h3_index || props.playerGold < farmCost(fief.farm_level)"
-                  :title="`Mejorar la granja por ${farmCost(fief.farm_level).toLocaleString('es-ES')} de oro`"
+                  :title="`Mejorar la granja por ${farmCost(fief.farm_level).toLocaleString('es-ES', { useGrouping: 'always' })} de oro`"
                   @click="doUpgradeFarm(fief)"
                 >{{ upgradingFarm === fief.h3_index ? 'Mejorando…' : 'Mejorar' }}</button>
               </div>
@@ -277,13 +277,13 @@
                   <span class="worker-type-stats">Vida {{ wt.hp }}, velocidad {{ wt.speed }}, detección {{ wt.detection_range }}</span>
                 </div>
                 <span class="worker-type-cost" :class="{ 'cost-unaffordable': playerGold < wt.cost }">
-                  {{ wt.cost.toLocaleString('es-ES') }} de oro
+                  {{ wt.cost.toLocaleString('es-ES', { useGrouping: 'always' }) }} de oro
                 </span>
               </label>
             </div>
 
             <p v-if="selectedWorkerType && playerGold < selectedWorkerType.cost" class="worker-gold-warning">
-              Te faltan {{ Math.ceil(selectedWorkerType.cost - playerGold).toLocaleString('es-ES') }} de oro.
+              Te faltan {{ Math.ceil(selectedWorkerType.cost - playerGold).toLocaleString('es-ES', { useGrouping: 'always' }) }} de oro.
             </p>
           </div>
 
@@ -295,7 +295,7 @@
               :disabled="!workerPanel.selectedTypeId || (selectedWorkerType && playerGold < selectedWorkerType.cost)"
               @click="confirmHire"
             >
-              {{ selectedWorkerType ? `Contratar por ${selectedWorkerType.cost.toLocaleString('es-ES')} de oro` : 'Contratar' }}
+              {{ selectedWorkerType ? `Contratar por ${selectedWorkerType.cost.toLocaleString('es-ES', { useGrouping: 'always' })} de oro` : 'Contratar' }}
             </button>
           </div>
         </div>
@@ -547,11 +547,11 @@ const formatNumber = (val) => {
   if (val >= 1000) return (val / 1000).toFixed(1) + 'k';
   return Math.round(val).toString();
 };
-const formatPop = (val) => Number(val ?? 0).toLocaleString('es-ES');
+const formatPop = (val) => Number(val ?? 0).toLocaleString('es-ES', { useGrouping: 'always' });
 
 const formatGold = (val) => {
   if (val === null || val === undefined || isNaN(val)) return '0';
-  return Number(val).toLocaleString('es-ES');
+  return Number(val).toLocaleString('es-ES', { useGrouping: 'always' });
 };
 </script>
 

@@ -24,7 +24,7 @@
             <span class="adm-dot" :class="status.game.isPaused ? 'adm-dot--warn' : 'adm-dot--ok'"></span>
             <div>
               <div class="adm-status-main">{{ status.game.isPaused ? 'Partida en pausa' : 'Partida en curso' }}</div>
-              <div class="adm-status-sub">Turno {{ status.game.currentTurn.toLocaleString('es-ES') }}</div>
+              <div class="adm-status-sub">Turno {{ status.game.currentTurn.toLocaleString('es-ES', { useGrouping: 'always' }) }}</div>
             </div>
           </div>
           <div class="adm-status">

@@ -449,7 +449,7 @@ function toneOf(code) {
   if (code === 'alianza' || code === 'hospitium') return 'friend';
   return 'bond';
 }
-const fmtGold = (n) => Number(n || 0).toLocaleString('es-ES');
+const fmtGold = (n) => Number(n || 0).toLocaleString('es-ES', { useGrouping: 'always' });
 
 const TREATY_INFO = {
   devotio: {

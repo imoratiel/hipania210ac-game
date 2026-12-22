@@ -358,7 +358,7 @@ const UNIT_CLASS_LABEL = {
 const unitClassLabel = (c) => UNIT_CLASS_LABEL[c] || '';
 
 const RESOURCE_LABEL = { gold: 'oro', wood_stored: 'madera', stone_stored: 'piedra', iron_stored: 'hierro' };
-const fmtNum = (n) => Number(n || 0).toLocaleString('es-ES');
+const fmtNum = (n) => Number(n || 0).toLocaleString('es-ES', { useGrouping: 'always' });
 const costText = (reqs) => (reqs && reqs.length)
   ? reqs.map(r => `${fmtNum(r.amount)} ${RESOURCE_LABEL[r.resource_type] || r.resource_type}`).join(', ')
   : 'Sin coste';

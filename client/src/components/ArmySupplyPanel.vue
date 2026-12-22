@@ -71,7 +71,7 @@ const errorMsg   = ref('');
 const successMsg = ref('');
 const closeBtn   = ref(null);
 
-const formatN = (v) => Math.round(Number(v) || 0).toLocaleString('es-ES');
+const formatN = (v) => Math.round(Number(v) || 0).toLocaleString('es-ES', { useGrouping: 'always' });
 
 async function loadData() {
   if (!props.armyId) return;

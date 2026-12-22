@@ -8,7 +8,7 @@
       </button>
       <div class="mobile-topbar-center">
         <span class="mobile-date"><span class="mobile-date-icon" aria-hidden="true" v-html="uiIcon('calendar', 14)"></span>{{ formattedDateShort }}</span>
-        <span class="mobile-gold">{{ Number(playerGold).toLocaleString('es-ES') }} <span class="mobile-gold-unit">oro</span></span>
+        <span class="mobile-gold">{{ Number(playerGold).toLocaleString('es-ES', { useGrouping: 'always' }) }} <span class="mobile-gold-unit">oro</span></span>
       </div>
       <div class="mobile-topbar-right">
         {{ currentUser.culture_id === 1 ? 'Gens' : 'Casa' }} {{ currentUser.display_name || currentUser.username }}
@@ -96,7 +96,7 @@
       </span>
       <span class="top-bar-item harvest-text">{{ nextHarvestLabel }}</span>
       <span class="top-bar-spacer"></span>
-      <span class="top-bar-item">Oro <strong class="top-bar-gold">{{ Number(playerGold).toLocaleString('es-ES') }}</strong></span>
+      <span class="top-bar-item">Oro <strong class="top-bar-gold">{{ Number(playerGold).toLocaleString('es-ES', { useGrouping: 'always' }) }}</strong></span>
       <nav class="legal-links" aria-label="Información legal">
         <a href="/legal/privacidad.html" target="_blank" rel="noopener">Privacidad</a>
         <a href="/legal/terminos.html" target="_blank" rel="noopener">Términos</a>
@@ -332,7 +332,7 @@
             <dl>
               <div><dt>Zoom</dt><dd>{{ currentZoom }}</dd></div>
               <div><dt>Resolución H3</dt><dd>{{ currentResolution }}</dd></div>
-              <div><dt>Casillas cargadas</dt><dd>{{ Number(hexagonCount).toLocaleString('es-ES') }}</dd></div>
+              <div><dt>Casillas cargadas</dt><dd>{{ Number(hexagonCount).toLocaleString('es-ES', { useGrouping: 'always' }) }}</dd></div>
             </dl>
           </details>
         </div>
@@ -946,110 +946,103 @@
     />
 
     <!-- Building Construction Modal -->
-    <div v-if="showBuildModal" class="build-modal-overlay" @click.self="closeBuildModal">
-      <div class="build-modal">
-        <div class="build-modal-header">
-          <h2 class="build-modal-title">🏗️ Construir Edificio</h2>
-          <button class="build-modal-close" @click="closeBuildModal" title="Cerrar">✕</button>
-        </div>
-        <p class="build-modal-subtitle">Celda: <span class="build-modal-h3">{{ buildModalH3 }}</span></p>
+    <div v-if="showBuildModal" class="bld-overlay" @click.self="closeBuildModal" @keydown.esc="pendingBuildConfirm ? (pendingBuildConfirm = null) : closeBuildModal()">
+      <div class="bld" role="dialog" aria-modal="true" aria-labelledby="bld-title" tabindex="-1" ref="buildModalEl">
+        <header class="bld-head">
+          <div>
+            <h2 id="bld-title" class="bld-title">Construir un edificio</h2>
+            <p class="bld-sub">{{ cellLabel(buildModalH3) }}</p>
+          </div>
+          <button type="button" class="bld-close" @click="closeBuildModal" aria-label="Cerrar" v-html="uiIcon('close')"></button>
+        </header>
 
-        <div v-if="!buildModalHasWorker" class="build-worker-warning">
-          ⛏️ Necesitas un constructor en este territorio para iniciar la obra
-        </div>
+        <p v-if="!buildModalHasWorker" class="bld-warn">
+          Necesitas un constructor en este territorio para empezar la obra. Mueve uno hasta aquí desde el mapa.
+        </p>
 
-        <div class="build-cards-grid">
-          <div
+        <p v-if="buildModalLoading" class="bld-empty">Consultando los planos…</p>
+        <ul v-else-if="buildModalBuildings.length" class="bld-list">
+          <li
             v-for="building in buildModalBuildings"
             :key="building.id"
-            class="build-card"
-            :class="{
-              'build-card-disabled': playerGold < building.gold_cost,
-              'build-card-prereq': building.required_building_id
-            }"
+            class="bld-item"
+            :class="{ 'is-off': playerGold < building.gold_cost }"
           >
-            <div class="build-card-icon" v-html="getBuildingIconHTML(building.name, building.type_name)"></div>
-            <div class="build-card-info">
-              <h3 class="build-card-name">{{ building.name }}</h3>
-              <p v-if="building.type_name" class="build-card-type">{{ { military: 'Militar', religious: 'Religioso', economic: 'Económico', maritime: 'Marítimo', other: 'Otro' }[building.type_name] || building.type_name }}</p>
-              <p v-if="building.description" class="build-card-desc">{{ building.description }}</p>
-              <div class="build-card-stats">
-                <span class="build-stat">💰 {{ building.gold_cost }}</span>
-                <span class="build-stat">⏱️ {{ building.construction_time_turns }}⏳</span>
-              </div>
+            <span class="bld-icon" aria-hidden="true" v-html="getBuildingIconHTML(building.name, building.type_name, 34)"></span>
+            <div class="bld-info">
+              <h3 class="bld-name">{{ building.name }}</h3>
+              <p class="bld-meta">
+                <span v-if="building.type_name">{{ BUILDING_TYPE_LABEL[building.type_name] || building.type_name }} · </span>
+                <span :class="playerGold < building.gold_cost ? 'bld-short' : 'bld-gold'">{{ Number(building.gold_cost).toLocaleString('es-ES', { useGrouping: 'always' }) }} de oro</span>
+                · {{ building.construction_time_turns }} {{ building.construction_time_turns === 1 ? 'día' : 'días' }} de obra
+              </p>
+              <p v-if="building.description" class="bld-desc">{{ building.description }}</p>
             </div>
             <button
-              class="build-card-btn"
+              type="button"
+              class="bld-btn"
               :disabled="playerGold < building.gold_cost || isConstructing || !buildModalHasWorker"
-              :title="playerGold < building.gold_cost ? `Oro insuficiente (necesitas ${building.gold_cost} 💰)` : !buildModalHasWorker ? 'Necesitas un constructor en este territorio' : `Construir ${building.name}`"
+              :title="playerGold < building.gold_cost ? `Te faltan ${Math.ceil(building.gold_cost - playerGold).toLocaleString('es-ES', { useGrouping: 'always' })} de oro` : !buildModalHasWorker ? 'Necesitas un constructor en este territorio' : ''"
               @click="pendingBuildConfirm = building"
-            >
-              Construir
+            >Construir</button>
+          </li>
+        </ul>
+        <p v-else class="bld-empty">No hay edificios que se puedan levantar aquí.</p>
+
+        <div v-if="pendingBuildConfirm" class="bld-confirm" role="alertdialog" aria-labelledby="bld-confirm-title">
+          <p id="bld-confirm-title" class="bld-confirm-title">¿Empezar a construir {{ pendingBuildConfirm.name }}?</p>
+          <p class="bld-confirm-text">
+            Pagarás <span class="bld-gold">{{ Number(pendingBuildConfirm.gold_cost).toLocaleString('es-ES', { useGrouping: 'always' }) }} de oro</span>
+            y la obra durará {{ pendingBuildConfirm.construction_time_turns }} {{ pendingBuildConfirm.construction_time_turns === 1 ? 'día' : 'días' }}.
+          </p>
+          <div class="bld-confirm-actions">
+            <button type="button" class="bld-btn bld-btn--quiet" @click="pendingBuildConfirm = null">Cancelar</button>
+            <button type="button" class="bld-btn bld-btn--primary" :disabled="isConstructing" @click="doConstruct(buildModalH3, pendingBuildConfirm.id); pendingBuildConfirm = null">
+              {{ isConstructing ? 'Empezando…' : 'Empezar la obra' }}
             </button>
-          </div>
-        </div>
-
-        <div v-if="buildModalBuildings.length === 0" class="build-empty">
-          No hay edificios disponibles.
-        </div>
-
-        <!-- Confirmación de construcción -->
-        <div v-if="pendingBuildConfirm" class="build-confirm-overlay">
-          <div class="build-confirm-box">
-            <p class="build-confirm-title">¿Iniciar construcción?</p>
-            <p class="build-confirm-name"><span v-html="getBuildingIconHTML(pendingBuildConfirm.name, pendingBuildConfirm.type_name, 22)"></span> {{ pendingBuildConfirm.name }}</p>
-            <div class="build-confirm-stats">
-              <span>💰 {{ pendingBuildConfirm.gold_cost.toLocaleString('es-ES') }} oro</span>
-              <span>⏱️ {{ pendingBuildConfirm.construction_time_turns }} días</span>
-            </div>
-            <div class="build-confirm-actions">
-              <button class="build-confirm-cancel" @click="pendingBuildConfirm = null">Cancelar</button>
-              <button class="build-confirm-ok" :disabled="isConstructing" @click="doConstruct(buildModalH3, pendingBuildConfirm.id); pendingBuildConfirm = null">
-                {{ isConstructing ? '...' : 'Confirmar' }}
-              </button>
-            </div>
           </div>
         </div>
       </div>
     </div>
 
     <!-- Building Upgrade Modal -->
-    <div v-if="showUpgradeModal" class="build-modal-overlay" @click.self="closeUpgradeModal">
-      <div class="build-modal">
-        <div class="build-modal-header">
-          <h2 class="build-modal-title"><img src="/icons/barracks.png" style="width:28px;height:28px;vertical-align:middle;margin-right:8px;"> Ampliar Edificio</h2>
-          <button class="build-modal-close" @click="closeUpgradeModal" title="Cerrar">✕</button>
-        </div>
-        <p class="build-modal-subtitle">Celda: <span class="build-modal-h3">{{ upgradeModalH3 }}</span> &nbsp;·&nbsp; {{ upgradeModalCoords }}</p>
-
-        <div v-if="!upgradeModalHasWorker" class="build-worker-warning">
-          ⛏️ Necesitas un constructor en este territorio para ampliar el edificio
-        </div>
-
-        <div v-if="upgradeModalBuilding" class="upgrade-preview">
-          <div class="build-card upgrade-card">
-            <div class="build-card-icon"><img src="/icons/castle.png" style="width:36px;height:36px;object-fit:contain;"></div>
-            <div class="build-card-info">
-              <h3 class="build-card-name">{{ upgradeModalBuilding.name }}</h3>
-              <p class="build-card-type">Mejora del edificio actual</p>
-              <div class="build-card-stats">
-                <span class="build-stat">💰 {{ upgradeModalBuilding.gold_cost }}</span>
-                <span class="build-stat">⏱️ {{ upgradeModalBuilding.turns }}⏳</span>
-              </div>
-            </div>
-            <button
-              class="build-card-btn"
-              :disabled="playerGold < upgradeModalBuilding.gold_cost || isUpgrading || !upgradeModalHasWorker"
-              :title="playerGold < upgradeModalBuilding.gold_cost ? `Oro insuficiente (necesitas ${upgradeModalBuilding.gold_cost} 💰)` : !upgradeModalHasWorker ? 'Necesitas un constructor en este territorio' : `Ampliar a ${upgradeModalBuilding.name}`"
-              @click="doUpgrade"
-            >
-              {{ isUpgrading ? '...' : 'Ampliar' }}
-            </button>
+    <div v-if="showUpgradeModal" class="bld-overlay" @click.self="closeUpgradeModal" @keydown.esc="closeUpgradeModal">
+      <div class="bld bld--narrow" role="dialog" aria-modal="true" aria-labelledby="upg-title" tabindex="-1" ref="upgradeModalEl">
+        <header class="bld-head">
+          <div>
+            <h2 id="upg-title" class="bld-title">Ampliar el edificio</h2>
+            <p class="bld-sub">{{ cellLabel(upgradeModalH3) }}</p>
           </div>
-          <p v-if="playerGold < upgradeModalBuilding.gold_cost" class="upgrade-warning">
-            ⚠️ Necesitas {{ upgradeModalBuilding.gold_cost - playerGold }} 💰 más para esta ampliación
-          </p>
+          <button type="button" class="bld-close" @click="closeUpgradeModal" aria-label="Cerrar" v-html="uiIcon('close')"></button>
+        </header>
+
+        <p v-if="!upgradeModalHasWorker" class="bld-warn">
+          Necesitas un constructor en este territorio para ampliar el edificio.
+        </p>
+
+        <div v-if="upgradeModalBuilding" class="bld-item bld-item--solo">
+          <span class="bld-icon" aria-hidden="true" v-html="getBuildingIconHTML(upgradeModalBuilding.name, '', 34)"></span>
+          <div class="bld-info">
+            <h3 class="bld-name">{{ upgradeModalBuilding.name }}</h3>
+            <p class="bld-meta">
+              <span :class="playerGold < upgradeModalBuilding.gold_cost ? 'bld-short' : 'bld-gold'">{{ Number(upgradeModalBuilding.gold_cost).toLocaleString('es-ES', { useGrouping: 'always' }) }} de oro</span>
+              · {{ upgradeModalBuilding.turns }} {{ upgradeModalBuilding.turns === 1 ? 'día' : 'días' }} de obra
+            </p>
+          </div>
         </div>
+        <p v-if="upgradeModalBuilding && playerGold < upgradeModalBuilding.gold_cost" class="bld-warn bld-warn--bad">
+          Te faltan {{ Math.ceil(upgradeModalBuilding.gold_cost - playerGold).toLocaleString('es-ES', { useGrouping: 'always' }) }} de oro.
+        </p>
+
+        <footer class="bld-foot">
+          <button type="button" class="bld-btn bld-btn--quiet" @click="closeUpgradeModal">Cancelar</button>
+          <button
+            type="button"
+            class="bld-btn bld-btn--primary"
+            :disabled="!upgradeModalBuilding || playerGold < upgradeModalBuilding.gold_cost || isUpgrading || !upgradeModalHasWorker"
+            @click="doUpgrade"
+          >{{ isUpgrading ? 'Empezando…' : `Ampliar a ${upgradeModalBuilding?.name ?? ''}` }}</button>
+        </footer>
       </div>
     </div>
 
@@ -1173,19 +1166,24 @@
   <BugReportPanel       v-if="showBugReport"       @close="showBugReport = false" />
 
   <!-- ── Confirmación de construcción de puente ────────────────────────── -->
-  <div v-if="pendingBridgeConfirm" class="bridge-confirm-backdrop" @click.self="pendingBridgeConfirm = null">
-    <div class="bridge-confirm-box">
-      <p class="bridge-confirm-title">¿Iniciar construcción?</p>
-      <p class="bridge-confirm-name"><img src="/icons/bridge.png" style="width:28px;height:28px;vertical-align:middle;margin-right:6px;" draggable="false"> Puente</p>
-      <div class="bridge-confirm-stats">
-        <span>💰 50.000 oro</span>
-        <span>⚒️ Consume trabajadores en la casilla</span>
-        <span>⏱️ 30 días</span>
-      </div>
-      <div class="bridge-confirm-actions">
-        <button class="build-confirm-cancel" @click="pendingBridgeConfirm = null">Cancelar</button>
-        <button class="build-confirm-ok" @click="executeBridgeConstruction(pendingBridgeConfirm); pendingBridgeConfirm = null">Confirmar</button>
-      </div>
+  <div v-if="pendingBridgeConfirm" class="bld-overlay" @click.self="pendingBridgeConfirm = null" @keydown.esc="pendingBridgeConfirm = null">
+    <div class="bld bld--narrow" role="alertdialog" aria-modal="true" aria-labelledby="brg-title" tabindex="-1" ref="bridgeModalEl">
+      <header class="bld-head">
+        <div>
+          <h2 id="brg-title" class="bld-title">¿Construir un puente?</h2>
+          <p class="bld-sub">{{ cellLabel(pendingBridgeConfirm) }}</p>
+        </div>
+        <button type="button" class="bld-close" @click="pendingBridgeConfirm = null" aria-label="Cerrar" v-html="uiIcon('close')"></button>
+      </header>
+      <ul class="bld-facts">
+        <li><span>Coste</span><strong class="bld-gold">50.000 de oro</strong></li>
+        <li><span>Obra</span><strong>30 días</strong></li>
+        <li><span>Trabajadores</span><strong>Se consumen los de esta casilla</strong></li>
+      </ul>
+      <footer class="bld-foot">
+        <button type="button" class="bld-btn bld-btn--quiet" @click="pendingBridgeConfirm = null">Cancelar</button>
+        <button type="button" class="bld-btn bld-btn--primary" @click="executeBridgeConstruction(pendingBridgeConfirm); pendingBridgeConfirm = null">Construir el puente</button>
+      </footer>
     </div>
   </div>
 
@@ -1294,7 +1292,7 @@ import 'leaflet/dist/leaflet.css';
 import { getHexagonStyles, getTerritoryOutlineStyle } from '@/utils/mapStyles.js';
 import { iconSvg } from '@/utils/icons.js';
 const uiIcon = iconSvg;
-import { generateCellPopupContent, generateArmyPopup } from '@/utils/PopupGenerator.js';
+import { generateCellPopupContent, generateArmyPopup, generateWorkerPopup, escapeHtml } from '@/utils/PopupGenerator.js';
 import MapInteractionController from '@/utils/MapInteractionController.js';
 import RouteVisualizer from '@/utils/RouteVisualizer.js';
 import { createStackerDivIcon, advanceNavIdx } from '@/utils/HexStacker.js';
@@ -1776,13 +1774,26 @@ const upgradeModalH3 = ref(null);
 const upgradeModalBuilding = ref(null);
 const isUpgrading = ref(false);
 const upgradeModalHasWorker = computed(() => myWorkers.value.some(w => w.h3_index === upgradeModalH3.value));
-const upgradeModalCoords = computed(() => {
-  if (!upgradeModalH3.value) return '';
+const buildModalLoading = ref(false);
+const buildModalEl   = ref(null);
+const upgradeModalEl = ref(null);
+const bridgeModalEl  = ref(null);
+const BUILDING_TYPE_LABEL = { military: 'Militar', religious: 'Religioso', economic: 'Económico', maritime: 'Marítimo', other: 'Otro' };
+
+// "Ilerda (41.617, 0.620)" style label for a cell, used by the build dialogs
+const cellLabel = (h3) => {
+  if (!h3) return '';
   try {
-    const [lat, lng] = cellToLatLng(upgradeModalH3.value);
-    return `${lat.toFixed(4)}°, ${lng.toFixed(4)}°`;
+    const [lat, lng] = cellToLatLng(h3);
+    const fief = myFiefs.value?.find?.(f => f.h3_index === h3);
+    const name = fief?.location_name || fief?.name;
+    return `${name ? `${name}, ` : ''}${lat.toFixed(3)}, ${lng.toFixed(3)}`;
   } catch { return ''; }
-});
+};
+// Move focus into a dialog once it is rendered, so Escape and Tab work inside it
+watch(showBuildModal, async (v) => { if (v) { await nextTick(); buildModalEl.value?.focus(); } });
+watch(showUpgradeModal, async (v) => { if (v) { await nextTick(); upgradeModalEl.value?.focus(); } });
+watch(pendingBridgeConfirm, async (v) => { if (v) { await nextTick(); bridgeModalEl.value?.focus(); } });
 
 // Troops panel state
 const armies = ref([]);
@@ -2832,8 +2843,9 @@ const renderWorkerMarkers = (workers, currentPlayerId) => {
       const [lat, lng] = cellToLatLng(h3_index);
 
       const isOwn = data.player_id === currentPlayerId;
-      const color = isOwn ? '#f59e0b' : '#0d9488';
-      const borderColor = isOwn ? '#b45309' : '#0f766e';
+      const color = isOwn ? '#b8863b' : '#5a4838';
+      const borderColor = isOwn ? '#241c16' : '#9b8f7d';
+      const glyph = isOwn ? '#241c16' : '#e9dcc4';
 
       const icon = L.divIcon({
         className: '',
@@ -2841,9 +2853,9 @@ const renderWorkerMarkers = (workers, currentPlayerId) => {
           width:26px;height:26px;border-radius:50%;
           background:${color};border:2px solid ${borderColor};
           display:flex;align-items:center;justify-content:center;
-          font-size:13px;line-height:1;box-shadow:0 1px 4px rgba(0,0,0,0.45);
+          color:${glyph};line-height:1;box-shadow:0 1px 4px rgba(0,0,0,0.45);
           cursor:pointer;"
-          title="${data.worker_count} ${data.worker_type}(s) · ${data.player_name}">⛏️</div>`,
+          title="${escapeHtml(`${data.worker_count} × ${data.worker_type} · ${data.player_name}`)}">${uiIcon('worker', 14)}</div>`,
         iconSize: [26, 26],
         iconAnchor: [4, 21],
         pane: 'workerPane',
@@ -2853,37 +2865,10 @@ const renderWorkerMarkers = (workers, currentPlayerId) => {
       const canBuildBridge  = isOwn && BRIDGE_TERRAINS.includes(data.terrain_type);
       const canBuildEdificio = isOwn && !BRIDGE_TERRAINS.includes(data.terrain_type);
 
-      const terrainMeta = data.terrain_type ? ` · 🌍 ${data.terrain_type}` : '';
-
-      const buildBtn = isOwn
-        ? canBuildBridge
-          ? `<button id="worker-build-btn-${h3_index}" class="worker-popup-btn" title="Construir puente (consume trabajadores)">🌉 Puente</button>`
-          : `<button id="worker-build-btn-${h3_index}" class="worker-popup-btn" title="Construir edificio en este territorio">🏛️ Edificio</button>`
-        : '';
-
-      const ownActions = isOwn ? `
-        <div class="char-popup-actions" style="margin-top:4px;">
-          ${buildBtn}
-          <button id="worker-move-btn-${h3_index}" data-worker-id="${data.first_worker_id}" class="worker-popup-btn" title="Mover trabajador">➡️ Mover</button>
-        </div>` : '';
-
       const marker = L.marker([lat, lng], { icon, pane: 'workerPane' });
       marker.bindPopup(
-        `<div class="char-popup">
-          <div class="char-popup-header">
-            <span class="char-popup-icon">⛏️</span>
-            <div>
-              <div class="char-popup-name">Trabajadores</div>
-              <div class="char-popup-meta">${data.worker_count} ${data.worker_type}(s)</div>
-            </div>
-          </div>
-          <div class="char-popup-meta" style="margin-bottom:6px;">
-            👤 ${data.player_name}<br>
-            <span style="font-size:0.75rem;color:#9b8f7d;">📍 ${lat.toFixed(3)}, ${lng.toFixed(3)}${terrainMeta}</span>
-          </div>
-          ${ownActions}
-        </div>`,
-        { maxWidth: 240, className: 'worker-leaflet-popup' }
+        generateWorkerPopup(data, { h3Index: h3_index, latlng: [lat, lng], isOwn, canBuildBridge }),
+        { maxWidth: 260, className: 'worker-leaflet-popup' }
       );
 
       // Wire up popup buttons after it opens
@@ -3545,37 +3530,9 @@ const openWorkerPopup = (h3Index, latlng) => {
   const canBuildBridge   = isOwn && BRIDGE_TERRAINS.includes(workerData.terrain_type);
   const canBuildEdificio = isOwn && !BRIDGE_TERRAINS.includes(workerData.terrain_type);
 
-  const terrainMeta = workerData.terrain_type ? ` · 🌍 ${workerData.terrain_type}` : '';
+  const popupHtml = generateWorkerPopup(workerData, { h3Index, latlng, isOwn, canBuildBridge });
 
-  const buildBtn = isOwn
-    ? canBuildBridge
-      ? `<button id="worker-build-btn-${h3Index}" class="worker-popup-btn" title="Construir puente (consume trabajadores)">🌉 Puente</button>`
-      : `<button id="worker-build-btn-${h3Index}" class="worker-popup-btn" title="Construir edificio en este territorio">🏛️ Edificio</button>`
-    : '';
-
-  const ownActions = isOwn ? `
-    <div class="char-popup-actions" style="margin-top:4px;">
-      ${buildBtn}
-      <button id="worker-move-btn-${h3Index}" data-worker-id="${workerData.first_worker_id}" class="worker-popup-btn" title="Mover trabajador">➡️ Mover</button>
-    </div>` : '';
-
-  const popupHtml = `
-    <div class="char-popup">
-      <div class="char-popup-header">
-        <span class="char-popup-icon">⛏️</span>
-        <div>
-          <div class="char-popup-name">Trabajadores</div>
-          <div class="char-popup-meta">${workerData.worker_count} ${workerData.worker_type}(s)</div>
-        </div>
-      </div>
-      <div class="char-popup-meta" style="margin-bottom:6px;">
-        👤 ${workerData.player_name}<br>
-        <span style="font-size:0.75rem;color:#9b8f7d;">📍 ${latlng[0].toFixed(3)}, ${latlng[1].toFixed(3)}${terrainMeta}</span>
-      </div>
-      ${ownActions}
-    </div>`;
-
-  L.popup({ maxWidth: 240, className: 'worker-leaflet-popup' })
+  L.popup({ maxWidth: 260, className: 'worker-leaflet-popup' })
     .setLatLng(latlng)
     .setContent(popupHtml)
     .openOn(map);
@@ -5446,8 +5403,15 @@ const showCellDetailsPopup = async (h3_index, latLng) => {
         const destroyBtn = document.getElementById(`destroy-bridge-btn-${h3_index}`);
         if (destroyBtn) {
           destroyBtn.addEventListener('click', async () => {
+            // Irreversible: the first click only arms the button
+            if (!destroyBtn.dataset.armed) {
+              destroyBtn.dataset.armed = '1';
+              destroyBtn.textContent = 'Pulsa otra vez para destruir el puente';
+              destroyBtn.classList.add('is-armed');
+              return;
+            }
             destroyBtn.disabled = true;
-            destroyBtn.textContent = '⏳ Ordenando demolición...';
+            destroyBtn.textContent = 'Ordenando la demolición…';
             try {
               const result = await mapApi.destroyBridge(h3_index);
               map.closePopup();
@@ -5456,7 +5420,9 @@ const showCellDetailsPopup = async (h3_index, latLng) => {
               const msg = e?.response?.data?.message || 'Error al ordenar la demolición';
               showToast(msg, 'error');
               destroyBtn.disabled = false;
-              destroyBtn.textContent = '💥 Destruir puente';
+              delete destroyBtn.dataset.armed;
+              destroyBtn.classList.remove('is-armed');
+              destroyBtn.textContent = 'Destruir el puente';
             }
           });
         }
@@ -5469,8 +5435,14 @@ const showCellDetailsPopup = async (h3_index, latLng) => {
         const demolishBtn = document.getElementById(`demolish-building-btn-${h3_index}`);
         if (demolishBtn) {
           demolishBtn.addEventListener('click', async () => {
+            if (!demolishBtn.dataset.armed) {
+              demolishBtn.dataset.armed = '1';
+              demolishBtn.textContent = 'Pulsa otra vez para demoler el edificio';
+              demolishBtn.classList.add('is-armed');
+              return;
+            }
             demolishBtn.disabled = true;
-            demolishBtn.textContent = '⏳ Ordenando derribo...';
+            demolishBtn.textContent = 'Ordenando el derribo…';
             try {
               const result = await mapApi.startBuildingDemolition(h3_index);
               map.closePopup();
@@ -5479,7 +5451,9 @@ const showCellDetailsPopup = async (h3_index, latLng) => {
               const msg = e?.response?.data?.message || 'Error al ordenar el derribo';
               showToast(msg, 'error');
               demolishBtn.disabled = false;
-              demolishBtn.textContent = '🔨 Demoler edificio';
+              delete demolishBtn.dataset.armed;
+              demolishBtn.classList.remove('is-armed');
+              demolishBtn.textContent = 'Demoler el edificio';
             }
           });
         }
@@ -5488,7 +5462,7 @@ const showCellDetailsPopup = async (h3_index, latLng) => {
 
   } catch (error) {
     console.error('Error fetching cell details:', error);
-    showToast('Error al cargar información del territorio', 'error');
+    showToast('No se pudo cargar la información del territorio', 'error');
   }
 };
 
@@ -6206,7 +6180,7 @@ const getBuildingIconHTML = (name = '', typeName = '', size = 36) => {
     return `<img src="/icons/temple.png" style="width:${size}px;height:${size}px;object-fit:contain;" draggable="false">`;
   if (t === 'economic')
     return `<img src="/icons/forum.png" style="width:${size}px;height:${size}px;object-fit:contain;" draggable="false">`;
-  return getBuildingIcon(name, typeName);
+  return iconSvg('build', Math.round(size * 0.7));
 };
 
 /**
@@ -6217,12 +6191,15 @@ const openBuildModal = async (h3_index) => {
     buildModalH3.value = h3_index;
     buildModalBuildings.value = [];
     showBuildModal.value = true;
+    buildModalLoading.value = true;
     const data = await mapApi.getBuildings();
     // Only show buildings with no prerequisite (base-level buildings)
     buildModalBuildings.value = (data.buildings || []).filter(b => !b.required_building_id);
   } catch (err) {
-    showToast('Error al cargar catálogo de edificios', 'error');
+    showToast('No se pudo cargar el catálogo de edificios', 'error');
     showBuildModal.value = false;
+  } finally {
+    buildModalLoading.value = false;
   }
 };
 
@@ -6547,7 +6524,7 @@ const handleArmyScout = async (enemyArmy) => {
       const names = (result.data || []).map(u => u.unit_name).join(', ') || '?';
       showToast(`Espionaje parcial: "${result.target_army_name}" · Tipos: ${names}`, 'info');
     } else {
-      const lines = (result.data || []).map(u => `${u.unit_name}: ${u.quantity}`).join(' | ') || '?';
+      const lines = (result.data || []).map(u => `${u.unit_name}: ${fmtNum(u.quantity)}`).join(' | ') || '?';
       showToast(`Espionaje exitoso: "${result.target_army_name}" → ${lines}`, 'success');
     }
     if (result.detected) {
@@ -7056,7 +7033,7 @@ const handleUpgradeAllFarms = async ({ from_level, to_level, terrain, expected_c
   try {
     const data = await mapApi.upgradeAllFarms({ from_level, to_level, terrain, expected_cost });
     if (data.success) {
-      showToast(`${data.message} por ${data.gold_spent.toLocaleString('es-ES')} de oro`, 'success');
+      showToast(`${data.message} por ${data.gold_spent.toLocaleString('es-ES', { useGrouping: 'always' })} de oro`, 'success');
       playerGold.value = Math.max(0, data.new_gold);
       await updateFiefsUI();
     } else {
@@ -10267,12 +10244,6 @@ onBeforeUnmount(() => {
     overflow: visible !important;
   }
 
-  /* Build modal: que no se corte */
-  .build-modal-overlay .build-modal {
-    width: 95vw !important;
-    max-height: 90vh !important;
-    overflow-y: auto !important;
-  }
 
   /* ── Ajustes de texto en mapa ─────────────────────────────────── */
   :deep(.settlement-label) { font-size: 12px; }
@@ -10968,308 +10939,77 @@ onBeforeUnmount(() => {
 /* ============================================
    Building Construction Modal
    ============================================ */
-.build-modal-overlay {
-  position: fixed;
-  inset: 0;
-  background: rgba(0, 0, 0, 0.75);
-  z-index: 9500;
-  display: flex;
-  align-items: center;
-  justify-content: center;
+/* ── Build / upgrade / bridge dialogs ("Tabula aenea") ───────────────────── */
+.bld-overlay {
+  position: fixed; inset: 0; z-index: 2000;
+  display: flex; align-items: center; justify-content: center; padding: 16px;
+  background: rgba(20, 15, 11, 0.72);
 }
+.bld {
+  position: relative; width: 100%; max-width: 620px; max-height: 88vh; overflow-y: auto;
+  display: flex; flex-direction: column; gap: 14px; padding: 18px 20px;
+  background: var(--umbra); border: 1px solid var(--umbra-line); border-top: 3px solid var(--bronze); border-radius: 4px;
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.6);
+  font-family: var(--font-text); font-variant-numeric: lining-nums; color: var(--bone);
+}
+.bld:focus { outline: none; }
+.bld--narrow { max-width: 440px; }
+.bld-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.bld-title { margin: 0; font-family: var(--font-display); font-size: 1.25rem; font-weight: 600; color: var(--bone); }
+.bld-sub { margin: 2px 0 0; color: var(--stone); font-size: 0.9rem; }
+.bld-close {
+  flex-shrink: 0; width: 34px; height: 34px; display: inline-grid; place-items: center; padding: 0;
+  background: none; border: 1px solid var(--umbra-line); border-radius: 3px; color: var(--stone); cursor: pointer;
+}
+.bld-close:hover { color: var(--bone); border-color: var(--bronze); }
+.bld-warn { margin: 0; padding: 8px 12px; border-left: 3px solid var(--bronze); background: var(--umbra-deep); color: var(--bone); line-height: 1.45; }
+.bld-warn--bad { border-left-color: var(--minium); color: var(--minium-text); }
+.bld-empty { margin: 0; padding: 24px; text-align: center; color: var(--stone); }
 
-.build-modal {
-  background: #1c1814;
-  border: 2px solid #b8863b;
-  border-radius: 10px;
-  padding: 24px;
-  width: 600px;
-  max-width: 95vw;
-  max-height: 80vh;
-  overflow-y: auto;
-  box-shadow: 0 8px 40px rgba(0, 0, 0, 0.7);
-  position: relative;
-  font-family: 'Cinzel', serif;
-}
+.bld-list { list-style: none; margin: 0; padding: 0; border: 1px solid var(--umbra-line); border-radius: 3px; background: var(--umbra-deep); }
+.bld-item { display: flex; align-items: center; gap: 14px; padding: 12px 14px; }
+.bld-list .bld-item + .bld-item { border-top: 1px solid var(--umbra-line); }
+.bld-item--solo { border: 1px solid var(--umbra-line); border-radius: 3px; background: var(--umbra-deep); }
+.bld-item.is-off .bld-icon, .bld-item.is-off .bld-name { opacity: 0.6; }
+.bld-icon { flex-shrink: 0; width: 40px; display: inline-flex; justify-content: center; color: var(--bronze-light); }
+.bld-info { flex: 1; min-width: 0; }
+.bld-name { margin: 0; font-family: var(--font-display); font-size: 1.02rem; font-weight: 600; color: var(--bone); }
+.bld-meta { margin: 2px 0 0; color: var(--stone); font-size: 0.9rem; }
+.bld-desc { margin: 4px 0 0; color: var(--stone); font-size: 0.9rem; line-height: 1.45; max-width: 60ch; }
+.bld-gold { color: var(--gold); font-weight: 700; }
+.bld-short { color: var(--minium-text); font-weight: 700; }
+.bld-facts { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.bld-facts li { display: flex; justify-content: space-between; gap: 12px; }
+.bld-facts span { color: var(--stone); }
+.bld-facts strong { text-align: right; }
 
-.build-modal-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-bottom: 6px;
+.bld-btn {
+  flex-shrink: 0; padding: 8px 16px; border: 1px solid var(--bronze); border-radius: 3px; background: none; cursor: pointer;
+  font-family: var(--font-text); font-size: 0.95rem; font-weight: 700; color: var(--bronze-light); white-space: nowrap;
 }
+.bld-btn:hover:not(:disabled) { background: var(--umbra-light); }
+.bld-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+.bld-btn:focus-visible, .bld-close:focus-visible { outline: 2px solid var(--bronze-light); outline-offset: 2px; }
+.bld-btn--primary { background: var(--bronze); color: var(--umbra-deep); }
+.bld-btn--primary:hover:not(:disabled) { background: var(--bronze-light); }
+.bld-btn--quiet { border-color: var(--umbra-line); color: var(--stone); font-weight: 500; }
+.bld-btn--quiet:hover:not(:disabled) { color: var(--bone); border-color: var(--bronze); }
+.bld-foot { display: flex; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
 
-.build-modal-title {
-  color: #e2b54a;
-  font-size: 1.3rem;
-  margin: 0;
+.bld-confirm {
+  position: sticky; bottom: -18px; margin: 0 -20px -18px; padding: 14px 20px;
+  background: var(--umbra-light); border-top: 1px solid var(--bronze);
+  box-shadow: 0 -10px 24px rgba(0, 0, 0, 0.35);
 }
+.bld-confirm-title { margin: 0; font-weight: 700; color: var(--bone); }
+.bld-confirm-text { margin: 4px 0 10px; color: var(--stone); }
+.bld-confirm-actions { display: flex; justify-content: flex-end; gap: 8px; }
 
-.build-modal-close {
-  background: none;
-  border: 1px solid #5d4e37;
-  color: #e9dcc4;
-  font-size: 1rem;
-  padding: 4px 10px;
-  border-radius: 4px;
-  cursor: pointer;
-  transition: all 0.2s;
-}
-
-.build-modal-close:hover {
-  background: rgba(184, 134, 59, 0.2);
-  border-color: #b8863b;
-}
-
-.build-modal-subtitle {
-  color: #9b8f7d;
-  font-size: 0.78rem;
-  margin: 0 0 18px;
-  font-family: monospace;
-}
-
-.build-modal-h3 {
-  color: #e9dcc4;
-}
-
-.build-cards-grid {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-
-.build-card {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  background: rgba(255, 255, 255, 0.04);
-  border: 1px solid #5d4e37;
-  border-radius: 8px;
-  padding: 12px 14px;
-  transition: border-color 0.2s, background 0.2s;
-}
-
-.build-card:hover:not(.build-card-disabled) {
-  border-color: #b8863b;
-  background: rgba(184, 134, 59, 0.08);
-}
-
-.build-card-disabled {
-  opacity: 0.5;
-}
-
-.build-card-icon {
-  font-size: 2rem;
-  min-width: 40px;
-  text-align: center;
-}
-
-.build-card-info {
-  flex: 1;
-}
-
-.build-card-name {
-  color: #e2b54a;
-  font-size: 1rem;
-  margin: 0 0 2px;
-}
-
-.build-card-type {
-  color: #9b8f7d;
-  font-size: 0.72rem;
-  margin: 0 0 4px;
-  text-transform: uppercase;
-  letter-spacing: 0.5px;
-}
-
-.build-card-desc {
-  color: #c8b89a;
-  font-size: 0.82rem;
-  margin: 0 0 8px;
-  font-family: 'Palatino Linotype', serif;
-  font-style: italic;
-}
-
-.build-card-stats {
-  display: flex;
-  gap: 12px;
-}
-
-.build-stat {
-  color: #e9dcc4;
-  font-size: 0.82rem;
-  background: rgba(0, 0, 0, 0.3);
-  border-radius: 4px;
-  padding: 2px 8px;
-}
-
-.build-stat-food {
-  color: #4f8f7f;
-}
-
-.build-card-btn {
-  background: linear-gradient(135deg, #8b6914, #b8863b);
-  border: none;
-  color: #1c1814;
-  font-family: 'Cinzel', serif;
-  font-size: 0.85rem;
-  font-weight: bold;
-  padding: 8px 16px;
-  border-radius: 6px;
-  cursor: pointer;
-  transition: all 0.2s;
-  white-space: nowrap;
-  min-width: 90px;
-}
-
-.build-card-btn:hover:not(:disabled) {
-  background: linear-gradient(135deg, #b8863b, #e2b54a);
-  transform: translateY(-1px);
-}
-
-.build-card-btn:disabled {
-  background: #3a3028;
-  color: #6a5a40;
-  cursor: not-allowed;
-}
-
-.build-confirm-overlay {
-  position: absolute;
-  inset: 0;
-  background: rgba(10, 8, 5, 0.82);
-  border-radius: 10px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  z-index: 10;
-}
-.build-confirm-box {
-  background: #1e1a12;
-  border: 1px solid #6a5a40;
-  border-radius: 10px;
-  padding: 24px 28px;
-  text-align: center;
-  min-width: 240px;
-}
-.build-confirm-title {
-  font-size: 0.8rem;
-  color: #a89060;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  margin: 0 0 10px;
-}
-.build-confirm-name {
-  font-size: 1.05rem;
-  font-weight: 700;
-  color: #e9dcc4;
-  margin: 0 0 12px;
-}
-.build-confirm-stats {
-  display: flex;
-  gap: 16px;
-  justify-content: center;
-  font-size: 0.88rem;
-  color: #b8863b;
-  margin-bottom: 18px;
-}
-.build-confirm-actions {
-  display: flex;
-  gap: 10px;
-  justify-content: center;
-}
-.build-confirm-cancel {
-  padding: 7px 18px;
-  border: 1px solid #6a5a40;
-  border-radius: 6px;
-  background: transparent;
-  color: #a89060;
-  font-size: 0.85rem;
-  cursor: pointer;
-}
-.build-confirm-cancel:hover { background: rgba(106,90,64,0.2); }
-.build-confirm-ok {
-  padding: 7px 18px;
-  border: none;
-  border-radius: 6px;
-  background: #b8863b;
-  color: #1a1208;
-  font-size: 0.85rem;
-  font-weight: 700;
-  cursor: pointer;
-}
-.build-confirm-ok:hover:not(:disabled) { background: #e8c070; }
-.build-confirm-ok:disabled { opacity: 0.5; cursor: not-allowed; }
-
-.bridge-confirm-backdrop {
-  position: fixed;
-  inset: 0;
-  background: rgba(10, 8, 5, 0.72);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  z-index: 2000;
-}
-.bridge-confirm-box {
-  background: #1e1a12;
-  border: 1px solid #6a5a40;
-  border-radius: 10px;
-  padding: 24px 28px;
-  text-align: center;
-  min-width: 260px;
-}
-.bridge-confirm-title {
-  font-size: 0.8rem;
-  color: #a89060;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  margin: 0 0 10px;
-}
-.bridge-confirm-name {
-  font-size: 1.05rem;
-  font-weight: 700;
-  color: #e9dcc4;
-  margin: 0 0 12px;
-}
-.bridge-confirm-stats {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  align-items: center;
-  font-size: 0.88rem;
-  color: #b8863b;
-  margin-bottom: 18px;
-}
-.bridge-confirm-actions {
-  display: flex;
-  gap: 10px;
-  justify-content: center;
-}
-
-.build-empty {
-  text-align: center;
-  color: #9b8f7d;
-  font-style: italic;
-  padding: 30px;
-}
-
-.upgrade-preview {
-  padding: 8px 0;
-}
-
-.upgrade-card {
-  border-color: rgba(93, 63, 211, 0.5) !important;
-  background: rgba(30, 20, 60, 0.6) !important;
-}
-
-.upgrade-warning {
-  text-align: center;
-  color: #ff9800;
-  font-size: 0.82rem;
-  margin-top: 10px;
-  padding: 6px 12px;
-  background: rgba(255, 152, 0, 0.1);
-  border: 1px solid rgba(255, 152, 0, 0.3);
-  border-radius: 6px;
+@media (max-width: 600px) {
+  .bld-overlay { padding: 0; align-items: stretch; }
+  .bld { max-width: none; max-height: none; border-radius: 0; }
+  .bld-item { flex-wrap: wrap; }
+  .bld-item .bld-btn { width: 100%; }
 }
 
 /* Toast Notifications - Bottom Right Corner */
@@ -11334,26 +11074,6 @@ onBeforeUnmount(() => {
   .toast, .toast-leaving { animation: none; transform: none; }
 }
 
-/* Cell Details Popup - Enhanced Styling */
-:deep(.cell-details-popup .leaflet-popup-content-wrapper) {
-  background: linear-gradient(135deg, #efe3c8 0%, #e8d4a8 100%);
-  border: 3px solid #5d4e37;
-  border-radius: 8px;
-  box-shadow: 0 8px 25px rgba(0, 0, 0, 0.4);
-  padding: 0;
-}
-
-:deep(.cell-details-popup .leaflet-popup-content) {
-  margin: 0;
-  font-family: 'Cinzel', 'Georgia', serif;
-}
-
-:deep(.cell-details-popup .leaflet-popup-tip) {
-  background: #e8d4a8;
-  border: 3px solid #5d4e37;
-  border-top: none;
-  border-right: none;
-}
 
 /* Capital Badge - Highlighted banner in popup */
 .capital-badge {
@@ -12189,49 +11909,6 @@ onBeforeUnmount(() => {
   color: #ffd93d;
   font-weight: 600;
   vertical-align: middle;
-}
-
-/* Worker popup — dark medieval wrapper */
-:deep(.worker-leaflet-popup .leaflet-popup-content-wrapper) {
-  background: #1a1008;
-  border: 1px solid rgba(184, 134, 59,0.4);
-  border-radius: 8px;
-  color: #e9dcc4;
-  box-shadow: 0 4px 16px rgba(0,0,0,0.6);
-  padding: 0;
-}
-:deep(.worker-leaflet-popup .leaflet-popup-tip) {
-  background: #1a1008;
-}
-:deep(.worker-leaflet-popup .leaflet-popup-content) {
-  margin: 0;
-}
-
-/* Worker action buttons (text + icon) */
-:deep(.worker-popup-btn) {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 4px 10px;
-  background: linear-gradient(135deg, #efe3c8, #e9dcc4);
-  border: 2px solid #b8863b;
-  border-radius: 4px;
-  font-size: 0.76rem;
-  font-weight: 700;
-  color: #2a211a;
-  cursor: pointer;
-  font-family: 'Cinzel', serif;
-  transition: background 0.15s, border-color 0.15s, transform 0.1s;
-  letter-spacing: 0.02em;
-  white-space: nowrap;
-}
-:deep(.worker-popup-btn:hover) {
-  background: linear-gradient(135deg, #e2b54a, #efe3c8);
-  border-color: #8B6914;
-  transform: translateY(-1px);
-}
-:deep(.worker-popup-btn:active) {
-  transform: translateY(0);
 }
 
 /* Strip Leaflet's default divIcon styles so our container is clean */

@@ -161,7 +161,7 @@ function uptime(ms) {
   return h > 0 ? `Activo desde hace ${h} h ${m} min` : `Activo desde hace ${m} min`
 }
 
-function fmt(n) { return Number(n).toLocaleString('es-ES') }
+function fmt(n) { return Number(n).toLocaleString('es-ES', { useGrouping: 'always' }) }
 
 const MONTHS = ['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre']
 

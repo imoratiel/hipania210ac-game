@@ -279,7 +279,7 @@ function showMsg(msg, ok) {
   setTimeout(() => { actionMsg.value = '' }, 5000)
 }
 
-function fmt(n) { return Number(n).toLocaleString('es-ES') }
+function fmt(n) { return Number(n).toLocaleString('es-ES', { useGrouping: 'always' }) }
 
 function fmtDate(iso) {
   if (!iso) return '—'

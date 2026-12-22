@@ -277,9 +277,9 @@ async function resetUsage() {
   } finally { acting.value = false }
 }
 
-function fmt(n) { return Number(n).toLocaleString('es-ES') }
+function fmt(n) { return Number(n).toLocaleString('es-ES', { useGrouping: 'always' }) }
 
-function fmtCost(n) { return `${Number(n || 0).toLocaleString('es-ES', { minimumFractionDigits: 4, maximumFractionDigits: 4 })} $` }
+function fmtCost(n) { return `${Number(n || 0).toLocaleString('es-ES', { useGrouping: 'always', minimumFractionDigits: 4, maximumFractionDigits: 4 })} $` }
 
 function fmtWhen(ts) {
   if (!ts) return ''

@@ -89,7 +89,7 @@ const totalSelected = computed(() =>
   Object.values(selections.value).reduce((s, v) => s + (parseInt(v) || 0), 0)
 );
 
-const fmtNum = (n) => Number(n || 0).toLocaleString('es-ES');
+const fmtNum = (n) => Number(n || 0).toLocaleString('es-ES', { useGrouping: 'always' });
 const totalTroops = computed(() => troopList.value.reduce((s, t) => s + t.quantity, 0));
 const selectAll = (t) => { selections.value[t.unit_type_id] = t.quantity; };
 

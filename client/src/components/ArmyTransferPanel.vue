@@ -213,7 +213,7 @@ function sliderStyle(value, max) {
   if (max === 0) return { '--pct': '0%' };
   return { '--pct': `${Math.round((value / max) * 100)}%` };
 }
-const fmtNum = (n) => Number(n || 0).toLocaleString('es-ES');
+const fmtNum = (n) => Number(n || 0).toLocaleString('es-ES', { useGrouping: 'always' });
 
 // ── Controls ───────────────────────────────────────────────────────────────
 function onTroopSlider(uid, event) {

@@ -95,7 +95,7 @@ const closeBtn = ref(null);
 const EMOJI_RE = /[\p{Extended_Pictographic}\u{1F1E6}-\u{1F1FF}]\uFE0F?/gu;
 const clean = (text) => (text ?? '').replace(EMOJI_RE, '').replace(/\s{2,}/g, ' ').trim();
 
-const fmt = (n) => Number(n || 0).toLocaleString('es-ES');
+const fmt = (n) => Number(n || 0).toLocaleString('es-ES', { useGrouping: 'always' });
 const lossWord = (n) => (Number(n) === 1 ? 'baja' : 'bajas');
 
 const resultKey = computed(() => (['victory', 'defeat', 'draw'].includes(props.battle?.result)

@@ -228,7 +228,7 @@ const showNotice = (type, text) => {
   notice.value = { type, text };
   setTimeout(() => { if (notice.value?.text === text) notice.value = null; }, 6000);
 };
-const fmtGold = (n) => Number(n || 0).toLocaleString('es-ES');
+const fmtGold = (n) => Number(n || 0).toLocaleString('es-ES', { useGrouping: 'always' });
 
 // ── Computed ─────────────────────────────────────────────
 /** Living members (dead characters stay in the list only as ancestors) */

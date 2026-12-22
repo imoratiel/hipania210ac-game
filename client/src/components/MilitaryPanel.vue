@@ -136,7 +136,7 @@ const availableUnitTypes = computed(() => {
 
 const formatNumber = (val) => {
   if (val === null || val === undefined || isNaN(val)) return '0';
-  return Math.round(val).toLocaleString('es-ES');
+  return Math.round(val).toLocaleString('es-ES', { useGrouping: 'always' });
 };
 
 const RESOURCE_LABEL = { gold: 'oro', wood_stored: 'madera', stone_stored: 'piedra', iron_stored: 'hierro' };

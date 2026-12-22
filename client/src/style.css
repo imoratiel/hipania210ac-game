@@ -1154,3 +1154,124 @@ button {
     padding: 5px 8px;
   }
 }
+/* ════════════════════════════════════════════════════════════════════
+   Cell popup ("Tabula aenea") — markup from utils/PopupGenerator.js
+   ════════════════════════════════════════════════════════════════════ */
+.cell-details-popup .leaflet-popup-content-wrapper,
+.worker-leaflet-popup .leaflet-popup-content-wrapper {
+  background: var(--umbra) !important;
+  border: 1px solid var(--umbra-line) !important;
+  border-radius: 4px !important;
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.55) !important;
+}
+.cell-details-popup .leaflet-popup-tip,
+.worker-leaflet-popup .leaflet-popup-tip {
+  background: var(--umbra) !important;
+  border: 1px solid var(--umbra-line) !important;
+}
+.cell-details-popup .leaflet-popup-content,
+.worker-leaflet-popup .leaflet-popup-content {
+  min-width: 240px;
+  color: var(--bone) !important;
+  font-family: var(--font-text) !important;
+}
+.cell-details-popup .leaflet-popup-close-button { color: var(--stone) !important; }
+.cell-details-popup .leaflet-popup-close-button:hover { color: var(--bone) !important; }
+
+.cip {
+  --tone: var(--stone);
+  display: flex; flex-direction: column; gap: 10px;
+  padding: 14px 16px 12px;
+  border-top: 3px solid var(--tone);
+  font-family: var(--font-text); font-size: 0.95rem; font-variant-numeric: lining-nums;
+  color: var(--bone);
+}
+.cip.is-own     { --tone: var(--verdigris); }
+.cip.is-capital { --tone: var(--bronze); }
+.cip.is-other   { --tone: var(--minium); }
+.cip p, .cip dl, .cip ul { margin: 0 !important; }
+.cip span { color: inherit; }
+
+.cip-head { padding-right: 18px; }
+.cip-kicker { color: var(--stone) !important; font-size: 0.85rem; }
+.cip-title {
+  margin: 2px 0 2px !important; padding: 0 !important; background: none !important; border: 0 !important;
+  font-family: var(--font-display) !important; font-size: 1.15rem !important; font-weight: 600 !important;
+  color: var(--bone) !important; text-align: left !important; line-height: 1.2;
+}
+.cip-sub { color: var(--stone) !important; font-size: 0.85rem; }
+
+.cip-facts { display: grid; grid-template-columns: max-content 1fr; gap: 4px 12px; }
+.cip-facts dt { color: var(--stone); }
+.cip-facts dd { margin: 0; color: var(--bone); }
+.cip-swatch { display: inline-block; width: 10px; height: 10px; margin-right: 6px; border-radius: 2px; vertical-align: baseline; }
+.cip-link {
+  padding: 0; background: none; border: 0; cursor: pointer;
+  font: inherit; font-weight: 700; color: var(--bronze-light);
+  text-decoration: underline; text-underline-offset: 2px; text-decoration-color: var(--umbra-line);
+}
+.cip-link:hover { color: var(--bone); }
+.cip-owner { font-weight: 700; }
+.cip-muted { color: var(--stone) !important; }
+.cip-ok   { color: var(--verdigris-text) !important; }
+.cip-warn { color: var(--bronze-light) !important; }
+.cip-bad  { color: var(--minium-text) !important; }
+.cip-gold { color: var(--gold) !important; font-weight: 700; }
+
+.cip-ledger {
+  list-style: none; padding: 0 !important;
+  display: grid; grid-template-columns: 1fr 1fr;
+  border: 1px solid var(--umbra-line); border-radius: 3px; background: var(--umbra-deep);
+}
+.cip-ledger li { display: flex; flex-direction: column; padding: 6px 10px; }
+.cip-ledger li:nth-child(odd) { border-right: 1px solid var(--umbra-line); }
+.cip-ledger li:nth-child(n+3) { border-top: 1px solid var(--umbra-line); }
+.cip-ledger span { color: var(--stone); font-size: 0.82rem; }
+.cip-ledger strong { color: var(--bone); font-size: 1rem; }
+
+.cip-meter { display: flex; align-items: center; gap: 8px; font-size: 0.85rem; }
+.cip-meter-label { color: var(--stone); }
+.cip-meter-track { flex: 1; height: 6px; border-radius: 3px; background: var(--umbra-deep); overflow: hidden; }
+.cip-meter-track span { display: block; height: 100%; background: var(--verdigris); }
+.cip-meter.is-warn .cip-meter-track span { background: var(--bronze); }
+.cip-meter.is-bad .cip-meter-track span { background: var(--minium); }
+.cip-meter-val { min-width: 2ch; text-align: right; font-weight: 700; }
+
+.cip-note { color: var(--stone) !important; font-size: 0.88rem; line-height: 1.45; }
+.cip-status { padding: 6px 10px; border-left: 3px solid var(--bronze); background: var(--umbra-deep); font-size: 0.9rem; }
+.cip-status.cip-bad { border-left-color: var(--minium); }
+
+.cip-actions { display: flex; flex-direction: column; gap: 6px; }
+.cip-actions--danger { padding-top: 8px; border-top: 1px solid var(--umbra-line); }
+.cip-btn {
+  width: 100%; padding: 8px 12px; border: 1px solid var(--bronze); border-radius: 3px; background: none; cursor: pointer;
+  font-family: var(--font-text); font-size: 0.95rem; font-weight: 700; color: var(--bronze-light); text-align: center;
+}
+.cip-btn:hover:not(:disabled) { background: var(--umbra-light); }
+.cip-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+.cip-btn:focus-visible, .cip-link:focus-visible, .cip-close:focus-visible, .cip-select:focus-visible { outline: 2px solid var(--bronze-light); outline-offset: 2px; }
+.cip-btn--primary { background: var(--bronze); color: var(--umbra-deep); }
+.cip-btn--primary:hover:not(:disabled) { background: var(--bronze-light); }
+.cip-btn--danger { border-color: var(--minium); color: var(--minium-text); }
+.cip-btn--danger:hover:not(:disabled) { background: rgba(179, 57, 43, 0.14); }
+.cip-btn--danger.is-armed { background: var(--minium); color: var(--bone); }
+
+.cip-hire { display: flex; flex-direction: column; gap: 6px; }
+.cip-hire-label { font-weight: 700; color: var(--bone); font-size: 0.9rem; }
+.cip-hire-row { display: flex; gap: 6px; }
+.cip-hire-row .cip-btn { width: auto; }
+.cip-select {
+  flex: 1; min-width: 0; padding: 7px 8px; border: 1px solid var(--umbra-line); border-radius: 3px;
+  background: var(--umbra-deep); color: var(--bone); font-family: var(--font-text); font-size: 0.9rem;
+}
+.cip-close {
+  align-self: center; padding: 4px 12px; background: none; border: 0; cursor: pointer;
+  font-family: var(--font-text); font-size: 0.88rem; color: var(--stone);
+}
+.cip-close:hover { color: var(--bone); }
+
+@media (max-width: 600px) {
+  .cell-details-popup .leaflet-popup-content { min-width: 0; }
+  .cip { padding: 12px; gap: 8px; }
+  .cip-hire { display: none; }
+}

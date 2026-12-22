@@ -15,7 +15,7 @@
             <div class="adm-status-main">{{ auditStatus.enabled ? 'La auditoría está activa' : 'La auditoría está apagada' }}</div>
             <div class="adm-status-sub">
               {{ auditStatus.enabled ? 'Se registran todas las acciones de los jugadores.' : 'No se registra nada ni se generan alertas.' }}
-              <template v-if="auditStatus.log_size_kb != null"> El registro ocupa {{ Number(auditStatus.log_size_kb).toLocaleString('es-ES') }} KB.</template>
+              <template v-if="auditStatus.log_size_kb != null"> El registro ocupa {{ Number(auditStatus.log_size_kb).toLocaleString('es-ES', { useGrouping: 'always' }) }} KB.</template>
             </div>
           </div>
         </div>
@@ -99,7 +99,7 @@
           </button>
         </div>
       </div>
-      <p v-if="statsData" class="adm-desc">{{ Number(statsData.total_entries || 0).toLocaleString('es-ES') }} acciones registradas en ese periodo.</p>
+      <p v-if="statsData" class="adm-desc">{{ Number(statsData.total_entries || 0).toLocaleString('es-ES', { useGrouping: 'always' }) }} acciones registradas en ese periodo.</p>
 
       <p v-if="loadingStats && !statsData" class="adm-empty">Cargando actividad…</p>
       <p v-else-if="!statsData?.top_players?.length" class="adm-empty">Nadie ha hecho nada en este periodo.</p>

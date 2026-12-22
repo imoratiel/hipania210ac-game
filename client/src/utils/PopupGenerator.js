@@ -6,29 +6,21 @@ import { cellToLatLng } from 'h3-js';
 import { iconSvg } from './icons.js';
 
 
-function getBuildingIcon(name = '', typeName = '') {
-  const n = name.toLowerCase();
-  const t = (typeName || '').toLowerCase();
-  if (n.includes('granja') || n.includes('farm'))                                                  return '🌾';
-  if (n.includes('cuartel') || n.includes('barrack'))                                             return '🏯';
-  if (n.includes('iglesia') || n.includes('church') || n.includes('catedral'))                    return '⛪';
-  if (n.includes('mercado') || n.includes('market') || n.includes('foro') ||
-      n.includes('factor') || n.includes('lonja') || n.includes('feria'))                         return '⚖️';
-  if (n.includes('castellum') || n.includes('fortaleza') || n.includes('fortress') || n.includes('castillo')) return '🏰';
-  if (n.includes('astillero') || n.includes('shipyard') ||
-      n.includes('portus') || n.includes('cothon') ||
-      n.includes('emporio') || n.includes('embarcadero') || t === 'maritime')                     return '⛵';
-  if (n.includes('mina') || n.includes('mine'))                                                   return '⛏️';
-  if (n.includes('aserradero') || n.includes('lumber'))                                           return '🌲';
-  if (n.includes('torre') || n.includes('tower'))                                                 return '🗼';
-  if (t === 'military')  return '🏯';
-  if (t === 'religious') return '⛪';
-  if (t === 'economic')  return '⚖️';
-  return '🏛️';
+/** Escapes text that comes from players or the server before it goes into popup HTML */
+export function escapeHtml(value) {
+  return String(value ?? '')
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 }
+
+const fmt = (n) => Number(n || 0).toLocaleString('es-ES', { useGrouping: 'always' });
+const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+
+const CULTURE_NAMES = { romanos: 'romana', cartagineses: 'cartaginesa', iberos: 'íbera', celtas: 'celta' };
 
 /**
  * Genera el contenido HTML del popup de detalles de celda
+ * Element ids (colonize-btn-*, upgrade-btn-*, …) are wired up by MapViewer.showCellDetailsPopup.
  * @param {Object} cell - Datos de la celda desde la API
  * @param {Object} config - Configuración del popup
  * @returns {String} HTML content para el popup
@@ -39,253 +31,199 @@ export function generateCellPopupContent(cell, config) {
     playerGold,
     playerHexes,
     playerCapitalH3,
-    currentTurn,
     isColonizing,
     isExiled = false,
-    explorationConfig,
     h3_index,
     workerTypes = [],    // array of { id, name, cost } from /api/workers/types
   } = config;
-  const canDestroyBridge  = cell.can_destroy_bridge  ?? false;
-  const bridgeDestruction = cell.bridge_destruction  ?? null;
-  const canDemolishBuilding  = cell.can_demolish_building  ?? false;
-  const buildingDemolition   = cell.building_demolition    ?? null;
+  const canDestroyBridge    = cell.can_destroy_bridge    ?? false;
+  const bridgeDestruction   = cell.bridge_destruction    ?? null;
+  const canDemolishBuilding = cell.can_demolish_building ?? false;
+  const buildingDemolition  = cell.building_demolition   ?? null;
 
-  let popupContent = '<div class="cell-inspector">';
+  const isOwn   = !!cell.player_id && cell.player_id === playerId;
+  const bld     = cell.fief_building || null;
+  const bldDone = bld && !bld.is_under_construction;
+  const cons    = bld?.conservation ?? 100;
+  const buildingActive = bldDone && cons > 20;
 
-  // CAPITAL BADGE - Show if this is the capital
-  if (cell.is_capital) {
-    popupContent += '<div class="capital-header">🏰 SEDE DEL REINO</div>';
-  }
-
-  // TITLE - Settlement name, division name, or fallback
-  const title = cell.settlement_name
-    || cell.division_name
-    || (cell.player_id ? 'Fundus sin Comarca' : 'Territorio Libre');
-  const titleIcon = cell.is_capital ? '👑' : (cell.settlement_name ? '🏛️' : (cell.division_name ? '🏰' : '🗺️'));
-
-  popupContent += `<h3 class="popup-title">${titleIcon} ${title}</h3>`;
-
-  // HEXAGON INFO - ID and Coordinates in one line
-  popupContent += '<div class="hex-info-box">';
-
+  // ── Head ──
+  const kicker = cell.is_capital
+    ? (isOwn ? 'Tu capital' : 'Capital del reino')
+    : cell.player_id
+      ? (cell.division_name && cell.settlement_name ? `Comarca de ${cell.division_name}` : (isOwn ? 'Tu territorio' : 'Territorio ocupado'))
+      : 'Territorio libre';
+  const title = cell.settlement_name || cell.division_name || (cell.player_id ? 'Fundus sin comarca' : 'Tierra sin dueño');
   const [lat, lng] = cellToLatLng(h3_index);
-  const coordStr = `${lat.toFixed(3)}, ${lng.toFixed(3)}`;
-  popupContent += `<p class="hex-info-item">📍 ${coordStr}</p>`;
-  popupContent += '</div>';
+  const tone = cell.is_capital ? 'is-capital' : isOwn ? 'is-own' : cell.player_id ? 'is-other' : 'is-free';
 
-  // OWNER - Player name or "Sin reclamar"
-  const ownerText = cell.player_name
-    ? cell.owner_main_character_id
-      ? `<button id="char-owner-btn-${h3_index}" data-char-id="${cell.owner_main_character_id}" class="popup-owner-name popup-owner-btn" style="border-bottom: 2px solid ${cell.player_color}">⚔️ ${cell.player_name}</button>`
-      : `<span class="popup-owner-name" style="color: #2a211a; border-bottom: 2px solid ${cell.player_color}">⚔️ ${cell.player_name}</span>`
-    : '<span class="unclaimed-text">🌿 Sin reclamar</span>';
-  popupContent += `<p class="popup-stat-row"><strong>Dueño:</strong> ${ownerText}</p>`;
+  let html = `<div class="cip ${tone}">`;
+  html += `<header class="cip-head">
+    <p class="cip-kicker">${escapeHtml(kicker)}</p>
+    <h3 class="cip-title">${escapeHtml(title)}</h3>
+    <p class="cip-sub">${escapeHtml(cell.terrain_type || 'Terreno desconocido')} · ${lat.toFixed(3)}, ${lng.toFixed(3)}</p>
+  </header>`;
 
-  // OWNER CULTURE (only when owned by another player)
-  if (cell.player_name && cell.player_culture_name) {
-    popupContent += `<p class="popup-stat-row"><strong>Cultura:</strong> ${cell.player_culture_name}</p>`;
+  // ── Facts ──
+  html += '<dl class="cip-facts">';
+  if (cell.player_name) {
+    const swatch = `<span class="cip-swatch" style="background:${escapeHtml(cell.player_color || '#9b8f7d')}"></span>`;
+    const owner = cell.owner_main_character_id
+      ? `<button type="button" id="char-owner-btn-${h3_index}" data-char-id="${escapeHtml(cell.owner_main_character_id)}" class="cip-link">${swatch}${escapeHtml(cell.player_name)}</button>`
+      : `<span class="cip-owner">${swatch}${escapeHtml(cell.player_name)}</span>`;
+    html += `<dt>Dueño</dt><dd>${owner}${isOwn ? ' <span class="cip-muted">(tú)</span>' : ''}</dd>`;
+    if (cell.player_culture_name && !isOwn) html += `<dt>Pueblo</dt><dd>${escapeHtml(cell.player_culture_name)}</dd>`;
+  } else {
+    html += '<dt>Dueño</dt><dd class="cip-muted">Nadie lo ha reclamado</dd>';
   }
+  if (cell.building_type) html += `<dt>Edificio</dt><dd>${escapeHtml(cell.building_type)}</dd>`;
 
-  // TERRAIN TYPE
-  popupContent += `<p class="popup-stat-row"><strong>Terreno:</strong> ${cell.terrain_type}</p>`;
-
-  // BUILDING (if any)
-  if (cell.building_type) {
-    popupContent += `<p class="popup-stat-row"><strong>Edificio:</strong> ${cell.building_type}</p>`;
-  }
-
-  // TERRITORY DETAILS (only if owned and has territory data)
-  if (cell.territory && cell.player_id === playerId) {
-    // Dominant culture abbreviation
-    const _cultures = [
-      { abbr: 'Rom', val: cell.culture?.romanos      ?? 0 },
-      { abbr: 'Car', val: cell.culture?.cartagineses ?? 0 },
-      { abbr: 'Ibe', val: cell.culture?.iberos       ?? 0 },
-      { abbr: 'Cel', val: cell.culture?.celtas       ?? 0 },
-    ];
-    const _dom = _cultures.reduce((a, b) => b.val > a.val ? b : a, { abbr: 'No', val: 0 });
-    const cultAbbr = _dom.val > 0 ? _dom.abbr : 'No';
-
-    const foodVal = Math.round(parseFloat(cell.territory.food) || 0);
-    const foodColor = foodVal <= 0 ? ' style="color:#e07a63;font-weight:bold;"' : '';
-    popupContent += `<p class="popup-compact-row">👥 <span class="popup-stat-label">Población:</span> ${cell.territory.population}</p>`;
-    popupContent += `<p class="popup-compact-row">😊 <span class="popup-stat-label">Felicidad:</span> ${cell.territory.happiness || 0}%</p>`;
-    popupContent += `<p class="popup-compact-row">🏛️ <span class="popup-stat-label">Cultura:</span> ${cultAbbr}</p>`;
-    popupContent += `<p class="popup-compact-row"${foodColor}>🌾 <span class="popup-stat-label">Comida:</span> ${foodVal}</p>`;
-
-    // REBELLION bar (only when comarca has resistance > 0)
-    if (cell.rebellion && cell.rebellion.total > 0) {
-      const pct   = cell.rebellion.total;
-      const color = pct >= 80 ? '#e07a63' : pct >= 60 ? '#f97316' : pct >= 30 ? '#eab308' : '#22c55e';
-      popupContent += `
-        <div style="display:flex;align-items:center;gap:6px;font-size:10px;margin-top:5px;">
-          <span style="color:#9b8f7d;white-space:nowrap;">Rebelión</span>
-          <div style="flex:1;background:#3a2e24;border-radius:3px;height:5px;overflow:hidden;">
-            <div style="width:${pct}%;background:${color};height:100%;border-radius:3px;"></div>
-          </div>
-          <span style="color:${color};font-weight:bold;">${pct}</span>
-        </div>`;
-    }
-
-  } else if (cell.territory && cell.player_id) {
-    popupContent += '<p class="espionage-required">🔒 Información detallada requiere espionaje</p>';
-  }
-
-  // FIEF BUILDING STATUS (if own territory) — compact: icon + %
-  if (cell.player_id === playerId && cell.fief_building) {
-    if (cell.fief_building.is_under_construction) {
-      const turnsLeft = cell.fief_building.turns_left ?? '?';
-      const bldName   = cell.fief_building.name || '';
-      popupContent += `<p class="popup-compact-row">🏗️ ${bldName ? `${bldName} · ` : ''}${turnsLeft}⏳</p>`;
+  if (bld && isOwn) {
+    if (bld.is_under_construction) {
+      const t = bld.turns_left ?? '?';
+      html += `<dt>Obra</dt><dd>${escapeHtml(bld.name || 'Edificio')}, ${t === '?' ? 'en curso' : `faltan ${plural(t, 'día', 'días')}`}</dd>`;
     } else {
-      const cons = cell.fief_building.conservation ?? 100;
-      const bIcon = cons === 0 ? '🏚️' : getBuildingIcon(cell.fief_building.name, cell.fief_building.type_name);
-      const consColor = cons >= 70 ? '#4f8f7f' : cons >= 40 ? '#ff9800' : '#f44336';
-      const label = cons === 0 ? 'Ruinas' : `${cons}%`;
-      popupContent += `<p class="popup-compact-row">${bIcon} <span style="color:${consColor}">${label}</span></p>`;
+      const state = cons === 0 ? 'en ruinas' : `${cons}% de conservación`;
+      const cls = cons >= 70 ? 'cip-ok' : cons >= 40 ? 'cip-warn' : 'cip-bad';
+      html += `<dt>Edificio</dt><dd>${escapeHtml(bld.name)} · <span class="${cls}">${state}</span></dd>`;
     }
   }
+  html += '</dl>';
 
-  // ACTIONS
-  popupContent += '<div class="popup-actions">';
+  // ── Own territory figures ──
+  if (cell.territory && isOwn) {
+    const cultures = Object.entries(cell.culture || {}).filter(([k]) => CULTURE_NAMES[k]);
+    const dom = cultures.reduce((a, b) => (b[1] > a[1] ? b : a), ['', 0]);
+    const food = Math.round(parseFloat(cell.territory.food) || 0);
+    const happy = cell.territory.happiness || 0;
+    html += `<ul class="cip-ledger">
+      <li><span>Población</span><strong>${fmt(cell.territory.population)}</strong></li>
+      <li><span>Ánimo</span><strong class="${happy < 30 ? 'cip-bad' : ''}">${happy}%</strong></li>
+      <li><span>Comida</span><strong class="${food <= 0 ? 'cip-bad' : ''}">${fmt(food)}</strong></li>
+      <li><span>Cultura</span><strong>${dom[1] > 0 ? CULTURE_NAMES[dom[0]] : 'sin mayoría'}</strong></li>
+    </ul>`;
 
-  // Build button removed from fief popup — accessible only from the worker panel
-
-  // Repair button - for own fief with a completed building not at 100% conservation
-  if (cell.player_id === playerId && cell.fief_building && !cell.fief_building.is_under_construction &&
-      (cell.fief_building.conservation ?? 100) < 100) {
-    const cost = cell.fief_building.repair_cost ?? 0;
-    popupContent += `<button id="repair-btn-${h3_index}" class="btn-popup btn-repair" title="Reparar edificio (${cost} 💰)">🔧 Reparar (${cost} 💰)</button>`;
+    if (cell.rebellion && cell.rebellion.total > 0) {
+      const pct = Math.min(100, cell.rebellion.total);
+      const lvl = pct >= 60 ? 'is-bad' : pct >= 30 ? 'is-warn' : 'is-ok';
+      html += `<div class="cip-meter ${lvl}" title="Resistencia en la comarca">
+        <span class="cip-meter-label">Rebelión</span>
+        <span class="cip-meter-track"><span style="width:${pct}%"></span></span>
+        <span class="cip-meter-val">${pct}</span>
+      </div>`;
+    }
+  } else if (cell.territory && cell.player_id) {
+    html += '<p class="cip-note">Para ver su población y reservas necesitas espiar este territorio.</p>';
   }
 
-  const buildingActive = cell.fief_building && !cell.fief_building.is_under_construction &&
-                         (cell.fief_building.conservation ?? 100) > 20;
-
-  // Upgrade button - requires active building (conservation > 20)
-  if (cell.player_id === playerId && buildingActive && cell.fief_building.upgrade) {
-    const upg = cell.fief_building.upgrade;
-    popupContent += `<button id="upgrade-btn-${h3_index}" class="btn-popup btn-upgrade" data-upgrade='${JSON.stringify(upg)}' title="Ampliar a ${upg.name} (${upg.gold_cost}💰, ${upg.turns}⏳)">🏰 Ampliar → ${upg.name}</button>`;
+  // ── Actions ──
+  let actions = '';
+  if (isOwn && bldDone && cons < 100) {
+    const cost = bld.repair_cost ?? 0;
+    actions += `<button type="button" id="repair-btn-${h3_index}" class="cip-btn">Reparar · <span class="cip-gold">${fmt(cost)} de oro</span></button>`;
+  }
+  if (isOwn && buildingActive && bld.upgrade) {
+    const upg = bld.upgrade;
+    actions += `<button type="button" id="upgrade-btn-${h3_index}" class="cip-btn" data-upgrade='${escapeHtml(JSON.stringify(upg))}' title="${escapeHtml(`${fmt(upg.gold_cost)} de oro, ${plural(upg.turns, 'día', 'días')} de obra`)}">Ampliar a ${escapeHtml(upg.name)}</button>`;
+  }
+  if (isOwn && buildingActive && bld.type_name === 'military') {
+    actions += `<button type="button" id="recruit-btn-${h3_index}" class="cip-btn">Reclutar tropas</button>`;
+  }
+  if (isOwn && buildingActive && bld.type_name === 'maritime') {
+    actions += `<button type="button" id="new-fleet-btn-${h3_index}" class="cip-btn">Botar una flota</button>`;
+  }
+  if (isOwn && buildingActive && bld.name === 'Fortaleza') {
+    actions += `<button type="button" id="fueros-btn-${h3_index}" class="cip-btn">Edictos</button>`;
   }
 
-  // Recruit button - requires active military building (conservation > 20)
-  if (cell.player_id === playerId && buildingActive && cell.fief_building.type_name === 'military') {
-    popupContent += `<button id="recruit-btn-${h3_index}" class="btn-popup btn-recruit" title="Reclutar tropas en este territorio">⚔️ Reclutar</button>`;
+  const hasMarket = isOwn && bldDone && bld.type_name === 'economic' && cons > 20;
+  if (hasMarket) {
+    actions += `<button type="button" id="open-market-btn-${h3_index}" class="cip-btn">Mercado</button>`;
   }
 
-  // Nueva Flota button - requires active maritime building (conservation > 20)
-  if (cell.player_id === playerId && buildingActive && cell.fief_building.type_name === 'maritime') {
-    popupContent += `<button id="new-fleet-btn-${h3_index}" class="btn-popup btn-naval" title="Crear nueva flota en este puerto">⛵ Nueva Flota</button>`;
-  }
-
-  // Fueros y Leyes button - requires active Fortaleza (conservation > 20)
-  if (cell.player_id === playerId && buildingActive && cell.fief_building.name === 'Fortaleza') {
-    popupContent += `<button id="fueros-btn-${h3_index}" class="btn-popup btn-fueros" title="Gestionar Edictos de este territorio">📜 Edictos</button>`;
-  }
-
-  // "Fundar Capital" button:
-  // - Normal players: only when hex is unclaimed AND player has no capital yet
-  // - Exiled players: shown on any unclaimed hex (no adjacency restriction)
-  const showColonizeButton = !cell.player_id && (
-    isExiled || (!playerCapitalH3 && playerHexes.size === 0)
-  );
+  // "Fundar capital": first fief, or anywhere while exiled
+  const showColonizeButton = !cell.player_id && (isExiled || (!playerCapitalH3 && playerHexes.size === 0));
   if (showColonizeButton) {
     const hasEnoughGold = playerGold >= 100;
-    const isCurrentlyColonizing = isColonizing;
-    let disabledReason = '';
-
-    const canColonize = hasEnoughGold && !isCurrentlyColonizing;
-    if (isCurrentlyColonizing) disabledReason = isExiled ? 'Colonización en progreso...' : 'Fundación en progreso...';
-    else if (!hasEnoughGold) disabledReason = 'Oro insuficiente (necesitas 100 💰)';
-
-    const activeClass = canColonize ? 'btn-colonize' : 'btn-disabled';
-    const btnLabel = isExiled ? '🏕️ Colonizar (100 💰)' : '👑 Fundar Capital (100 💰)';
-    popupContent += `<button id="colonize-btn-${h3_index}" class="btn-popup ${activeClass}" ${!canColonize ? 'disabled' : ''} title="${disabledReason}">
-      ${btnLabel}
-    </button>`;
-
-    if (isExiled) {
-      popupContent += `<p class="exile-hint" style="font-size:0.72rem;color:#f97316;margin:4px 0 0 0;">⛓️ Estás en el exilio — coloniza aquí para reanudar tu reino</p>`;
-    }
+    const canColonize = hasEnoughGold && !isColonizing;
+    const reason = isColonizing ? 'Fundando…' : !hasEnoughGold ? 'Necesitas 100 de oro' : '';
+    const label = isColonizing ? (isExiled ? 'Colonizando…' : 'Fundando…') : (isExiled ? 'Colonizar aquí' : 'Fundar la capital aquí');
+    actions += `<button type="button" id="colonize-btn-${h3_index}" class="cip-btn cip-btn--primary" ${canColonize ? '' : 'disabled'} title="${reason}">${label} · 100 de oro</button>`;
+  }
+  if (actions) html += `<div class="cip-actions">${actions}</div>`;
+  if (showColonizeButton && isExiled) {
+    html += '<p class="cip-note cip-warn">Estás en el exilio. Coloniza una tierra libre para recuperar tu reino.</p>';
   }
 
-  // WORKER HIRE — shown on own hexes that are Capital or have a completed Mercado
-  const isOwnFief = cell.player_id === playerId;
-  const hasMarket = isOwnFief && cell.fief_building &&
-    cell.fief_building.type_name === 'economic' &&
-    !cell.fief_building.is_under_construction &&
-    (cell.fief_building.conservation ?? 100) > 20;
-  const isCapitalHex = cell.is_capital && isOwnFief;
-  const canHireWorkers = (isCapitalHex || hasMarket) && workerTypes.length > 0;
-
+  // ── Worker hire ──
+  const canHireWorkers = isOwn && (cell.is_capital || hasMarket) && workerTypes.length > 0;
   if (canHireWorkers) {
-    const options = workerTypes.map(t =>
-      `<option value="${t.id}">${t.name} (${t.cost} 💰)</option>`
-    ).join('');
-
-    popupContent += `
-      <div class="popup-worker-section">
-        <p class="popup-details-title" style="margin:10px 0 6px;">👷 Contratar Trabajador</p>
-        <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
-          <select id="worker-type-select-${h3_index}"
-            style="flex:1;min-width:130px;padding:5px 8px;
-                   background:#2a211a;border:1px solid #b8863b;border-radius:4px;
-                   color:#e9dcc4;font-size:0.85em;cursor:pointer;">
-            ${options}
-          </select>
-          <button id="buy-worker-btn-${h3_index}"
-            class="btn-popup"
-            style="background:#b45309;border-color:#92400e;white-space:nowrap;"
-            title="Contratar trabajador en este territorio">
-            ⛏️ Contratar
-          </button>
-        </div>
-      </div>`;
-  } else if (isOwnFief && !canHireWorkers && workerTypes.length > 0 && !cell.fief_building) {
-    // Own fief, no building yet — hint that a Mercado would enable workers
-    popupContent += `
-      <div class="popup-worker-section">
-        <p style="font-size:0.75rem;color:#8a7e6c;margin:8px 0 0 0;">
-          ⚒️ Construye un edificio económico (Foro, Factoría...) para poder contratar trabajadores aquí.
-        </p>
-      </div>`;
+    const options = workerTypes.map(t => `<option value="${t.id}">${escapeHtml(t.name)} · ${fmt(t.cost)} de oro</option>`).join('');
+    html += `<div class="cip-hire">
+      <label class="cip-hire-label" for="worker-type-select-${h3_index}">Contratar trabajador</label>
+      <div class="cip-hire-row">
+        <select id="worker-type-select-${h3_index}" class="cip-select">${options}</select>
+        <button type="button" id="buy-worker-btn-${h3_index}" class="cip-btn">Contratar</button>
+      </div>
+    </div>`;
+  } else if (isOwn && workerTypes.length > 0 && !bld) {
+    html += '<p class="cip-note">Con un edificio económico (foro, factoría…) podrás contratar trabajadores aquí.</p>';
   }
 
-  // Market button — solo en feudos con mercado activo (no en capital)
-  if (hasMarket) {
-    popupContent += `<button id="open-market-btn-${h3_index}" class="btn-popup btn-market" title="Abrir panel de comercio">🏪 Mercado</button>`;
-  }
-
-  // Bridge destruction — shown when it's a bridge hex
+  // ── Bridges and demolitions ──
+  let danger = '';
   if (cell.terrain_type_id === 15) {
     if (bridgeDestruction) {
-      const statusClass = bridgeDestruction.is_own_order
-        ? 'popup-building-progress'
-        : 'popup-building-status';
-      const label = bridgeDestruction.is_own_order
-        ? `🔥 Demolición en curso: <strong>${bridgeDestruction.turns_remaining}</strong> turno${bridgeDestruction.turns_remaining !== 1 ? 's' : ''} restante${bridgeDestruction.turns_remaining !== 1 ? 's' : ''}`
-        : `⚠️ Este puente está siendo demolido (${bridgeDestruction.turns_remaining} turnos)`;
-      popupContent += `<div class="popup-building-status ${statusClass}" style="margin-top:6px;">${label}</div>`;
+      const t = bridgeDestruction.turns_remaining;
+      danger += bridgeDestruction.is_own_order
+        ? `<p class="cip-status">Estás demoliendo este puente: ${plural(t, 'día', 'días')} para terminar.</p>`
+        : `<p class="cip-status cip-bad">Alguien está demoliendo este puente: ${plural(t, 'día', 'días')} para terminar.</p>`;
     } else if (canDestroyBridge) {
-      popupContent += `<button id="destroy-bridge-btn-${h3_index}" class="btn-popup btn-destroy-bridge" title="Ordenar la demolición del puente (requiere ejército adyacente con 1000+ tropas)">💥 Destruir puente</button>`;
+      danger += `<button type="button" id="destroy-bridge-btn-${h3_index}" class="cip-btn cip-btn--danger" title="Hace falta un ejército adyacente de al menos 1.000 soldados">Destruir el puente</button>`;
     }
   }
-
-  // Building demolition — shown when own fief has a completed building
-  if (cell.fief_building && !cell.fief_building.is_under_construction) {
+  if (bldDone) {
     if (buildingDemolition) {
-      popupContent += `<div class="popup-building-status popup-building-progress" style="margin-top:6px;">🔨 Derribo en curso: <strong>${buildingDemolition.turns_remaining}</strong> turno${buildingDemolition.turns_remaining !== 1 ? 's' : ''} restante${buildingDemolition.turns_remaining !== 1 ? 's' : ''}</div>`;
+      danger += `<p class="cip-status">Derribo en curso: ${plural(buildingDemolition.turns_remaining, 'día', 'días')} para terminar.</p>`;
     } else if (canDemolishBuilding) {
-      popupContent += `<button id="demolish-building-btn-${h3_index}" class="btn-popup btn-destroy-bridge" title="Demoler el edificio (requiere 1000+ tropas en el feudo)">🔨 Demoler edificio</button>`;
+      danger += `<button type="button" id="demolish-building-btn-${h3_index}" class="cip-btn cip-btn--danger" title="Hacen falta al menos 1.000 soldados en el territorio">Demoler el edificio</button>`;
     }
   }
+  if (danger) html += `<div class="cip-actions cip-actions--danger">${danger}</div>`;
 
-  popupContent += `<button class="btn-popup btn-close-popup" onclick="window.closeLeafletPopup()">✖ Cerrar</button>`;
+  html += '<button type="button" class="cip-close" onclick="window.closeLeafletPopup()">Cerrar</button>';
+  html += '</div>';
+  return html;
+}
 
-  popupContent += '</div>';
-  popupContent += '</div>';
-
-  return popupContent;
+/**
+ * Worker group popup (builders/explorers on a hex). Ids worker-build-btn-* / worker-move-btn-*
+ * are wired up by MapViewer.
+ * @param {Object} data - { worker_count, worker_type, player_name, terrain_type, first_worker_id }
+ * @param {Object} opts - { h3Index, latlng: [lat, lng], isOwn, canBuildBridge }
+ */
+export function generateWorkerPopup(data, { h3Index, latlng, isOwn, canBuildBridge }) {
+  const n = Number(data.worker_count) || 0;
+  const type = escapeHtml(data.worker_type || 'trabajador');
+  const what = `${n} ${n === 1 ? type : (type.endsWith('r') ? `${type}es` : `${type}s`)}`;
+  let html = `<div class="cip ${isOwn ? 'is-own' : 'is-other'}">
+    <header class="cip-head">
+      <p class="cip-kicker">${isOwn ? 'Tus trabajadores' : `Trabajadores de ${escapeHtml(data.player_name)}`}</p>
+      <h3 class="cip-title">${what}</h3>
+      <p class="cip-sub">${escapeHtml(data.terrain_type || 'Terreno desconocido')} · ${latlng[0].toFixed(3)}, ${latlng[1].toFixed(3)}</p>
+    </header>`;
+  if (isOwn) {
+    const build = canBuildBridge
+      ? `<button type="button" id="worker-build-btn-${h3Index}" class="cip-btn" title="Los trabajadores se consumen al levantar el puente">Construir un puente</button>`
+      : `<button type="button" id="worker-build-btn-${h3Index}" class="cip-btn cip-btn--primary">Construir un edificio</button>`;
+    html += `<div class="cip-actions">
+      ${build}
+      <button type="button" id="worker-move-btn-${h3Index}" data-worker-id="${escapeHtml(data.first_worker_id)}" class="cip-btn">Mover</button>
+    </div>`;
+    if (canBuildBridge) html += '<p class="cip-note">Al construir el puente, los trabajadores de este grupo se consumen.</p>';
+  }
+  html += '</div>';
+  return html;
 }
 
 /**
@@ -396,7 +334,7 @@ export function generateArmyPopup(armyData, config) {
             popupContent += `<div class="army-troop-item">`;
             popupContent += `<span class="troop-icon">${unitIcon}</span>`;
             popupContent += `<span class="troop-name">${unit.unit_name}:</span>`;
-            popupContent += `<span class="troop-quantity">${unit.quantity}</span>`;
+            popupContent += `<span class="troop-quantity">${fmt(unit.quantity)}</span>`;
             popupContent += `</div>`;
           });
           const totalTroops = army.total_count || army.units.reduce((sum, u) => sum + u.quantity, 0);
@@ -408,10 +346,10 @@ export function generateArmyPopup(armyData, config) {
 
       // ── LOGISTICS ───────────────────────────────────────────────────────
       const food = Math.round(Number(army.food_provisions) || 0);
-      const gold = Number(army.gold_provisions || 0).toFixed(2);
+      const gold = fmt(Math.round(Number(army.gold_provisions) || 0));
       const woodValue = Number(army.wood_provisions) || 0;
       popupContent += '<div class="army-logistics-compact">';
-      popupContent += `<span class="resource-compact">🌾 ${food}</span>`;
+      popupContent += `<span class="resource-compact">🌾 ${fmt(food)}</span>`;
       popupContent += `<span class="resource-compact">💰 ${gold}</span>`;
       if (woodValue > 0) popupContent += `<span class="resource-compact">🌲 ${Math.round(woodValue)}</span>`;
       popupContent += '</div>';

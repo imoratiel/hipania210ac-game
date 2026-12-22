@@ -120,7 +120,7 @@ function clampQty(id) {
 }
 
 function formatNumber(n) {
-  return Number(n || 0).toLocaleString('es-ES');
+  return Number(n || 0).toLocaleString('es-ES', { useGrouping: 'always' });
 }
 
 async function confirm() {
