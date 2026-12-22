@@ -7,8 +7,8 @@
         <span></span><span></span><span></span>
       </button>
       <div class="mobile-topbar-center">
-        <span class="mobile-date">📅 {{ formattedDateShort }}</span>
-        <span class="mobile-gold">💰 {{ Number(playerGold).toLocaleString('es-ES') }}</span>
+        <span class="mobile-date"><span class="mobile-date-icon" aria-hidden="true" v-html="uiIcon('calendar', 14)"></span>{{ formattedDateShort }}</span>
+        <span class="mobile-gold">{{ Number(playerGold).toLocaleString('es-ES') }} <span class="mobile-gold-unit">oro</span></span>
       </div>
       <div class="mobile-topbar-right">
         {{ currentUser.culture_id === 1 ? 'Gens' : 'Casa' }} {{ currentUser.display_name || currentUser.username }}
@@ -59,7 +59,7 @@
         <p>Cargando mapa...</p>
       </div>
       <div v-if="error" class="error-message">
-        <p>❌ Error: {{ error }}</p>
+        <p>{{ error }}</p>
       </div>
       <div id="map" ref="mapContainer"></div>
 
@@ -72,7 +72,7 @@
           @keyup.enter="goToH3Index"
           class="h3-search-input"
         />
-        <button @click="goToH3Index" class="h3-search-btn">🔍</button>
+        <button @click="goToH3Index" class="h3-search-btn" aria-label="Ir a la ubicación" v-html="uiIcon('locate', 14)"></button>
       </div>
       <button class="bug-report-map-btn" @click="showBugReport = true" title="Reportar un error">
         <span class="bug-emoji" v-html="uiIcon('bug')"></span>
@@ -486,21 +486,21 @@
               <div class="fief-terrain">{{ fief.terrain_name || 'Desconocido' }}</div>
               <div class="fief-stats">
                 <span class="fief-stat">
-                  <span class="fief-icon">👥</span>
+                  <span class="fief-icon">Pobl.</span>
                   <span class="fief-value">{{ Math.floor(Number(fief.population || 0)) }}</span>
                 </span>
                 <span class="fief-stat">
-                  <span class="fief-icon">🌾</span>
+                  <span class="fief-icon">Comida</span>
                   <span class="fief-value fief-food">{{ Number(fief.food_stored || 0).toFixed(1) }}</span>
                 </span>
                 <span class="fief-stat">
-                  <span class="fief-icon">⏳</span>
+                  <span class="fief-icon">Reservas</span>
                   <span class="fief-value fief-autonomy"
                     :class="{
                       'fief-autonomy--ok':  (() => { const c = Math.floor(Number(fief.population||0)/100)*0.1; return c>0 && Math.floor(Number(fief.food_stored||0)/c) >= 200; })(),
                       'fief-autonomy--low': (() => { const c = Math.floor(Number(fief.population||0)/100)*0.1; return c>0 && Math.floor(Number(fief.food_stored||0)/c) < 30; })()
                     }"
-                  >{{ (() => { const c = Math.floor(Number(fief.population||0)/100)*0.1; return c > 0 ? Math.floor(Number(fief.food_stored||0)/c) + 'd' : '∞'; })() }}</span>
+                  >{{ (() => { const c = Math.floor(Number(fief.population||0)/100)*0.1; return c > 0 ? Math.floor(Number(fief.food_stored||0)/c) + ' días' : 'sin consumo'; })() }}</span>
                 </span>
               </div>
             </div>
@@ -543,7 +543,7 @@
               <div class="prf-avatar-wrap">
                 <img :src="profilePanelAvatarUrl" class="prf-avatar-img" alt="avatar" />
                 <label v-if="!profileViewCharId" class="prf-avatar-upload" title="Cambiar imagen">
-                  <span>📷</span>
+                  <span class="prf-avatar-upload-text">Cambiar</span>
                   <input
                     type="file"
                     accept="image/jpeg,image/png,image/webp,image/gif"
@@ -554,9 +554,9 @@
               </div>
               <div class="prf-hero-info">
                 <div class="prf-name">{{ profileCharData.name }}</div>
-                <div v-if="profileCharData.dynasty" class="prf-meta">🏛 {{ profileCharData.dynasty }}</div>
+                <div v-if="profileCharData.dynasty" class="prf-meta">Casa {{ profileCharData.dynasty }}</div>
                 <div v-if="profileCharData.is_captive" class="prf-roles">
-                  <span class="prf-badge prf-badge-captive">⛓️ Cautivo</span>
+                  <span class="prf-badge prf-badge-captive">Cautivo</span>
                 </div>
               </div>
             </div>
@@ -574,7 +574,7 @@
               </div>
               <div class="prf-stat"><span class="prf-stat-label">Comarcas</span><span class="prf-stat-val">{{ profileCharData.division_count }}</span></div>
               <div class="prf-stat"><span class="prf-stat-label">Feudos</span><span class="prf-stat-val">{{ profileCharData.fief_count }}</span></div>
-              <div class="prf-stat" v-if="profileCharData.combat_buff_pct != null"><span class="prf-stat-label">Bono ⚔️</span><span class="prf-stat-val">+{{ profileCharData.combat_buff_pct }}%</span></div>
+              <div class="prf-stat" v-if="profileCharData.combat_buff_pct != null"><span class="prf-stat-label">Bono en combate</span><span class="prf-stat-val">+{{ profileCharData.combat_buff_pct }}%</span></div>
               <div class="prf-stat prf-stat--wide"><span class="prf-stat-label">Cultura</span><span class="prf-stat-val prf-stat-val--text">{{ profileCharData.culture_name || '—' }}</span></div>
               <div class="prf-stat prf-stat--wide"><span class="prf-stat-label">Capital</span><span class="prf-stat-val prf-stat-val--text">{{ profileCharData.capital_name || '—' }}</span></div>
               <div class="prf-stat prf-stat--wide"><span class="prf-stat-label">Rango</span><span class="prf-stat-val prf-stat-val--text">{{ profileCharData.noble_rank_title || '—' }}</span></div>
@@ -664,7 +664,7 @@
       <div class="overlay-container">
         <div class="overlay-header">
           <h1 class="overlay-title">Mensajes</h1>
-          <button class="overlay-close" @click="closeOverlay" title="Cerrar" aria-label="Cerrar">✕</button>
+          <button class="overlay-close" @click="closeOverlay" aria-label="Cerrar" v-html="uiIcon('close')"></button>
         </div>
 
         <div class="overlay-content msgx">
@@ -810,7 +810,7 @@
             <h1 class="overlay-title">Imperium</h1>
             <p class="overlay-subtitle">{{ fiefsTotalCount }} centuria{{ fiefsTotalCount !== 1 ? 's' : '' }}{{ (kingdomFilters.division || kingdomFilters.maxPopulation) ? ' cumplen los filtros' : ' en tu reino' }}</p>
           </div>
-          <button class="overlay-close" @click="closeOverlay" title="Cerrar" aria-label="Cerrar">✕</button>
+          <button class="overlay-close" @click="closeOverlay" aria-label="Cerrar" v-html="uiIcon('close')"></button>
         </div>
 
         <div class="overlay-content kingdom-content">
@@ -881,7 +881,7 @@
         <!-- Header -->
         <div class="overlay-header">
           <h1 class="overlay-title">Tropas</h1>
-          <button class="overlay-close" @click="closeOverlay" title="Cerrar">✕</button>
+          <button class="overlay-close" @click="closeOverlay" aria-label="Cerrar" v-html="uiIcon('close')"></button>
         </div>
 
         <!-- Troops Content -->
@@ -897,7 +897,7 @@
             @armyAttackFailed="(msg) => showToast(msg, 'error')"
             @armyDismissed="handleArmyDismissed"
             @armiesTransferred="handleArmiesTransferred"
-            @armyDischarged="(p) => showToast(`🏳️ ${p.message}`, p.dissolved ? 'warning' : 'success')"
+            @armyDischarged="(p) => showToast(`${p.message}`, p.dissolved ? 'warning' : 'success')"
           />
         </div>
       </div>
@@ -908,7 +908,7 @@
       <div class="overlay-container">
         <div class="overlay-header">
           <h1 class="overlay-title">Personajes y Dinastía</h1>
-          <button class="overlay-close" @click="closeOverlay" title="Cerrar">✕</button>
+          <button class="overlay-close" @click="closeOverlay" aria-label="Cerrar" v-html="uiIcon('close')"></button>
         </div>
         <div class="overlay-content">
           <CharacterPanel :armies="armies" @refresh="fetchArmyData" @focus-hex="focusOnCharacterHex" />
@@ -921,7 +921,7 @@
       <div class="overlay-container">
         <div class="overlay-header">
           <h1 class="overlay-title">Flotas</h1>
-          <button class="overlay-close" @click="closeOverlay" title="Cerrar" aria-label="Cerrar">✕</button>
+          <button class="overlay-close" @click="closeOverlay" aria-label="Cerrar" v-html="uiIcon('close')"></button>
         </div>
         <div class="overlay-content overlay-content-single">
           <NavalPanel
@@ -1060,7 +1060,6 @@
         :key="toast.id"
         :class="['toast', `toast-${toast.type}`, toast.isLeaving ? 'toast-leaving' : '']"
       >
-        <span class="toast-icon">{{ getToastIcon(toast.type) }}</span>
         <span class="toast-message">{{ toast.message }}</span>
       </div>
     </div>
@@ -1070,7 +1069,7 @@
       <div class="overlay-container">
         <div class="overlay-header">
           <h1 class="overlay-title">Diplomacia</h1>
-          <button class="overlay-close" @click="closeOverlay" title="Cerrar">✕</button>
+          <button class="overlay-close" @click="closeOverlay" aria-label="Cerrar" v-html="uiIcon('close')"></button>
         </div>
         <div class="overlay-content">
           <DiplomacyPanel
@@ -1087,7 +1086,7 @@
       <div class="overlay-container">
         <div class="overlay-header">
           <h1 class="overlay-title">Economía</h1>
-          <button class="overlay-close" @click="closeOverlay" title="Cerrar" aria-label="Cerrar">✕</button>
+          <button class="overlay-close" @click="closeOverlay" aria-label="Cerrar" v-html="uiIcon('close')"></button>
         </div>
         <div class="overlay-content overlay-content-single">
           <EconomyPanel
@@ -1663,7 +1662,7 @@ const marketBuyFood = async () => {
       h3_index: marketFoodH3.value,
     });
     if (data.success) {
-      showToast(`🛒 ${data.message}`, 'success');
+      showToast(`${data.message}`, 'success');
       playerGold.value = Math.max(0, playerGold.value - (data.total_gold ?? 0));
       await loadMarketPrices();
     } else {
@@ -1686,7 +1685,7 @@ const marketSellFood = async () => {
       h3_index: marketFoodH3.value,
     });
     if (data.success) {
-      showToast(`💰 ${data.message}`, 'success');
+      showToast(`${data.message}`, 'success');
       playerGold.value = playerGold.value + (data.total_gold ?? 0);
       await loadMarketPrices();
     } else {
@@ -1704,7 +1703,7 @@ const marketBuyAccess = async (resource) => {
   try {
     const data = await mapApi.marketBuy({ resource: resource.name });
     if (data.success) {
-      showToast(`✅ ${data.message}`, 'success');
+      showToast(`${data.message}`, 'success');
       playerGold.value = Math.max(0, playerGold.value - (data.cost ?? 0));
       await loadMarketPrices();
     } else {
@@ -1723,7 +1722,7 @@ const marketCancelAccess = async (resource) => {
   try {
     const data = await mapApi.marketCancelAccess(resource.name);
     if (data.success) {
-      showToast(`🚫 ${data.message}`, 'success');
+      showToast(`${data.message}`, 'success');
       await loadMarketPrices();
     } else {
       showToast(data.message || 'Error al cancelar acceso', 'error');
@@ -3457,7 +3456,7 @@ const openCharPopup = (charId, isEnemy, latlng) => {
       : char.is_captive
         ? `<span style="background:rgba(239,68,68,0.15);color:#e07a63;border-radius:4px;padding:1px 5px;font-size:10px;">⛓️ Cautivo</span>`
         : '';
-    const icon = char.is_main_character ? '👑' : char.is_imprisoned ? '🔒' : char.is_captive ? '⛓️' : '🧑';
+    const icon = char.is_main_character ? '' : char.is_imprisoned ? '' : char.is_captive ? '' : '';
     const guardInfo = char.personal_guard !== undefined ? `Guardia ${char.personal_guard}/25` : '';
     const levelInfo = char.level !== undefined ? `Nv.${Math.floor((char.level ?? 1) / 10)}` : '';
     const meta = [char.player_name, levelInfo, guardInfo].filter(Boolean).join(' · ');
@@ -3481,7 +3480,7 @@ const openCharPopup = (charId, isEnemy, latlng) => {
     const isMoving    = !!char.destination;
     const stopTitle   = isMoving ? 'Detener movimiento' : 'Retirar del mapa';
     const movingBadge = isMoving ? `<span class="char-popup-moving">&#8594; en marcha</span>` : '';
-    const popupIcon   = isMain ? '👑' : char.is_heir ? '🤴' : char.age < 16 ? '🧒' : '⭐';
+    const popupIcon   = isMain ? '' : char.is_heir ? '' : char.age < 16 ? '' : '';
     const joinLeaveBtn = char.army_id
       ? `<button id="char-leave-${char.id}" class="army-action-icon" title="Abandonar ejército" aria-label="Abandonar ejército">${iconSvg('leave')}</button>`
       : `<button id="char-join-${char.id}" class="army-action-icon" title="Unirse al ejército del territorio" aria-label="Unirse al ejército del territorio">${iconSvg('join')}</button>`;
@@ -3793,7 +3792,7 @@ const syncWithServer = async () => {
         // Check if it's a harvest day
         if (dayOfYear.value === SPRING_HARVEST_DAY || dayOfYear.value === SUMMER_HARVEST_DAY) {
           const harvestSeason = dayOfYear.value === SPRING_HARVEST_DAY ? 'PRIMAVERA' : 'VERANO';
-          showToast(`🌾 ¡Cosecha de ${harvestSeason} completada por el servidor!`, 'success');
+          showToast(`¡Cosecha de ${harvestSeason} completada por el servidor!`, 'success');
           showHarvestBanner(harvestSeason);
         }
 
@@ -4740,8 +4739,8 @@ const colonizeTerritory = async () => {
 
       // Show success toast
       const message = data.is_capital
-        ? '👑 ¡Capital fundada! Tu reino comienza aquí.'
-        : '🏰 ¡Territorio colonizado! Recursos añadidos.';
+        ? '¡Capital fundada! Tu reino comienza aquí.'
+        : '¡Territorio colonizado! Recursos añadidos.';
       showToast(message, 'success');
     } else {
       showToast(data.message, 'error');
@@ -5129,7 +5128,7 @@ const goToCapital = async () => {
     // Use cached capital if available
     if (capitalH3Index.value) {
       await focusOnHex(capitalH3Index.value);
-      showToast('Navegando a tu capital ⭐', 'success');
+      showToast('Navegando a tu capital', 'success');
       return;
     }
 
@@ -5145,7 +5144,7 @@ const goToCapital = async () => {
     capitalH3Index.value = response.h3_index;
 
     await focusOnHex(response.h3_index);
-    showToast('Navegando a tu capital ⭐', 'success');
+    showToast('Navegando a tu capital', 'success');
   } catch (err) {
     console.error('Error navigating to capital (GET /api/game/capital):', err);
 
@@ -5205,26 +5204,19 @@ const focusOnFiefAndClose = async (h3Index) => {
 /**
  * Get toast icon based on type
  */
-const getToastIcon = (type) => {
-  const icons = {
-    success: '✅',
-    error: '❌',
-    warning: '⚠️',
-    info: 'ℹ️'
-  };
-  return icons[type] || 'ℹ️';
-};
 
 /**
  * Show toast notification
  * @param {string} message - Message to display
  * @param {string} type - Type of toast (success, error, warning, info)
  */
+// Leading pictographs from older call sites or server messages are dropped: the toast colour carries the type
+const TOAST_LEAD_RE = /^[\p{Extended_Pictographic}\u2190-\u21FF\uFE0F\u200D\s]+/u;
 const showToast = (message, type = 'info') => {
   const id = toastIdCounter++;
   const toast = {
     id,
-    message,
+    message: String(message ?? '').replace(TOAST_LEAD_RE, ''),
     type,
     isLeaving: false
   };
@@ -5522,9 +5514,9 @@ const handleCharacterStop = async (char) => {
     RouteVisualizer.clearArmy(`char_${char.id}`);
     map.closePopup();
     await fetchAndRenderCharacters();
-    showToast(`🛑 ${char.name} detenido. Ruta cancelada.`, 'info');
+    showToast(`${char.name} detenido. Ruta cancelada.`, 'info');
   } catch (err) {
-    showToast(`❌ ${err?.response?.data?.message || 'Error al retirar personaje'}`, 'error');
+    showToast(`${err?.response?.data?.message || 'Error al retirar personaje'}`, 'error');
   }
 };
 
@@ -5539,15 +5531,15 @@ const handleCharacterJoin = async (char) => {
       armies.find(a => !a.is_garrison) ??
       armies[0];
     if (!ownArmy) {
-      showToast('⚠️ No hay ejército propio en este territorio', 'warning');
+      showToast('No hay ejército propio en este territorio', 'warning');
       return;
     }
     await mapApi.assignArmyCommander(ownArmy.army_id, char.id);
     map.closePopup();
     await fetchAndRenderCharacters();
-    showToast(`✅ ${char.name} se ha unido a ${ownArmy.name || 'el ejército'}`, 'success');
+    showToast(`${char.name} se ha unido a ${ownArmy.name || 'el ejército'}`, 'success');
   } catch (err) {
-    showToast(`❌ ${err?.response?.data?.message || 'Error al unirse al ejército'}`, 'error');
+    showToast(`${err?.response?.data?.message || 'Error al unirse al ejército'}`, 'error');
   }
 };
 
@@ -5556,9 +5548,9 @@ const handleCharacterLeave = async (char) => {
     await mapApi.removeArmyCommander(char.army_id);
     map.closePopup();
     await fetchAndRenderCharacters();
-    showToast(`🚪 ${char.name} ha abandonado el ejército`, 'info');
+    showToast(`${char.name} ha abandonado el ejército`, 'info');
   } catch (err) {
-    showToast(`❌ ${err?.response?.data?.message || 'Error al abandonar el ejército'}`, 'error');
+    showToast(`${err?.response?.data?.message || 'Error al abandonar el ejército'}`, 'error');
   }
 };
 
@@ -5570,7 +5562,7 @@ const handleEnemyCharacterCapture = async (char) => {
     showToast(result.message, toastType);
     await fetchAndRenderCharacters();
   } catch (err) {
-    showToast(`❌ ${err?.response?.data?.message || 'Error al intentar la captura'}`, 'error');
+    showToast(`${err?.response?.data?.message || 'Error al intentar la captura'}`, 'error');
   }
 };
 
@@ -5594,11 +5586,11 @@ const handleArmyMerge = async (army) => {
   try {
     const result = await mapApi.mergeArmies(army.army_id, _pp_h3);
     map.closePopup();
-    showToast(`⚔️ ${result.message}`, 'success');
+    showToast(`${result.message}`, 'success');
     await Promise.all([fetchTroops(), fetchArmyData()]);
   } catch (err) {
     const msg = err?.response?.data?.message || 'Error al fusionar ejércitos';
-    showToast(`❌ ${msg}`, 'error');
+    showToast(`${msg}`, 'error');
   }
 };
 const handleArmySupply = (army) => {
@@ -5616,21 +5608,21 @@ const handleArmyCommander = async (army, h3_index) => {
       await mapApi.removeArmyCommander(army.army_id);
       map.closePopup();
       await fetchAndRenderCharacters();
-      showToast(`🚪 Comandante retirado del ejército`, 'info');
+      showToast(`Comandante retirado del ejército`, 'info');
     } else {
       // Asignar personaje disponible en el hex
       const char = _char_cache.find(c => c.h3_index === h3_index && !c.army_id);
       if (!char) {
-        showToast('⚠️ No hay personaje disponible en este territorio', 'warning');
+        showToast('No hay personaje disponible en este territorio', 'warning');
         return;
       }
       await mapApi.assignArmyCommander(army.army_id, char.id);
       map.closePopup();
       await fetchAndRenderCharacters();
-      showToast(`✅ ${char.name} lidera ahora el ejército`, 'success');
+      showToast(`${char.name} lidera ahora el ejército`, 'success');
     }
   } catch (err) {
-    showToast(`❌ ${err?.response?.data?.message || 'Error al gestionar comandante'}`, 'error');
+    showToast(`${err?.response?.data?.message || 'Error al gestionar comandante'}`, 'error');
   }
 };
 
@@ -5676,7 +5668,7 @@ const attachArmyListeners = (army, h3_index) => {
       if (!confirm(`¿Ejecutar a ${cap.name}?`)) return;
       try {
         await mapApi.executeCharacter(cap.id);
-        showToast(`☠️ ${cap.name} ha sido ejecutado`, 'success');
+        showToast(`${cap.name} ha sido ejecutado`, 'success');
         map.closePopup();
         fetchArmyData();
       } catch (e) {
@@ -5775,7 +5767,7 @@ const _generateCharacterItemHTML = (char, totalItems, globalIndex) => {
   const btnDisStyle = btnStyle + 'opacity:0.3;cursor:not-allowed;';
   const prevDis = globalIndex === 0;
   const nextDis = globalIndex === totalItems - 1;
-  const icon = char.is_main_character ? '👑' : (char.is_heir ? '🤴' : '⭐');
+  const icon = char.is_main_character ? '' : (char.is_heir ? '' : '');
   const role = char.is_main_character ? 'Líder' : (char.is_heir ? 'Heredero' : 'Personaje');
   const healthPct = Math.round((char.health ?? 100));
   const healthColor = healthPct > 66 ? '#4f8f7f' : healthPct > 33 ? '#ff9800' : '#f44336';
@@ -5895,7 +5887,7 @@ const attachFleetListeners = (fleet) => {
         showToast(`⏹ ${fleet.name} detenida.`, 'info');
         await fetchHexagonData();
       } catch (err) {
-        showToast(`❌ ${err?.response?.data?.message || 'Error al detener la flota'}`, 'error');
+        showToast(`${err?.response?.data?.message || 'Error al detener la flota'}`, 'error');
       }
     });
   }
@@ -6145,10 +6137,10 @@ const colonizeFromPopup = async (h3_index) => {
 
       // Show success toast (including iron vein message if found)
       let message = data.was_exiled
-        ? '🏕️ ¡Tu reino renace! Has fundado un nuevo asentamiento.'
+        ? '¡Tu reino renace! Has fundado un nuevo asentamiento.'
         : data.is_capital
-          ? '👑 ¡Capital fundada! Tu reino comienza aquí.'
-          : '🏰 ¡Territorio colonizado!';
+          ? '¡Capital fundada! Tu reino comienza aquí.'
+          : '¡Territorio colonizado!';
 
       if (data.iron_vein_found && data.iron_message) {
         message += ' ' + data.iron_message;
@@ -6274,7 +6266,7 @@ const doUpgrade = async () => {
     if (data.success) {
       closeUpgradeModal();
       await updateFiefsUI();
-      showToast(`🏰 Ampliación iniciada: ${data.building_name}`, 'success');
+      showToast(`Ampliación iniciada: ${data.building_name}`, 'success');
     } else {
       showToast(data.message || 'Error al iniciar ampliación', 'error');
     }
@@ -6299,7 +6291,7 @@ const doConstruct = async (h3_index, building_id) => {
       const buildingName = building?.name || data.building_name || 'edificio';
       closeBuildModal();
       await updateFiefsUI();
-      showToast(`🏗️ Construcción iniciada: ${buildingName}`, 'success');
+      showToast(`Construcción iniciada: ${buildingName}`, 'success');
     } else {
       showToast(data.message || 'Error al iniciar construcción', 'error');
     }
@@ -6372,7 +6364,7 @@ const upgradeInfrastructure = async (h3_index, building_type) => {
         lumber: 'Aserradero',
         port: 'Puerto'
       };
-      showToast(`🏗️ ${buildingNames[building_type]} mejorada a nivel ${data.new_level}`, 'success');
+      showToast(`${buildingNames[building_type]} mejorada a nivel ${data.new_level}`, 'success');
 
       // Refresh the map and fiefs list
       await fetchHexagonData();
@@ -6458,7 +6450,7 @@ const handleLocateTroop = ({ h3_index, army_name, army_id }) => {
     // Close troops overlay to see the map
     closeOverlay();
 
-    showToast(`🔍 Localizando ${army_name}`, 'info');
+    showToast(`Localizando ${army_name}`, 'info');
     console.log(`[Troops] Focused on army ${army_id} at ${h3_index}`);
   } catch (err) {
     console.error('❌ Error locating troop:', err);
@@ -6476,7 +6468,7 @@ const handleArmyStopped = async (armyId) => {
 
 const handleArmyDismissed = async ({ message, armyDissolved }) => {
   await Promise.all([fetchTroops(), fetchArmyData(), fetchHexagonData()]);
-  showToast(message || '✅ Tropas licenciadas', 'success');
+  showToast(message || 'Tropas licenciadas', 'success');
   if (armyDissolved) RouteVisualizer.clearAll?.();
 };
 
@@ -6493,20 +6485,20 @@ const handleArmyAttacked = async (battle) => {
   await Promise.all([fetchTroops(), fetchArmyData()]);
 
   if (!battle) {
-    showToast('⚔️ Combate resuelto', 'info');
+    showToast('Combate resuelto', 'info');
     return;
   }
 
   if (battle.isDraw) {
-    showToast(`⚔️ EMPATE en ${battle.h3Index} — ambos ejércitos permanecen`, 'info');
+    showToast(`Empate en ${battle.h3Index}: los dos ejércitos se quedan en el campo`, 'info');
   } else {
     const myArmy  = battle.winner?.playerId === battle.armyA?.playerId ? battle.armyA : battle.armyB;
     const isWin   = battle.winner && myArmy && battle.winner.id === myArmy.id;
     if (isWin) {
       const retreated = battle.armyB?.destroyed ? 'aniquilado' : `retirado a ${battle.armyB?.retreat?.newHex ?? '?'}`;
-      showToast(`⚔️ ¡VICTORIA! Bajas propias: ${myArmy.dead} | Enemigo ${retreated}`, 'success');
+      showToast(`¡Victoria! Bajas propias: ${myArmy.dead}. Enemigo ${retreated}`, 'success');
     } else {
-      showToast(`⚔️ DERROTA — tu ejército se retira`, 'error');
+      showToast('Derrota: tu ejército se retira', 'error');
     }
   }
 };
@@ -6526,7 +6518,7 @@ const handleArmyConquer = async (army, h3_index) => {
     await Promise.all([fetchHexagonData(), fetchTroops(), fetchArmyData()]);
   } catch (err) {
     console.error('[MapViewer] Error al conquistar territorio:', err);
-    const msg = err?.response?.data?.message || '❌ Error al conquistar el territorio';
+    const msg = err?.response?.data?.message || 'Error al conquistar el territorio';
     showToast(msg, 'error');
   }
 };
@@ -6550,21 +6542,21 @@ const handleArmyScout = async (enemyArmy) => {
 
     // Mostrar resultado ANTES de cerrar el popup para evitar interferencia con los toasts
     if (result.result === 'fail') {
-      showToast(`🔭 Misión fallida — tus exploradores regresaron sin información`, 'warning');
+      showToast(`Misión fallida — tus exploradores regresaron sin información`, 'warning');
     } else if (result.result === 'partial') {
       const names = (result.data || []).map(u => u.unit_name).join(', ') || '?';
-      showToast(`🔭 Espionaje parcial: "${result.target_army_name}" · Tipos: ${names}`, 'info');
+      showToast(`Espionaje parcial: "${result.target_army_name}" · Tipos: ${names}`, 'info');
     } else {
       const lines = (result.data || []).map(u => `${u.unit_name}: ${u.quantity}`).join(' | ') || '?';
-      showToast(`🔭 Espionaje exitoso: "${result.target_army_name}" → ${lines}`, 'success');
+      showToast(`Espionaje exitoso: "${result.target_army_name}" → ${lines}`, 'success');
     }
     if (result.detected) {
-      showToast('👁️ ¡Tus exploradores fueron detectados!', 'warning');
+      showToast('¡Tus exploradores fueron detectados!', 'warning');
     }
 
     map.closePopup();
   } catch (err) {
-    const msg = err?.response?.data?.error || err?.response?.data?.message || '❌ Error en la misión de espionaje';
+    const msg = err?.response?.data?.error || err?.response?.data?.message || 'Error en la misión de espionaje';
     showToast(msg, 'error');
     if (btn) btn.disabled = false;
   }
@@ -6588,7 +6580,7 @@ const handleColocatedScout = async (enemyArmy) => {
 
     if (!result.scouted) {
       const toastType = result.reason === 'too_few_troops' ? 'warning' : 'warning';
-      showToast(`🕵️ ${result.message}`, toastType);
+      showToast(`${result.message}`, toastType);
       if (btn) btn.disabled = false;
       return;
     }
@@ -6600,11 +6592,11 @@ const handleColocatedScout = async (enemyArmy) => {
       enormous: 'Enorme (> 50.000)'
     }[result.tier] ?? result.tier;
 
-    showToast(`🕵️ "${result.target_army_name}" · ${tierLabel} — ${result.flavor}`, 'info');
+    showToast(`"${result.target_army_name}" · ${tierLabel} — ${result.flavor}`, 'info');
     pollNotifications();
     map.closePopup();
   } catch (err) {
-    const msg = err?.response?.data?.error || err?.response?.data?.message || '❌ Error en el reconocimiento';
+    const msg = err?.response?.data?.error || err?.response?.data?.message || 'Error en el reconocimiento';
     showToast(msg, 'error');
     if (btn) btn.disabled = false;
   }
@@ -6630,7 +6622,7 @@ const handleArmyAttackFromPopup = async (enemyArmy) => {
     battleSummaryVisible.value = true;
     await Promise.all([fetchHexagonData(), fetchTroops(), fetchArmyData()]);
   } catch (err) {
-    const msg = err?.response?.data?.message || '❌ Error al atacar el ejército';
+    const msg = err?.response?.data?.message || 'Error al atacar el ejército';
     showToast(msg, 'error');
     if (btn) btn.disabled = false;
   }
@@ -6654,7 +6646,7 @@ const handleArmyStop = async (army) => {
   } catch (err) {
     console.error('[MapViewer] Error al detener ejército:', err);
     const msg = err?.response?.data?.message || 'Error al detener el ejército';
-    showToast(`❌ ${msg}`, 'error');
+    showToast(`${msg}`, 'error');
   }
 };
 
@@ -6755,9 +6747,9 @@ const handleRecruitmentEmit = async ({ fief, army_name, units, mode = 'field' })
     if (response.success) {
       const totalTroops = units.reduce((s, u) => s + u.quantity, 0);
       if (mode === 'garrison') {
-        showToast(`🏰 ${totalTroops} tropas acuarteladas en ${fief.name}`, 'success');
+        showToast(`${totalTroops} tropas acuarteladas en ${fief.name}`, 'success');
       } else {
-        showToast(`✅ Batallón "${response.army_name}" reclutado con ${totalTroops} tropas en ${fief.name}`, 'success');
+        showToast(`Batallón "${response.army_name}" reclutado con ${totalTroops} tropas en ${fief.name}`, 'success');
       }
       await fetchPlayerData();
       if (mode === 'field') await fetchArmyCapacity();
@@ -6956,16 +6948,16 @@ const executeBridgeConstruction = async (h3_index) => {
   try {
     const result = await mapApi.startBridgeConstruction(h3_index);
     if (result.success) {
-      showToast(`🌉 ${result.message}`, 'success');
+      showToast(`${result.message}`, 'success');
       if (result.gold_cost) playerGold.value = Math.max(0, playerGold.value - result.gold_cost);
       await fetchHexagonData();
       fetchMyWorkers();
     } else {
-      showToast(`⚠️ ${result.message}`, 'warning');
+      showToast(`${result.message}`, 'warning');
     }
   } catch (err) {
     const msg = err?.response?.data?.message || 'Error al iniciar la construcción';
-    showToast(`❌ ${msg}`, 'error');
+    showToast(`${msg}`, 'error');
   }
 };
 
@@ -6973,14 +6965,14 @@ const repairBuildingFromPopup = async (h3_index) => {
   try {
     const result = await mapApi.repairBuilding({ h3_index });
     if (result.success) {
-      showToast(`🔧 ${result.message}`, 'success');
+      showToast(`${result.message}`, 'success');
       playerGold.value = Math.max(0, playerGold.value - (result.repair_cost || 0));
       map.closePopup();
       await fetchHexagonData();
     }
   } catch (err) {
     const msg = err?.response?.data?.message || 'Error al reparar el edificio';
-    showToast(`❌ ${msg}`, 'error');
+    showToast(`${msg}`, 'error');
   }
 };
 
@@ -6989,17 +6981,17 @@ const buyWorkerFromMarketPanel = async (h3_index, worker_type_id) => {
     const workerType = workerTypes.value.find(t => t.id === worker_type_id);
     const result = await mapApi.buyWorker({ h3_index, worker_type_id });
     if (result.success) {
-      showToast(`⛏️ ${result.message}`, 'success');
+      showToast(`${result.message}`, 'success');
       playerGold.value = Math.max(0, playerGold.value - (workerType?.cost ?? 0));
       marketHireTypeId.value = null;
       marketHireH3.value = null;
       await fetchMyWorkers();
     } else {
-      showToast(`❌ ${result.message}`, 'error');
+      showToast(`${result.message}`, 'error');
     }
   } catch (err) {
     const msg = err?.response?.data?.message || 'Error al contratar trabajador';
-    showToast(`❌ ${msg}`, 'error');
+    showToast(`${msg}`, 'error');
   }
 };
 
@@ -7007,14 +6999,14 @@ const buyWorkerFromPopup = async (h3_index, worker_type_id) => {
   try {
     const result = await mapApi.buyWorker({ h3_index, worker_type_id });
     if (result.success) {
-      showToast(`⛏️ ${result.message}`, 'success');
+      showToast(`${result.message}`, 'success');
       map.closePopup();
       await fetchHexagonData();
       fetchMyWorkers(); // keep market panel in sync
     }
   } catch (err) {
     const msg = err?.response?.data?.message || 'Error al contratar trabajador';
-    showToast(`❌ ${msg}`, 'error');
+    showToast(`${msg}`, 'error');
   }
 };
 
@@ -7029,11 +7021,11 @@ const createFleetAtHex = (h3_index) => {
 const onFleetCreated = (result) => {
   showCreateFleetModal.value = false;
   if (result?.success) {
-    showToast(`⛵ Flota "${result.name}" creada en el puerto.`, 'success');
+    showToast(`Flota "${result.name}" creada en el puerto.`, 'success');
     newFleetId.value = result.fleet_id;
     openOverlay('naval');
   } else {
-    showToast(`❌ ${result?.message || 'Error al crear la flota.'}`, 'error');
+    showToast(`${result?.message || 'Error al crear la flota.'}`, 'error');
   }
 };
 
@@ -7044,15 +7036,15 @@ const handleUpgradeFarmFromTable = async ({ h3_index, cost }) => {
   try {
     const data = await mapApi.upgradeFarm(h3_index);
     if (data.success) {
-      showToast(`🌾 ${data.message || 'Granja mejorada'}`, 'success');
+      showToast(`${data.message || 'Granja mejorada'}`, 'success');
       playerGold.value = Math.max(0, playerGold.value - cost);
       const fief = myFiefs.value.find(f => f.h3_index === h3_index);
       if (fief) fief.farm_level = (fief.farm_level || 0) + 1;
     } else {
-      showToast(`❌ ${data.message || 'Error al mejorar granja'}`, 'error');
+      showToast(`${data.message || 'Error al mejorar granja'}`, 'error');
     }
   } catch (err) {
-    showToast(`❌ ${err?.response?.data?.message || 'Error al mejorar granja'}`, 'error');
+    showToast(`${err?.response?.data?.message || 'Error al mejorar granja'}`, 'error');
   }
 };
 
@@ -7064,14 +7056,14 @@ const handleUpgradeAllFarms = async ({ from_level, to_level, terrain, expected_c
   try {
     const data = await mapApi.upgradeAllFarms({ from_level, to_level, terrain, expected_cost });
     if (data.success) {
-      showToast(`🌾 ${data.message} por ${data.gold_spent.toLocaleString('es-ES')} 💰`, 'success');
+      showToast(`${data.message} por ${data.gold_spent.toLocaleString('es-ES')} de oro`, 'success');
       playerGold.value = Math.max(0, data.new_gold);
       await updateFiefsUI();
     } else {
-      showToast(`❌ ${data.message || 'Error al mejorar los terrenos'}`, 'error');
+      showToast(`${data.message || 'Error al mejorar los terrenos'}`, 'error');
     }
   } catch (err) {
-    showToast(`❌ ${err?.response?.data?.message || 'Error al mejorar los terrenos'}`, 'error');
+    showToast(`${err?.response?.data?.message || 'Error al mejorar los terrenos'}`, 'error');
   } finally {
     done?.();
   }
@@ -7085,14 +7077,14 @@ const handleBuyWorkerFromTable = async ({ h3_index, worker_type_id, cost }) => {
   try {
     const result = await mapApi.buyWorker({ h3_index, worker_type_id });
     if (result.success) {
-      showToast(`⛏️ ${result.message}`, 'success');
+      showToast(`${result.message}`, 'success');
       playerGold.value = Math.max(0, playerGold.value - cost);
       await fetchHexagonData();
       fetchMyWorkers(); // keep market panel in sync
     }
   } catch (err) {
     const msg = err?.response?.data?.message || 'Error al contratar trabajador';
-    showToast(`❌ ${msg}`, 'error');
+    showToast(`${msg}`, 'error');
   }
 };
 
@@ -7297,7 +7289,7 @@ const setupMapInteractionController = () => {
       map.getContainer().style.cursor = 'crosshair';
     }
 
-    showToast(`🎯 Selecciona el destino para ${armyName}. Click derecho para cancelar.`, 'info');
+    showToast(`Selecciona el destino para ${armyName}. Click derecho para cancelar.`, 'info');
   };
 
   // Exponer función global para cancelar selección
@@ -7316,14 +7308,14 @@ const setupMapInteractionController = () => {
     if (map) {
       map.getContainer().style.cursor = 'crosshair';
     }
-    showToast('🎯 Selecciona el destino para los trabajadores. Click derecho para cancelar.', 'info');
+    showToast('Selecciona el destino para los trabajadores. Click derecho para cancelar.', 'info');
   };
 
   // Exponer función global para iniciar movimiento de flota naval
   window.startFleetMovement = (fleetId, fleetName, fleetH3) => {
     MapInteractionController.startArmyMovement(`fleet_${fleetId}`, fleetName, fleetH3);
     if (map) map.getContainer().style.cursor = 'crosshair';
-    showToast(`⛵ Selecciona el destino para ${fleetName}. Click derecho para cancelar.`, 'info');
+    showToast(`Selecciona el destino para ${fleetName}. Click derecho para cancelar.`, 'info');
   };
 
   // Embarcar / Desembarcar desde popup de flota en el mapa
@@ -7331,13 +7323,13 @@ const setupMapInteractionController = () => {
     if (btn) btn.disabled = true;
     try {
       const result = await mapApi.embarkArmy(fleetId, armyId);
-      showToast(`✅ ${armyName} embarcado.`, 'success');
-      if (result?.warning) showToast(`⚠️ ${result.warning}`, 'warning');
+      showToast(`${armyName} embarcado.`, 'success');
+      if (result?.warning) showToast(`${result.warning}`, 'warning');
       map.closePopup();
       await fetchHexagonData();
     } catch (err) {
       if (btn) btn.disabled = false;
-      showToast(`❌ ${err?.response?.data?.message || 'Error al embarcar'}`, 'error');
+      showToast(`${err?.response?.data?.message || 'Error al embarcar'}`, 'error');
     }
   };
 
@@ -7345,12 +7337,12 @@ const setupMapInteractionController = () => {
     if (btn) btn.disabled = true;
     try {
       await mapApi.embarkCharacter(fleetId, charId);
-      showToast(`✅ ${charName} embarcado.`, 'success');
+      showToast(`${charName} embarcado.`, 'success');
       map.closePopup();
       await fetchHexagonData();
     } catch (err) {
       if (btn) btn.disabled = false;
-      showToast(`❌ ${err?.response?.data?.message || 'Error al embarcar'}`, 'error');
+      showToast(`${err?.response?.data?.message || 'Error al embarcar'}`, 'error');
     }
   };
 
@@ -7358,12 +7350,12 @@ const setupMapInteractionController = () => {
     if (btn) btn.disabled = true;
     try {
       await mapApi.embarkWorker(fleetId, workerId);
-      showToast(`✅ Constructor embarcado.`, 'success');
+      showToast(`Constructor embarcado.`, 'success');
       map.closePopup();
       await fetchHexagonData();
     } catch (err) {
       if (btn) btn.disabled = false;
-      showToast(`❌ ${err?.response?.data?.message || 'Error al embarcar'}`, 'error');
+      showToast(`${err?.response?.data?.message || 'Error al embarcar'}`, 'error');
     }
   };
 
@@ -7374,7 +7366,7 @@ const setupMapInteractionController = () => {
       if (!landingData.is_sea) {
         // Coastal hex: land directly
         await mapApi.disembarkArmy(armyId);
-        showToast(`✅ ${armyName} desembarcado.`, 'success');
+        showToast(`${armyName} desembarcado.`, 'success');
         map.closePopup();
         await fetchHexagonData();
       } else {
@@ -7387,7 +7379,7 @@ const setupMapInteractionController = () => {
         }
         if (hexes.length === 1) {
           await mapApi.disembarkArmy(armyId, hexes[0].h3_index);
-          showToast(`✅ ${armyName} desembarcado en ${hexes[0].terrain_name}.`, 'success');
+          showToast(`${armyName} desembarcado en ${hexes[0].terrain_name}.`, 'success');
           map.closePopup();
           await fetchHexagonData();
         } else {
@@ -7406,7 +7398,7 @@ const setupMapInteractionController = () => {
       }
     } catch (err) {
       if (btn) btn.disabled = false;
-      showToast(`❌ ${err?.response?.data?.message || 'Error al desembarcar'}`, 'error');
+      showToast(`${err?.response?.data?.message || 'Error al desembarcar'}`, 'error');
     }
   };
 
@@ -7414,12 +7406,12 @@ const setupMapInteractionController = () => {
     if (btn) btn.disabled = true;
     try {
       await mapApi.disembarkArmy(armyId, targetH3);
-      showToast(`✅ ${armyName} desembarcado en ${terrainName}.`, 'success');
+      showToast(`${armyName} desembarcado en ${terrainName}.`, 'success');
       map.closePopup();
       await fetchHexagonData();
     } catch (err) {
       if (btn) btn.disabled = false;
-      showToast(`❌ ${err?.response?.data?.message || 'Error al desembarcar'}`, 'error');
+      showToast(`${err?.response?.data?.message || 'Error al desembarcar'}`, 'error');
     }
   };
 
@@ -7429,12 +7421,12 @@ const setupMapInteractionController = () => {
       const landing = await mapApi.getLandingHexes(fleetId);
       if (!landing.is_sea) {
         await mapApi.disembarkCharacter(charId);
-        showToast(`✅ ${charName} desembarcado.`, 'success');
+        showToast(`${charName} desembarcado.`, 'success');
         map.closePopup();
         await fetchHexagonData();
       } else if (landing.landing_hexes.length === 1) {
         await mapApi.disembarkCharacter(charId, landing.landing_hexes[0].h3_index);
-        showToast(`✅ ${charName} desembarcado en ${landing.landing_hexes[0].terrain_name}.`, 'success');
+        showToast(`${charName} desembarcado en ${landing.landing_hexes[0].terrain_name}.`, 'success');
         map.closePopup();
         await fetchHexagonData();
       } else if (landing.landing_hexes.length > 1) {
@@ -7448,12 +7440,12 @@ const setupMapInteractionController = () => {
         }
         if (btn) btn.disabled = false;
       } else {
-        showToast('❌ No hay hexes de tierra adyacentes.', 'error');
+        showToast('No hay hexes de tierra adyacentes.', 'error');
         if (btn) btn.disabled = false;
       }
     } catch (err) {
       if (btn) btn.disabled = false;
-      showToast(`❌ ${err?.response?.data?.message || 'Error al desembarcar'}`, 'error');
+      showToast(`${err?.response?.data?.message || 'Error al desembarcar'}`, 'error');
     }
   };
 
@@ -7461,12 +7453,12 @@ const setupMapInteractionController = () => {
     if (btn) btn.disabled = true;
     try {
       await mapApi.disembarkCharacter(charId, targetH3);
-      showToast(`✅ ${charName} desembarcado en ${terrainName}.`, 'success');
+      showToast(`${charName} desembarcado en ${terrainName}.`, 'success');
       map.closePopup();
       await fetchHexagonData();
     } catch (err) {
       if (btn) btn.disabled = false;
-      showToast(`❌ ${err?.response?.data?.message || 'Error al desembarcar'}`, 'error');
+      showToast(`${err?.response?.data?.message || 'Error al desembarcar'}`, 'error');
     }
   };
 
@@ -7476,12 +7468,12 @@ const setupMapInteractionController = () => {
       const landing = await mapApi.getLandingHexes(fleetId);
       if (!landing.is_sea) {
         await mapApi.disembarkWorker(workerId);
-        showToast(`✅ Constructor desembarcado.`, 'success');
+        showToast(`Constructor desembarcado.`, 'success');
         map.closePopup();
         await fetchHexagonData();
       } else if (landing.landing_hexes.length === 1) {
         await mapApi.disembarkWorker(workerId, landing.landing_hexes[0].h3_index);
-        showToast(`✅ Constructor desembarcado en ${landing.landing_hexes[0].terrain_name}.`, 'success');
+        showToast(`Constructor desembarcado en ${landing.landing_hexes[0].terrain_name}.`, 'success');
         map.closePopup();
         await fetchHexagonData();
       } else if (landing.landing_hexes.length > 1) {
@@ -7495,12 +7487,12 @@ const setupMapInteractionController = () => {
         }
         if (btn) btn.disabled = false;
       } else {
-        showToast('❌ No hay hexes de tierra adyacentes.', 'error');
+        showToast('No hay hexes de tierra adyacentes.', 'error');
         if (btn) btn.disabled = false;
       }
     } catch (err) {
       if (btn) btn.disabled = false;
-      showToast(`❌ ${err?.response?.data?.message || 'Error al desembarcar'}`, 'error');
+      showToast(`${err?.response?.data?.message || 'Error al desembarcar'}`, 'error');
     }
   };
 
@@ -7508,12 +7500,12 @@ const setupMapInteractionController = () => {
     if (btn) btn.disabled = true;
     try {
       await mapApi.disembarkWorker(workerId, targetH3);
-      showToast(`✅ Constructor desembarcado en ${terrainName}.`, 'success');
+      showToast(`Constructor desembarcado en ${terrainName}.`, 'success');
       map.closePopup();
       await fetchHexagonData();
     } catch (err) {
       if (btn) btn.disabled = false;
-      showToast(`❌ ${err?.response?.data?.message || 'Error al desembarcar'}`, 'error');
+      showToast(`${err?.response?.data?.message || 'Error al desembarcar'}`, 'error');
     }
   };
 
@@ -7523,7 +7515,7 @@ const setupMapInteractionController = () => {
     // Reutiliza el modo de selección de ejército pero guarda el contexto como personaje
     MapInteractionController.startArmyMovement(`char_${characterId}`, characterName, fromH3);
     if (map) map.getContainer().style.cursor = 'crosshair';
-    showToast(`🎯 Selecciona el destino para ${characterName}. Click derecho para cancelar.`, 'info');
+    showToast(`Selecciona el destino para ${characterName}. Click derecho para cancelar.`, 'info');
   };
 
   // Registrar callback para cambios de modo
@@ -7549,17 +7541,17 @@ const processCharacterMovement = async (characterId, targetH3, characterName) =>
   try {
     const response = await mapApi.moveCharacter(characterId, targetH3);
     if (response.success) {
-      showToast(`✅ ${characterName} en marcha hacia destino`, 'success');
+      showToast(`${characterName} en marcha hacia destino`, 'success');
       if (response.path && response.from) {
         RouteVisualizer.drawPath(`char_${characterId}`, response.path, response.from);
       }
       await fetchAndRenderCharacters();
     } else {
-      showToast(`⚠️ ${response.message || 'No se pudo mover el personaje'}`, 'warning');
+      showToast(`${response.message || 'No se pudo mover el personaje'}`, 'warning');
     }
   } catch (error) {
     const msg = error.response?.data?.message || 'Error al mover personaje';
-    showToast(`❌ ${msg}`, 'error');
+    showToast(`${msg}`, 'error');
   }
 };
 
@@ -7582,17 +7574,17 @@ const processFleetMovement = async (fleetId, targetH3, fleetName) => {
   try {
     const response = await mapApi.moveFleet(fleetId, targetH3);
     if (response.success) {
-      showToast(`✅ ${response.message || `${fleetName} en marcha hacia ${targetH3}`}`, 'success');
+      showToast(`${response.message || `${fleetName} en marcha hacia ${targetH3}`}`, 'success');
       if (response.data?.path && response.data?.from) {
         RouteVisualizer.drawPath(fleetId, response.data.path, response.data.from);
       }
       await fetchHexagonData();
     } else {
-      showToast(`⚠️ ${response.message || 'No se pudo mover la flota'}`, 'warning');
+      showToast(`${response.message || 'No se pudo mover la flota'}`, 'warning');
     }
   } catch (error) {
     const msg = error.response?.data?.message || error.message || 'Error al mover la flota';
-    showToast(`❌ ${msg}`, 'error');
+    showToast(`${msg}`, 'error');
   }
 };
 
@@ -7604,7 +7596,7 @@ const processArmyMovement = async (armyId, targetH3, armyName) => {
     const response = await mapApi.moveArmy(armyId, targetH3);
 
     if (response.success) {
-      showToast(`✅ ${response.message || `${armyName} en marcha hacia ${targetH3}`}`, 'success');
+      showToast(`${response.message || `${armyName} en marcha hacia ${targetH3}`}`, 'success');
 
       // Dibujar ruta inmediatamente (feedback visual instantáneo)
       if (response.data?.path && response.data?.from) {
@@ -7614,13 +7606,13 @@ const processArmyMovement = async (armyId, targetH3, armyName) => {
       // Refrescar datos del mapa (también redibujará rutas vía fetchAndDrawRoutes)
       await fetchHexagonData();
     } else {
-      showToast(`⚠️ ${response.message || 'No se pudo mover el ejército'}`, 'warning');
+      showToast(`${response.message || 'No se pudo mover el ejército'}`, 'warning');
     }
 
   } catch (error) {
     console.error('[MapViewer] Error procesando movimiento:', error);
     const errorMsg = error.response?.data?.message || error.message || 'Error al mover ejército';
-    showToast(`❌ ${errorMsg}`, 'error');
+    showToast(`${errorMsg}`, 'error');
   }
 };
 
@@ -7641,17 +7633,17 @@ const processWorkerMovement = async (workerId, fromH3, targetH3) => {
     const response = await mapApi.setWorkerHexDestination(parsedId, targetH3);
 
     if (response.success) {
-      showToast(`✅ ${response.message || `Trabajadores en ruta hacia ${targetH3}`}`, 'success');
+      showToast(`${response.message || `Trabajadores en ruta hacia ${targetH3}`}`, 'success');
       RouteVisualizer.drawWorkerPath(parsedId, fromH3, targetH3);
       await fetchMyWorkers();
       await fetchHexagonData();
     } else {
-      showToast(`⚠️ ${response.message || 'No se pudo mover los trabajadores'}`, 'warning');
+      showToast(`${response.message || 'No se pudo mover los trabajadores'}`, 'warning');
     }
   } catch (error) {
     console.error('[MapViewer] Error procesando movimiento de trabajadores:', error);
     const errorMsg = error.response?.data?.message || error.message || 'Error al mover trabajadores';
-    showToast(`❌ ${errorMsg}`, 'error');
+    showToast(`${errorMsg}`, 'error');
   }
 };
 
@@ -8218,11 +8210,16 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 1.2rem;
+  font-family: var(--font-text);
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--bone);
   opacity: 0;
   transition: opacity 0.2s;
   cursor: pointer;
 }
+.prf-avatar-upload span { color: var(--bone); }
+.prf-avatar-wrap:focus-within .prf-avatar-upload { opacity: 1; }
 .prf-avatar-wrap:hover .prf-avatar-upload { opacity: 1; }
 
 .prf-upload-msg {
@@ -8305,84 +8302,6 @@ onBeforeUnmount(() => {
   color: #9b8f7d;
   text-align: center;
   padding: 20px 0;
-}
-
-.profile-info {
-  background: rgba(0, 0, 0, 0.3);
-  border: 1px solid rgba(184, 134, 59, 0.2);
-  border-radius: 6px;
-  padding: 12px 14px;
-}
-
-.profile-field-label {
-  font-size: 0.72rem;
-  color: #9b8f7d;
-  text-transform: uppercase;
-  letter-spacing: 0.8px;
-  margin-bottom: 4px;
-}
-
-.profile-username {
-  font-size: 0.95rem;
-  color: #e9dcc4;
-  font-family: monospace;
-}
-
-.profile-edit-section {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.profile-input {
-  width: 100%;
-  padding: 10px 12px;
-  background: rgba(0, 0, 0, 0.4);
-  border: 1px solid rgba(184, 134, 59, 0.3);
-  border-radius: 6px;
-  color: #e9dcc4;
-  font-size: 0.95rem;
-  font-family: var(--font-sans);
-  transition: border-color 0.2s;
-}
-
-.profile-input:focus {
-  outline: none;
-  border-color: rgba(184, 134, 59, 0.7);
-}
-
-.profile-input--readonly {
-  opacity: 0.6;
-  cursor: default;
-  border-color: rgba(184, 134, 59, 0.15);
-}
-
-.profile-hint {
-  font-size: 0.75rem;
-  color: #9b8f7d;
-  line-height: 1.4;
-}
-
-.profile-save-button {
-  padding: 10px 14px;
-  background: rgba(184, 134, 59, 0.15);
-  border: 1px solid rgba(184, 134, 59, 0.5);
-  border-radius: 6px;
-  color: #e2b54a;
-  font-size: 0.88rem;
-  font-weight: 600;
-  cursor: pointer;
-  transition: background 0.2s, border-color 0.2s;
-}
-
-.profile-save-button:hover:not(:disabled) {
-  background: rgba(184, 134, 59, 0.28);
-  border-color: rgba(184, 134, 59, 0.8);
-}
-
-.profile-save-button:disabled {
-  opacity: 0.45;
-  cursor: not-allowed;
 }
 
 .footer-button {
@@ -9164,52 +9083,6 @@ onBeforeUnmount(() => {
 }
 
 /* Telemetry Section */
-.telemetry-section {
-  background: rgba(0, 0, 0, 0.3);
-  border: 1px solid var(--color-border);
-  border-radius: 6px;
-  padding: 12px;
-}
-
-.telemetry-grid {
-  display: grid;
-  grid-template-columns: 1fr;
-  gap: 10px;
-}
-
-.telemetry-item {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  padding: 6px 8px;
-  background: rgba(0, 0, 0, 0.2);
-  border-radius: 4px;
-  border-left: 3px solid var(--color-accent-gold);
-}
-
-.telemetry-label {
-  font-size: 11px;
-  color: var(--color-text-dim);
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.5px;
-}
-
-.telemetry-value {
-  font-size: 13px;
-  color: var(--color-accent-gold);
-  font-weight: bold;
-  font-family: 'Alegreya Sans', 'Segoe UI', sans-serif;
-}
-
-.telemetry-h3 {
-  font-size: 10px;
-  font-family: 'Courier New', monospace;
-  color: var(--color-text-cream);
-  background: rgba(0, 0, 0, 0.4);
-  padding: 2px 6px;
-  border-radius: 3px;
-}
 
 /* Map Info Section */
 .map-info-section p {
@@ -9361,8 +9234,9 @@ onBeforeUnmount(() => {
 }
 
 .fief-icon {
-  font-size: 16px;
-  filter: sepia(1) saturate(1.5) hue-rotate(5deg);
+  font-family: var(--font-text);
+  font-size: 0.8rem;
+  color: var(--stone);
 }
 
 .fief-value {
@@ -9397,48 +9271,6 @@ onBeforeUnmount(() => {
 }
 
 /* Kingdom Management Panel */
-.kingdom-management-panel {
-  display: flex;
-  flex-direction: column;
-  gap: 0; /* Remove gap to allow sticky header to sit flush */
-  padding: 0;
-  height: calc(100vh - 100px);
-  position: relative;
-}
-
-.kingdom-controls {
-  position: sticky;
-  top: 0;
-  background: var(--color-bg-dark);
-  z-index: 20;
-  padding: 16px;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  border-bottom: 2px solid var(--color-accent-gold);
-  box-shadow: 0 4px 10px rgba(0,0,0,0.5);
-}
-
-.kingdom-actions {
-  display: flex;
-  gap: 12px;
-}
-
-.kingdom-action-btn {
-  flex: 1;
-  padding: 12px 20px;
-  background: rgba(184, 134, 59, 0.15);
-  border: 2px solid var(--color-accent-gold);
-  border-radius: 4px;
-  color: var(--color-accent-gold);
-  font-family: 'Cinzel', serif;
-  font-size: 14px;
-  font-weight: 600;
-  cursor: pointer;
-  transition: all 0.3s ease;
-  text-transform: uppercase;
-  letter-spacing: 0.5px;
-}
 
 .kingdom-content {
   display: flex !important;
@@ -9453,58 +9285,6 @@ onBeforeUnmount(() => {
   overflow-y: auto;
   padding: 0 2px 0 0;
   position: relative;
-}
-
-.kingdom-table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: 13px; /* Slightly smaller for density */
-}
-
-.kingdom-table thead th {
-  position: sticky;
-  top: 0;
-  background: #2a211a;
-  z-index: 10;
-  padding: 12px 6px;
-  border-bottom: 2px solid var(--color-accent-gold);
-  font-family: 'Cinzel', serif;
-  font-size: 10px; /* Smaller for better fit */
-  color: var(--color-accent-gold);
-  white-space: nowrap;
-  cursor: pointer;
-  user-select: none;
-  text-transform: uppercase;
-  letter-spacing: 0.5px;
-  transition: background 0.2s ease;
-  vertical-align: middle;
-}
-
-.kingdom-table th.th-abbr {
-  border-bottom: 1px dotted rgba(233, 220, 196, 0.5);
-  cursor: help;
-}
-
-.kingdom-table th:hover {
-  background: rgba(184, 134, 59, 0.15);
-}
-
-.kingdom-row {
-  cursor: pointer;
-  transition: all 0.2s ease;
-  border-bottom: 1px solid rgba(77, 61, 43, 0.3);
-}
-
-.kingdom-row:hover {
-  background: rgba(184, 134, 59, 0.1);
-}
-
-.kingdom-row td {
-  padding: 10px 6px;
-  font-size: 12px;
-  color: var(--color-text-cream);
-  border-bottom: 1px solid rgba(184, 134, 59, 0.1);
-  white-space: nowrap;
 }
 
 /* Scrollbar specifically for the table wrapper */
@@ -9525,11 +9305,6 @@ onBeforeUnmount(() => {
 
 .kingdom-table-wrapper::-webkit-scrollbar-thumb:hover {
   background: linear-gradient(180deg, #d9a75a 0%, #b8863b 100%);
-}
-
-.kingdom-cell-name {
-  font-weight: 600;
-  color: var(--color-accent-gold);
 }
 
 .alert-low {
@@ -9607,195 +9382,7 @@ onBeforeUnmount(() => {
   cursor: not-allowed;
 }
 
-.kingdom-empty {
-  padding: 40px 20px;
-  text-align: center;
-  color: var(--color-text-dim);
-  font-style: italic;
-  font-size: 13px;
-}
-
 /* Messages Panel - Split View */
-.messages-panel-container {
-  padding: 0;
-  height: calc(100vh - 80px);
-}
-
-.messages-split {
-  display: flex;
-  height: 100%;
-}
-
-.messages-list-column {
-  width: 45%;
-  border-right: 2px solid var(--color-border);
-  overflow-y: auto;
-  padding: 12px;
-}
-
-.messages-viewer-column {
-  flex: 1;
-  overflow-y: auto;
-  padding: 16px;
-  background: rgba(0, 0, 0, 0.2);
-}
-
-.messages-empty {
-  text-align: center;
-  padding: 40px 20px;
-  color: var(--color-text-dim);
-  font-style: italic;
-  font-size: 13px;
-}
-
-.message-card {
-  background-color: rgba(0, 0, 0, 0.4);
-  background-image:
-    url("data:image/svg+xml,%3Csvg width='50' height='50' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='1.2' numOctaves='3' /%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='50' height='50' filter='url(%23noise)' opacity='0.03'/%3E%3C/svg%3E");
-  border: 1px solid #4d3d2b;
-  border-radius: 6px;
-  padding: 12px;
-  margin-bottom: 10px;
-  cursor: pointer;
-  transition: all 0.3s ease;
-  box-shadow: inset 0 0 10px rgba(0, 0, 0, 0.5);
-}
-
-.message-card:hover {
-  background: rgba(184, 134, 59, 0.1);
-  border-color: var(--color-accent-gold);
-}
-
-.message-card.message-unread {
-  border-left: 4px solid var(--color-accent-gold);
-  background: rgba(184, 134, 59, 0.05);
-}
-
-.message-card.message-selected {
-  background: rgba(184, 134, 59, 0.2);
-  border-color: var(--color-accent-gold);
-}
-
-.message-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-bottom: 6px;
-}
-
-.message-sender {
-  font-size: 12px;
-  font-weight: bold;
-  color: var(--color-accent-gold);
-  font-family: var(--font-sans);
-}
-
-.message-date {
-  font-size: 10px;
-  color: var(--color-text-dim);
-  font-family: var(--font-sans);
-}
-
-.message-subject {
-  font-size: 14px;
-  font-weight: bold;
-  color: #f2e6d0; /* Texto crema brillante */
-  margin-bottom: 4px;
-  font-family: var(--font-serif);
-  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.8);
-}
-
-.message-preview {
-  font-size: 11px;
-  color: var(--color-text-dim);
-  font-family: var(--font-sans);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.no-message-selected {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  height: 100%;
-  color: var(--color-text-dim);
-  font-style: italic;
-  text-align: center;
-  padding: 40px;
-}
-
-.message-detail {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-}
-
-.message-detail-meta {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  padding-bottom: 12px;
-  border-bottom: 2px solid var(--color-border);
-}
-
-.message-detail-sender {
-  font-size: 12px;
-  font-weight: bold;
-  color: var(--color-accent-gold);
-  font-family: var(--font-sans);
-}
-
-.message-detail-date {
-  font-size: 11px;
-  color: var(--color-text-dim);
-  font-family: var(--font-sans);
-}
-
-.message-detail-subject {
-  font-size: 17px;
-  font-weight: bold;
-  color: #f2e6d0; /* Texto crema brillante */
-  margin: 0;
-  font-family: var(--font-serif);
-  text-transform: uppercase;
-  letter-spacing: 0.8px;
-  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.8);
-}
-
-.message-detail-content {
-  font-size: 13px;
-  color: var(--color-text-cream);
-  line-height: 1.6;
-  font-family: var(--font-sans);
-  white-space: pre-wrap;
-  padding: 12px;
-  background: rgba(0, 0, 0, 0.3);
-  border-radius: 4px;
-  border: 1px solid var(--color-border);
-}
-
-.message-map-button {
-  padding: 12px 20px;
-  background: var(--color-accent-gold);
-  border: none;
-  border-radius: 4px;
-  color: var(--color-bg-dark);
-  font-size: 13px;
-  font-family: var(--font-serif);
-  font-weight: bold;
-  cursor: pointer;
-  transition: all 0.3s ease;
-  text-transform: uppercase;
-  letter-spacing: 0.5px;
-  box-shadow: 0 2px 8px rgba(184, 134, 59, 0.4);
-}
-
-.message-map-button:hover {
-  background: var(--color-hover);
-  transform: translateY(-2px);
-  box-shadow: 0 4px 12px rgba(184, 134, 59, 0.6);
-}
 
 .old-legend-items {
   display: flex;
@@ -10144,14 +9731,15 @@ onBeforeUnmount(() => {
   top: 20px;
   left: 50%;
   transform: translateX(-50%);
-  background: rgba(231, 76, 60, 0.95);
-  color: white;
-  padding: 16px 28px;
-  border-radius: 6px;
+  background: var(--umbra);
+  color: var(--minium-text);
+  padding: 12px 20px;
+  border-radius: 3px;
   z-index: 20;
-  box-shadow: 0 4px 16px rgba(231, 76, 60, 0.4);
-  border: 2px solid #e74c3c;
-  font-family: var(--font-sans);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+  border: 1px solid var(--umbra-line);
+  border-left: 4px solid var(--minium);
+  font-family: var(--font-text);
 }
 
 /* Building Markers - Game Buildings (Farms, Castles, Mines, etc.) */
@@ -10404,16 +9992,22 @@ onBeforeUnmount(() => {
     overflow: hidden;
   }
   .mobile-date {
-    font-size: 0.7rem;
-    color: #9b8f7d;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 0.75rem;
+    color: var(--stone);
     line-height: 1;
   }
+  .mobile-date-icon { display: inline-flex; color: var(--stone); }
   .mobile-gold {
     font-size: 0.95rem;
     font-weight: bold;
-    color: #b8863b;
+    color: var(--gold);
     line-height: 1;
+    font-variant-numeric: lining-nums;
   }
+  .mobile-gold-unit { color: var(--gold); font-weight: 500; font-size: 0.8rem; }
 
   /* Right: house name */
   .mobile-topbar-right {
@@ -10582,12 +10176,7 @@ onBeforeUnmount(() => {
     gap: 16px !important;
   }
 
-  .messages-list-column,
-  .message-viewer-column,
-  .message-compose-column {
-    max-height: none !important;
-    overflow-y: visible !important;
-  }
+  
 
   /* ── Kingdom/Imperium ─────── */
   .kingdom-content {
@@ -10595,12 +10184,7 @@ onBeforeUnmount(() => {
     overflow: visible !important;
   }
 
-  .kingdom-main {
-    overflow-y: auto !important;
-    height: auto !important;
-    max-height: none !important;
-    flex: unset !important;
-  }
+  
 
   /* ── Context panel (market, notifications, layers) ────────────── */
   .context-panel {
@@ -10947,7 +10531,8 @@ onBeforeUnmount(() => {
 }
 
 .fief-icon {
-  font-size: 14px;
+  font-size: 0.75rem;
+  color: var(--stone);
 }
 
 .fief-value {
@@ -10985,143 +10570,8 @@ onBeforeUnmount(() => {
 }
 
 /* Messages Panel */
-.messages-panel {
-  position: fixed;
-  bottom: 20px;
-  right: 20px;
-  width: 350px;
-  max-height: 400px;
-  background: var(--color-bg-dark);
-  border: 2px solid var(--color-accent-gold);
-  border-radius: 6px;
-  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.6), inset 0 1px 0 rgba(184, 134, 59, 0.15);
-  backdrop-filter: blur(10px);
-  z-index: 999;
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-}
-
-.messages-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  padding: 14px 18px;
-  background: rgba(0, 0, 0, 0.4);
-  border-bottom: 1px solid var(--color-border);
-}
-
-.messages-header h3 {
-  margin: 0;
-  font-size: 14px;
-  color: var(--color-text-cream);
-  font-weight: bold;
-  font-family: var(--font-serif);
-  text-transform: uppercase;
-  letter-spacing: 1px;
-}
-
-.messages-count {
-  background: #e74c3c;
-  color: white;
-  font-size: 11px;
-  font-weight: bold;
-  padding: 2px 8px;
-  border-radius: 12px;
-  min-width: 20px;
-  text-align: center;
-}
-
-.messages-list {
-  flex: 1;
-  overflow-y: auto;
-  padding: 10px;
-}
-
-.messages-empty {
-  text-align: center;
-  color: #b8a882;
-  font-size: 12px;
-  padding: 20px 10px;
-  font-style: italic;
-}
-
-.message-card {
-  background: rgba(255, 255, 255, 0.05);
-  border: 1px solid rgba(200, 180, 130, 0.3);
-  border-radius: 6px;
-  padding: 10px;
-  margin-bottom: 8px;
-  cursor: pointer;
-  transition: all 0.2s;
-}
-
-.message-card:hover {
-  background: rgba(255, 255, 255, 0.1);
-  border-color: rgba(200, 180, 130, 0.6);
-  transform: translateX(-3px);
-  box-shadow: 3px 0 8px rgba(0, 0, 0, 0.3);
-}
-
-.message-unread {
-  border-left: 3px solid #3498db;
-  background: rgba(52, 152, 219, 0.1);
-}
-
-.message-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-bottom: 6px;
-}
-
-.message-sender {
-  font-size: 11px;
-  font-weight: bold;
-  color: #f39c12;
-}
-
-.message-date {
-  font-size: 10px;
-  color: #95a5a6;
-}
-
-.message-subject {
-  font-size: 12px;
-  font-weight: bold;
-  color: #efe3c8;
-  margin-bottom: 4px;
-}
-
-.message-preview {
-  font-size: 11px;
-  color: #b8a882;
-  line-height: 1.3;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-}
 
 /* Scrollbar styling for messages list */
-.messages-list::-webkit-scrollbar {
-  width: 6px;
-}
-
-.messages-list::-webkit-scrollbar-track {
-  background: rgba(0, 0, 0, 0.2);
-  border-radius: 3px;
-}
-
-.messages-list::-webkit-scrollbar-thumb {
-  background: rgba(200, 180, 130, 0.4);
-  border-radius: 3px;
-}
-
-.messages-list::-webkit-scrollbar-thumb:hover {
-  background: rgba(200, 180, 130, 0.6);
-}
 
 /* Admin Link Container */
 .admin-link-container {
@@ -11174,7 +10624,6 @@ onBeforeUnmount(() => {
   bottom: 80px; /* Position above admin link */
 }
 
-
 .logout-button {
   display: flex;
   align-items: center;
@@ -11222,25 +10671,6 @@ onBeforeUnmount(() => {
 }
 
 /* Message Detail Panel */
-.message-detail-panel {
-  position: fixed;
-  top: 50%;
-  left: 50%;
-  transform: translate(-50%, -50%);
-  width: 600px;
-  max-width: 90vw;
-  max-height: 80vh;
-  background: rgba(30, 30, 40, 0.98);
-  border: 3px solid rgba(200, 180, 130, 0.8);
-  border-radius: 12px;
-  box-shadow: 0 8px 40px rgba(0, 0, 0, 0.7);
-  backdrop-filter: blur(15px);
-  z-index: 1000;
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-  animation: slideInScale 0.3s ease-out;
-}
 
 @keyframes slideInScale {
   from {
@@ -11251,83 +10681,6 @@ onBeforeUnmount(() => {
     opacity: 1;
     transform: translate(-50%, -50%) scale(1);
   }
-}
-
-.message-detail-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  padding: 15px 20px;
-  background: rgba(0, 0, 0, 0.4);
-  border-bottom: 2px solid rgba(200, 180, 130, 0.4);
-}
-
-.message-detail-header h3 {
-  margin: 0;
-  font-size: 16px;
-  color: #f39c12;
-  font-weight: bold;
-}
-
-.message-detail-body {
-  flex: 1;
-  overflow-y: auto;
-  padding: 20px;
-}
-
-.message-detail-meta {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-bottom: 15px;
-  padding-bottom: 10px;
-  border-bottom: 1px solid rgba(200, 180, 130, 0.2);
-}
-
-.message-detail-sender {
-  font-size: 13px;
-  font-weight: bold;
-  color: #f39c12;
-}
-
-.message-detail-date {
-  font-size: 12px;
-  color: #95a5a6;
-}
-
-.message-detail-subject {
-  font-size: 18px;
-  color: #efe3c8;
-  margin: 0 0 15px 0;
-  font-weight: bold;
-}
-
-.message-detail-content {
-  font-size: 14px;
-  color: #d4c4a4;
-  line-height: 1.6;
-  white-space: pre-wrap;
-  word-wrap: break-word;
-  margin-bottom: 20px;
-}
-
-.message-detail-map-button {
-  width: 100%;
-  padding: 12px;
-  background: linear-gradient(135deg, #3498db 0%, #2980b9 100%);
-  border: none;
-  border-radius: 6px;
-  color: white;
-  font-size: 14px;
-  font-weight: bold;
-  cursor: pointer;
-  transition: all 0.3s;
-  font-family: 'Cinzel', 'Georgia', serif;
-}
-
-.message-detail-map-button:hover {
-  transform: translateY(-2px);
-  box-shadow: 0 4px 15px rgba(52, 152, 219, 0.4);
 }
 
 .close-button {
@@ -11352,23 +10705,6 @@ onBeforeUnmount(() => {
 }
 
 /* Scrollbar for message detail */
-.message-detail-body::-webkit-scrollbar {
-  width: 8px;
-}
-
-.message-detail-body::-webkit-scrollbar-track {
-  background: rgba(0, 0, 0, 0.3);
-  border-radius: 4px;
-}
-
-.message-detail-body::-webkit-scrollbar-thumb {
-  background: rgba(200, 180, 130, 0.5);
-  border-radius: 4px;
-}
-
-.message-detail-body::-webkit-scrollbar-thumb:hover {
-  background: rgba(200, 180, 130, 0.7);
-}
 
 /* Harvest Banner - Central Floating Message */
 .harvest-banner {
@@ -11952,16 +11288,19 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 14px 20px;
-  border-radius: 6px;
-  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.6);
-  font-family: var(--font-sans);
-  font-size: 13px;
+  padding: 12px 16px;
+  background: var(--umbra);
+  border: 1px solid var(--umbra-line);
+  border-left: 4px solid var(--tone, var(--bronze));
+  border-radius: 3px;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.55);
+  font-family: var(--font-text);
+  font-size: 0.98rem;
   font-weight: 500;
+  font-variant-numeric: lining-nums;
+  color: var(--bone);
   animation: toast-slide-in 0.3s ease-out;
   transition: opacity 0.3s ease-out, transform 0.3s ease-out;
-  border: 2px solid;
-  backdrop-filter: blur(10px);
 }
 
 .toast-leaving {
@@ -11980,44 +11319,19 @@ onBeforeUnmount(() => {
   }
 }
 
-.toast-icon {
-  font-size: 20px;
-  flex-shrink: 0;
-  filter: sepia(1) saturate(1.5) hue-rotate(5deg);
-}
-
 .toast-message {
   flex: 1;
   line-height: 1.5;
   white-space: pre-line;
 }
 
-.toast-success {
-  background: rgba(26, 22, 18, 0.98);
-  border-color: #b8863b;
-  color: #e9dcc4;
-  box-shadow: 0 4px 15px rgba(184, 134, 59, 0.4);
-}
-
-.toast-error {
-  background: rgba(26, 22, 18, 0.98);
-  border-color: #c0392b;
-  color: #e07a63;
-  box-shadow: 0 4px 15px rgba(192, 57, 43, 0.4);
-}
-
-.toast-warning {
-  background: rgba(26, 22, 18, 0.98);
-  border-color: #e67e22;
-  color: #f39c12;
-  box-shadow: 0 4px 15px rgba(230, 126, 34, 0.4);
-}
-
-.toast-info {
-  background: rgba(26, 22, 18, 0.98);
-  border-color: #3498db;
-  color: #5dade2;
-  box-shadow: 0 4px 15px rgba(52, 152, 219, 0.4);
+.toast-success { --tone: var(--verdigris); }
+.toast-error   { --tone: var(--minium); }
+.toast-error .toast-message { color: var(--minium-text); }
+.toast-warning { --tone: var(--bronze-light); }
+.toast-info    { --tone: var(--stone); }
+@media (prefers-reduced-motion: reduce) {
+  .toast, .toast-leaving { animation: none; transform: none; }
 }
 
 /* Cell Details Popup - Enhanced Styling */
@@ -12080,9 +11394,7 @@ onBeforeUnmount(() => {
     font-size: 13px;
   }
 
-  .toast-icon {
-    font-size: 18px;
-  }
+  
 }
 
 /* Capital hexagon styling - render on top with higher z-index */
@@ -12172,6 +11484,7 @@ onBeforeUnmount(() => {
   flex-shrink: 0;
   width: 40px;
   height: 40px;
+  padding: 0;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -12380,18 +11693,6 @@ onBeforeUnmount(() => {
 }
 
 /* Column Styling */
-.messages-list-column,
-.message-viewer-column,
-.message-compose-column {
-  background: rgba(0, 0, 0, 0.3);
-  border: 2px solid var(--color-accent-gold);
-  border-radius: 8px;
-  padding: 20px;
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-  box-shadow: inset 0 1px 0 rgba(184, 134, 59, 0.2);
-}
 
 .column-title {
   font-family: 'Cinzel', serif;
@@ -12405,12 +11706,6 @@ onBeforeUnmount(() => {
 }
 
 /* Message Tabs */
-.message-tabs {
-  display: flex;
-  gap: 5px;
-  margin-bottom: 15px;
-  border-bottom: 2px solid var(--color-border);
-}
 
 .tab-button {
   flex: 1;
@@ -12441,222 +11736,12 @@ onBeforeUnmount(() => {
 }
 
 /* Messages List */
-.messages-list {
-  flex: 1;
-  overflow-y: auto;
-  overflow-x: hidden;
-}
-
-.message-item {
-  padding: 12px;
-  margin-bottom: 10px;
-  background: rgba(0, 0, 0, 0.4);
-  border: 1px solid var(--color-border);
-  border-left: 3px solid transparent;
-  border-radius: 4px;
-  cursor: pointer;
-  transition: all 0.2s;
-}
-
-.message-item:hover {
-  background: rgba(184, 134, 59, 0.1);
-  border-left-color: var(--color-accent-gold);
-  transform: translateX(3px);
-}
-
-.message-item.message-selected {
-  background: rgba(184, 134, 59, 0.2);
-  border-left-color: var(--color-accent-gold);
-  border-color: var(--color-accent-gold);
-}
-
-.message-item.message-unread {
-  background: rgba(41, 128, 185, 0.15);
-  border-left-color: #2980b9;
-}
-
-.message-item.message-unread.message-selected {
-  background: rgba(184, 134, 59, 0.2);
-  border-left-color: var(--color-accent-gold);
-}
-
-.message-item-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-bottom: 6px;
-  font-size: 0.85em;
-}
-
-.message-sender {
-  font-weight: bold;
-  color: var(--color-accent-gold);
-}
-
-.message-date {
-  color: var(--color-text-dim);
-  font-size: 0.9em;
-}
-
-.message-subject {
-  color: var(--color-text-cream);
-  font-size: 0.95em;
-  font-weight: 500;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
 
 /* Message Viewer */
-.message-viewer {
-  height: 100%;
-  display: flex;
-  flex-direction: column;
-}
-
-.message-header {
-  margin-bottom: 20px;
-  padding-bottom: 15px;
-  border-bottom: 1px solid var(--color-border);
-}
-
-.message-title {
-  font-family: 'Cinzel', serif;
-  font-size: 1.4em;
-  color: var(--color-text-cream);
-  margin: 0 0 12px 0;
-}
-
-.message-meta {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  font-size: 0.9em;
-  color: var(--color-text-dim);
-}
-
-.message-from {
-  color: var(--color-accent-gold);
-  font-weight: 500;
-}
-
-.message-time {
-  font-size: 0.85em;
-}
-
-.message-body {
-  flex: 1;
-  overflow-y: auto;
-  padding: 15px;
-  background: rgba(0, 0, 0, 0.2);
-  border: 1px solid var(--color-border);
-  border-radius: 4px;
-  line-height: 1.6;
-  color: var(--color-text-cream);
-  font-size: 1em;
-  white-space: pre-wrap;
-}
-
-.message-actions {
-  margin-top: 15px;
-  display: flex;
-  gap: 10px;
-}
-
-.message-actions .btn-secondary {
-  background: rgba(77, 61, 43, 0.5);
-  border-color: #4d3d2b;
-}
-
-.message-actions .btn-secondary:hover {
-  background: rgba(77, 61, 43, 0.8);
-}
 
 /* Thread View */
-.message-thread {
-  margin-top: 25px;
-  border-top: 2px solid #4d3d2b;
-  padding-top: 20px;
-}
-
-.thread-title {
-  font-family: 'Cinzel', serif;
-  color: var(--color-accent-gold);
-  font-size: 1.1em;
-  margin-bottom: 15px;
-  letter-spacing: 0.5px;
-}
-
-.thread-messages {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  max-height: 300px;
-  overflow-y: auto;
-}
-
-.thread-message {
-  background: rgba(0, 0, 0, 0.3);
-  border-left: 3px solid #4d3d2b;
-  padding: 12px 15px;
-  border-radius: 4px;
-  transition: all 0.2s ease;
-  cursor: pointer;
-}
-
-.thread-message:hover {
-  background: rgba(0, 0, 0, 0.4);
-  border-left-color: #b8863b;
-}
-
-.thread-message-current {
-  background: rgba(184, 134, 59, 0.15);
-  border-left-color: #b8863b;
-  box-shadow: 0 0 10px rgba(184, 134, 59, 0.2);
-}
-
-.thread-message-expanded {
-  background: rgba(184, 134, 59, 0.1);
-  border-left-color: #b8863b;
-}
-
-.thread-message-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-bottom: 6px;
-}
-
-.thread-message-header strong {
-  color: var(--color-accent-gold);
-  font-size: 0.95em;
-}
-
-.thread-message-date {
-  font-size: 0.8em;
-  color: var(--color-text-dim);
-}
-
-.thread-message-subject {
-  font-size: 0.9em;
-  color: var(--color-text-cream);
-  margin-bottom: 6px;
-  font-style: italic;
-}
-
-.thread-message-body {
-  font-size: 0.9em;
-  color: #9b8f7d;
-  line-height: 1.4;
-}
 
 /* Compose Form */
-.message-compose-form {
-  display: flex;
-  flex-direction: column;
-  gap: 15px;
-  flex: 1;
-}
 
 .form-group {
   display: flex;
@@ -12767,43 +11852,14 @@ onBeforeUnmount(() => {
   font-style: italic;
 }
 
-.btn-send {
-  padding: 12px 24px;
-  background: var(--color-accent-gold);
-  color: var(--color-bg-dark);
-  border: 2px solid rgba(184, 134, 59, 0.3);
-  border-radius: 6px;
-  font-family: 'Cinzel', serif;
-  font-size: 1em;
-  font-weight: bold;
-  text-transform: uppercase;
-  letter-spacing: 1px;
-  cursor: pointer;
-  transition: all 0.3s;
-  box-shadow: 0 4px 12px rgba(184, 134, 59, 0.4);
-}
-
-.btn-primary:hover,
-.btn-send:hover {
+.btn-primary:hover {
   background: #d9a75a;
   transform: translateY(-2px);
   box-shadow: 0 6px 16px rgba(184, 134, 59, 0.6);
 }
 
-.btn-primary:active,
-.btn-send:active {
+.btn-primary:active {
   transform: translateY(0);
-}
-
-.btn-send:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
-  transform: none;
-}
-
-.btn-send {
-  width: 100%;
-  margin-top: auto;
 }
 
 /* Empty State */
@@ -12866,75 +11922,6 @@ onBeforeUnmount(() => {
   background: var(--umbra-deep);
 }
 
-.recruitment-header {
-  text-align: center;
-  margin-bottom: 30px;
-  padding-bottom: 20px;
-  border-bottom: 2px solid rgba(226, 181, 74, 0.3);
-}
-
-.recruitment-header h3 {
-  font-size: 2rem;
-  margin: 0 0 10px 0;
-  color: #e2b54a;
-  text-shadow: 0 0 10px rgba(226, 181, 74, 0.5);
-}
-
-.recruitment-subtitle {
-  color: rgba(255, 255, 255, 0.7);
-  margin: 0;
-}
-
-.recruitment-content {
-  max-width: 1200px;
-  margin: 0 auto;
-  width: 100%;
-}
-
-.recruitment-section {
-  background: rgba(0, 0, 0, 0.3);
-  border: 1px solid rgba(226, 181, 74, 0.2);
-  border-radius: 8px;
-  padding: 20px;
-  margin-bottom: 20px;
-}
-
-.recruitment-section h4 {
-  color: #e2b54a;
-  margin: 0 0 15px 0;
-  font-size: 1.3rem;
-  border-bottom: 1px solid rgba(226, 181, 74, 0.2);
-  padding-bottom: 10px;
-}
-
-.recruitment-section h5 {
-  color: #e2b54a;
-  margin: 15px 0 10px 0;
-  font-size: 1rem;
-}
-
-.recruitment-select {
-  width: 100%;
-  padding: 12px;
-  background: rgba(0, 0, 0, 0.5);
-  border: 1px solid rgba(226, 181, 74, 0.3);
-  border-radius: 4px;
-  color: #fff;
-  font-size: 1rem;
-  cursor: pointer;
-  transition: all 0.2s ease;
-}
-
-.recruitment-select:hover {
-  border-color: rgba(226, 181, 74, 0.6);
-}
-
-.recruitment-select:focus {
-  outline: none;
-  border-color: #e2b54a;
-  box-shadow: 0 0 10px rgba(226, 181, 74, 0.3);
-}
-
 .fief-resources {
   margin-top: 15px;
   padding: 15px;
@@ -12958,110 +11945,6 @@ onBeforeUnmount(() => {
   font-weight: 600;
 }
 
-.unit-types-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
-  gap: 15px;
-  margin-top: 15px;
-}
-
-.unit-card {
-  background: rgba(0, 0, 0, 0.5);
-  border: 2px solid rgba(255, 255, 255, 0.2);
-  border-radius: 8px;
-  padding: 15px;
-  cursor: pointer;
-  transition: all 0.2s ease;
-}
-
-.unit-card:hover {
-  border-color: rgba(226, 181, 74, 0.4);
-  transform: translateY(-2px);
-  box-shadow: 0 4px 12px rgba(226, 181, 74, 0.2);
-}
-
-.unit-card.selected {
-  border-color: #e2b54a;
-  background: rgba(226, 181, 74, 0.1);
-  box-shadow: 0 0 20px rgba(226, 181, 74, 0.3);
-}
-
-.unit-card-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-bottom: 10px;
-}
-
-.unit-card-header h5 {
-  margin: 0;
-  color: #e2b54a;
-  font-size: 1.2rem;
-}
-
-.unit-stats {
-  font-size: 0.9rem;
-  color: rgba(255, 255, 255, 0.7);
-}
-
-.unit-flavor {
-  color: rgba(255, 255, 255, 0.6);
-  font-style: italic;
-  font-size: 0.9rem;
-  margin: 10px 0;
-  min-height: 40px;
-}
-
-.unit-requirements {
-  margin-top: 10px;
-  padding-top: 10px;
-  border-top: 1px solid rgba(255, 255, 255, 0.1);
-}
-
-.unit-requirements strong {
-  color: #e2b54a;
-  font-size: 0.9rem;
-  display: block;
-  margin-bottom: 8px;
-}
-
-.req-list {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-.req-item {
-  padding: 4px 8px;
-  background: rgba(0, 100, 0, 0.3);
-  border: 1px solid rgba(0, 255, 0, 0.3);
-  border-radius: 4px;
-  font-size: 0.9rem;
-  font-weight: 600;
-}
-
-.req-item.req-insufficient {
-  background: rgba(100, 0, 0, 0.3);
-  border-color: rgba(255, 0, 0, 0.5);
-  color: #e07a63;
-}
-
-.unit-upkeep {
-  margin-top: 8px;
-  padding-top: 8px;
-  border-top: 1px solid rgba(255, 255, 255, 0.1);
-}
-
-.unit-upkeep small {
-  color: rgba(255, 255, 255, 0.5);
-  font-size: 0.85rem;
-}
-
-.recruitment-form {
-  background: rgba(226, 181, 74, 0.05);
-  border-color: rgba(226, 181, 74, 0.4);
-}
-
 .form-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
@@ -13078,74 +11961,6 @@ onBeforeUnmount(() => {
   color: #e2b54a;
   font-weight: 600;
   margin-bottom: 8px;
-}
-
-.recruitment-input {
-  padding: 10px;
-  background: rgba(0, 0, 0, 0.5);
-  border: 1px solid rgba(226, 181, 74, 0.3);
-  border-radius: 4px;
-  color: #fff;
-  font-size: 1rem;
-  transition: all 0.2s ease;
-}
-
-.recruitment-input:focus {
-  outline: none;
-  border-color: #e2b54a;
-  box-shadow: 0 0 10px rgba(226, 181, 74, 0.3);
-}
-
-.total-cost {
-  background: rgba(0, 0, 0, 0.5);
-  padding: 15px;
-  border-radius: 4px;
-  margin-bottom: 20px;
-}
-
-.total-cost h5 {
-  margin: 0 0 10px 0;
-}
-
-.cost-breakdown {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
-}
-
-.cost-item {
-  padding: 8px 16px;
-  background: rgba(0, 100, 0, 0.3);
-  border: 2px solid rgba(0, 255, 0, 0.3);
-  border-radius: 4px;
-  font-weight: 600;
-  font-size: 1.1rem;
-}
-
-.cost-item.cost-insufficient {
-  background: rgba(100, 0, 0, 0.3);
-  border-color: rgba(255, 0, 0, 0.5);
-  color: #e07a63;
-}
-
-.recruitment-message {
-  padding: 12px;
-  border-radius: 4px;
-  margin-bottom: 15px;
-  text-align: center;
-  font-weight: 600;
-}
-
-.recruitment-message.success {
-  background: rgba(0, 100, 0, 0.3);
-  border: 1px solid rgba(0, 255, 0, 0.5);
-  color: #4f8f7f;
-}
-
-.recruitment-message.error {
-  background: rgba(100, 0, 0, 0.3);
-  border: 1px solid rgba(255, 0, 0, 0.5);
-  color: #e07a63;
 }
 
 .btn-recruit {
@@ -13183,7 +11998,6 @@ onBeforeUnmount(() => {
   font-style: italic;
 }
 
-
 /* Rediseño Tabla Reino y Reclutamiento */
 .dimmed-dash {
   color: rgba(255, 255, 255, 0.2);
@@ -13217,20 +12031,6 @@ onBeforeUnmount(() => {
   font-weight: 600;
   color: #e9dcc4;
   box-shadow: 0 2px 4px rgba(0, 0, 0, 0.3);
-}
-
-.unit-card.unit-unaffordable {
-  opacity: 0.6;
-  filter: grayscale(0.5);
-  cursor: not-allowed;
-}
-
-.unit-card.unit-affordable {
-  border-color: rgba(0, 255, 0, 0.2);
-}
-
-.unit-card.unit-affordable:hover {
-  border-color: rgba(0, 255, 0, 0.5);
 }
 
 .insufficient-fief-resources {
@@ -13320,7 +12120,6 @@ onBeforeUnmount(() => {
   border-color: var(--enemy-color, #e53e3e);
   box-shadow: 0 0 6px 1px color-mix(in srgb, var(--enemy-color, #e53e3e) 40%, transparent);
 }
-
 
 :deep(.char-map-name) {
   font-size: 9px;
@@ -13512,6 +12311,8 @@ onBeforeUnmount(() => {
 }
 
 .h3-search-btn {
+  display: inline-flex;
+  align-items: center;
   padding: 5px 8px;
   background: rgba(17, 15, 13, 0.85);
   border: 1px solid #5a4a2a;
