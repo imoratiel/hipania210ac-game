@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.24.0](https://github.com/imoratiel/hipania210ac-game/compare/v0.23.0...v0.24.0) (2026-12-22)
+
+
+### Nuevas funcionalidades
+
+* el puente en obras se distingue del terminado ([2dfef19](https://github.com/imoratiel/hipania210ac-game/commit/2dfef196cd578838aceb78774496fbbce6fa3a28))
+
+
+### Correcciones
+
+* la duración del turno se cambia sin reiniciar la numeración ([d1f36f2](https://github.com/imoratiel/hipania210ac-game/commit/d1f36f2138e3383733d6ba65b1dabbd05255c264))
+* puentes de tres o más casillas, también con quiebro ([8d280f2](https://github.com/imoratiel/hipania210ac-game/commit/8d280f2f12d2812397f0f81b4f5c79949ec1f962))
+* puentes seguidos sobre ríos anchos se unen entre sí ([4eeddbd](https://github.com/imoratiel/hipania210ac-game/commit/4eeddbd069098b3d81ca3b755b6928989169376f))
+
 ## [0.23.0](https://github.com/imoratiel/hipania210ac-game/compare/v0.22.0...v0.23.0) (2026-12-22)
 
 
