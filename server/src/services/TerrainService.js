@@ -19,27 +19,40 @@ function _pick(arr) {
 const SEA_TERRAIN_TYPE_ID = 1;
 
 /**
- * The two land neighbours a bridge deck joins: the pair of non-water
- * neighbours that face each other most directly (closest to 180°).
- * Returns null when the cell has fewer than two land neighbours.
+ * The two cells a bridge deck joins: a pair of facing neighbours (opposite
+ * sides of the hex) that are land or another bridge, so a bridge over a river
+ * two or more cells wide links up with the next bridge cell. Land-to-land
+ * pairs win ties. Returns null when no facing pair exists (the client then
+ * draws the seal instead of a deck).
+ *
+ * @returns {{ a: string, b: string, aIsBridge: boolean, bIsBridge: boolean } | null}
  */
-function bridgeBanks(cell, neighbourCells, terrainOf, water) {
+function bridgeBanks(cell, neighbourCells, terrainOf, water, bridgeCells) {
     const [clat, clng] = h3.cellToLatLng(cell);
-    const land = neighbourCells
-        .filter(n => terrainOf.has(n) && !water.has(terrainOf.get(n)))
+    const passable = neighbourCells
+        .filter(n => bridgeCells.has(n) || (terrainOf.has(n) && !water.has(terrainOf.get(n))))
         .map(n => {
             const [lat, lng] = h3.cellToLatLng(n);
-            return { n, angle: Math.atan2(lat - clat, (lng - clng) * Math.cos(clat * Math.PI / 180)) };
+            return {
+                n,
+                isBridge: bridgeCells.has(n),
+                angle: Math.atan2(lat - clat, (lng - clng) * Math.cos(clat * Math.PI / 180)),
+            };
         });
+    const FACING = (150 * Math.PI) / 180; // hex neighbours are 60° apart: only the opposite one passes
     let best = null;
-    for (let i = 0; i < land.length; i++) {
-        for (let j = i + 1; j < land.length; j++) {
-            let diff = Math.abs(land[i].angle - land[j].angle);
+    for (let i = 0; i < passable.length; i++) {
+        for (let j = i + 1; j < passable.length; j++) {
+            let diff = Math.abs(passable[i].angle - passable[j].angle);
             if (diff > Math.PI) diff = 2 * Math.PI - diff;
-            if (!best || diff > best.diff) best = { diff, pair: [land[i].n, land[j].n] };
+            if (diff < FACING) continue;
+            const bridges = Number(passable[i].isBridge) + Number(passable[j].isBridge);
+            if (!best || bridges < best.bridges || (bridges === best.bridges && diff > best.diff)) {
+                best = { diff, bridges, x: passable[i], y: passable[j] };
+            }
         }
     }
-    return best ? best.pair : null;
+    return best ? { a: best.x.n, b: best.y.n, aIsBridge: best.x.isBridge, bIsBridge: best.y.isBridge } : null;
 }
 
 class TerrainService {
@@ -314,14 +327,18 @@ class TerrainService {
             const terrainRows = await TerrainModel.GetTerrainTypesOf([...new Set([...neighbours.values()].flat())]);
             const terrainOf = new Map(terrainRows.map(t => [t.h3_index, t.terrain_type_id]));
             const WATER = new Set([RIVER_TERRAIN_TYPE_ID, SEA_TERRAIN_TYPE_ID]);
+            const bridgeCells = new Set(rows.map(r => r.h3_index));
 
             const bridges = rows.map(r => {
-                const banks = bridgeBanks(r.h3_index, neighbours.get(r.h3_index), terrainOf, WATER);
+                const banks = bridgeBanks(r.h3_index, neighbours.get(r.h3_index), terrainOf, WATER, bridgeCells);
                 const out = {
                     h3_index: r.h3_index,
                     center: h3.cellToLatLng(r.h3_index),
-                    bank_a: banks ? h3.cellToLatLng(banks[0]) : null,
-                    bank_b: banks ? h3.cellToLatLng(banks[1]) : null,
+                    bank_a: banks ? h3.cellToLatLng(banks.a) : null,
+                    bank_b: banks ? h3.cellToLatLng(banks.b) : null,
+                    // an end that meets another bridge continues the deck: no abutment there
+                    bank_a_is_bridge: banks ? banks.aIsBridge : false,
+                    bank_b_is_bridge: banks ? banks.bIsBridge : false,
                     status: r.status,
                 };
                 if (r.status === 'building') {

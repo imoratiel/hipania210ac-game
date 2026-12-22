@@ -2679,8 +2679,9 @@ const drawBridgeDeck = (b) => {
 
   add([p1, p2], { color: '#140e0a', weight: 17, opacity: 0.3 });
   add([p1, p2], { color: casing, weight: 13, opacity: building ? 0.75 : 1, dashArray: building ? '7 5' : null, className: pulse });
-  add(bar(P1), { color: casing, weight: 6, lineCap: 'round', opacity: building ? 0.75 : 1, className: pulse });
-  add(bar(P2), { color: casing, weight: 6, lineCap: 'round', opacity: building ? 0.75 : 1, className: pulse });
+  // No abutment where the deck continues into the next bridge cell
+  if (!b.bank_a_is_bridge) add(bar(P1), { color: casing, weight: 6, lineCap: 'round', opacity: building ? 0.75 : 1, className: pulse });
+  if (!b.bank_b_is_bridge) add(bar(P2), { color: casing, weight: 6, lineCap: 'round', opacity: building ? 0.75 : 1, className: pulse });
   add([p1, p2], { color: bone, weight: 7.5, opacity: building ? 0.45 : 1 });
   if (!building) {
     // Railings: a dark band under a thinner light band leaves two hairlines
