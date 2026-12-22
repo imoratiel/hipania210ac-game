@@ -230,3 +230,25 @@ Modelo actual: 19 feudos, unos 22.800 habitantes.
 5. **Movimiento por puntos** según el terreno.
 6. Diplomacia, personajes y rangos.
 7. Limpieza.
+
+---
+
+## Para retomar (estado a 22-12-2026)
+
+Hecho hoy, ya en `main` (release 0.23.0): los bots siguen las mismas reglas que el jugador, los puentes son una capa propia del mapa (tablero de cerca, sello de lejos), el enfriamiento de conquista solo cuenta contra feudos de otro jugador y el popup de constructores da órdenes a cada uno por separado.
+
+**Decisiones pendientes del usuario**
+- Oro que se queda en los feudos que no están en ninguna comarca: ¿impuesto mínimo o va directo al tesoro?
+- ¿Los empates siguen contando como conquista? (regla compartida por jugadores y bots)
+
+**Siguiente trabajo propuesto**
+1. Reglas de guerra: ventana de campaña en todas las rutas de ataque y conquista, periodo de gracia que proteja de la conquista y guerra obligatoria para atacar a humanos.
+2. Cosecha de emergencia (`turn_engine` `processHarvest`) y castigo por hambruna (15 % del tesoro).
+3. Balance de economía y combate, diplomacia y sucesión de personajes.
+4. Interfaz: rediseño del panel de constructor y de los popups de ejército, personaje y flota; quitar los emojis de los marcadores del mapa.
+
+**Aplazado: niebla de guerra para los puentes**
+- Tres estados por puente: a la vista, recordado (apagado, con "Visto en el turno X" y el estado de la última vez) y desconocido (no se dibuja). Necesita una tabla `player_known_bridges` que actualice el motor de turnos.
+- Filtrar los puentes por lo que conoce cada jugador en `/api/map/bridges`, en el popup del terreno y en el A* de las rutas.
+- Sacar el cálculo de visión, repetido en ArmyService, CharacterService y WorkerService, a una sola función `computeVisibleHexes(playerId)`.
+- Abierto: memoria frente a solo lo que se ve ahora, y si las rutas usan solo los puentes conocidos.
