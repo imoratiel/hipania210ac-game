@@ -2659,18 +2659,20 @@ const renderBridges = () => {
 };
 
 const drawBridgeDeck = (b) => {
-  const { umbra, bone, minium } = BRIDGE_COLORS;
+  const { umbra, bone, bronze, minium } = BRIDGE_COLORS;
   const lerp = (p, q, t) => [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t];
   // The deck runs end → centre → end, so a crossing can bend. An end that meets
   // another bridge stops halfway, where the neighbour's deck picks it up.
   const p1 = lerp(b.center, b.bank_a, b.bank_a_is_bridge ? 0.5 : 0.8);
   const p2 = lerp(b.center, b.bank_b, b.bank_b_is_bridge ? 0.5 : 0.8);
-  const path = [p1, b.center, p2];
   const building    = b.status === 'building';
   const demolishing = b.status === 'demolishing';
   const casing      = demolishing ? minium : umbra;
   const pulse       = demolishing ? 'bridge-pulse' : '';
   const add = (latlngs, o) => L.polyline(latlngs, { pane: 'bridgePane', interactive: false, lineCap: 'butt', lineJoin: 'round', ...o }).addTo(bridgeLayer);
+
+  // Building grows from a land end: start the path there
+  const path = (b.bank_a_is_bridge && !b.bank_b_is_bridge) ? [p2, b.center, p1] : [p1, b.center, p2];
 
   // Abutments: a short bar across each land end, square to its half of the deck
   const Z = 15;
@@ -2681,29 +2683,64 @@ const drawBridgeDeck = (b) => {
     const n = L.point(-(C.y - P.y) / len, (C.x - P.x) / len).multiplyBy(len * 0.26);
     return [map.unproject(P.add(n), Z), map.unproject(P.subtract(n), Z)];
   };
+  const abutments = (color, opacity, className = '') => {
+    if (!b.bank_a_is_bridge) add(bar(p1), { color, weight: 6, lineCap: 'round', opacity, className });
+    if (!b.bank_b_is_bridge) add(bar(p2), { color, weight: 6, lineCap: 'round', opacity, className });
+  };
+  // Stone deck (casing, deck, railings) along some latlngs
+  const stone = (latlngs) => {
+    add(latlngs, { color: casing, weight: 13, className: pulse });
+    add(latlngs, { color: bone, weight: 7.5 });
+    add(latlngs, { color: umbra, weight: 4.4, opacity: 0.55 });
+    add(latlngs, { color: bone, weight: 2.2 });
+  };
 
   add(path, { color: '#140e0a', weight: 17, opacity: 0.3 });
-  add(path, { color: casing, weight: 13, opacity: building ? 0.75 : 1, dashArray: building ? '7 5' : null, className: pulse });
-  if (!b.bank_a_is_bridge) add(bar(p1), { color: casing, weight: 6, lineCap: 'round', opacity: building ? 0.75 : 1, className: pulse });
-  if (!b.bank_b_is_bridge) add(bar(p2), { color: casing, weight: 6, lineCap: 'round', opacity: building ? 0.75 : 1, className: pulse });
-  add(path, { color: bone, weight: 7.5, opacity: building ? 0.45 : 1 });
+
   if (!building) {
-    // Railings: a dark band under a thinner light band leaves two hairlines
-    add(path, { color: umbra, weight: 4.4, opacity: 0.55 });
-    add(path, { color: bone, weight: 2.2 });
+    stone(path);
+    abutments(casing, 1, pulse);
+    return;
   }
+
+  // Under construction: the footprint of the future deck, wooden scaffolding planks
+  // across it, and stone only along the share already built.
+  add(path, { color: umbra, weight: 13, opacity: 0.45 });
+  add(path, { color: bronze, weight: 11, dashArray: '2 5' });
+  abutments(umbra, 0.6);
+  const done = Math.max(0, Math.min(100, Number(b.progress_pct) || 0)) / 100;
+  if (done > 0) stone(cutPath(path, done, Z));
+};
+
+/** The first `fraction` (0–1) of a polyline, measured in projected pixels at zoom Z. */
+const cutPath = (latlngs, fraction, Z) => {
+  const pts = latlngs.map(ll => map.project(ll, Z));
+  const segs = pts.slice(1).map((p, i) => p.distanceTo(pts[i]));
+  let left = segs.reduce((a, s) => a + s, 0) * fraction;
+  const out = [latlngs[0]];
+  for (let i = 0; i < segs.length; i++) {
+    if (left >= segs[i]) { out.push(latlngs[i + 1]); left -= segs[i]; continue; }
+    const t = segs[i] ? left / segs[i] : 0;
+    out.push(map.unproject(pts[i].add(pts[i + 1].subtract(pts[i]).multiplyBy(t)), Z));
+    break;
+  }
+  return out;
 };
 
 const drawBridgeSeal = (b) => {
   const { umbra, bone, bronze, minium } = BRIDGE_COLORS;
-  const ring = b.status === 'demolishing' ? minium : bronze;
+  const building = b.status === 'building';
+  const ring  = b.status === 'demolishing' ? minium : bronze;
+  // Works: dashed ring and bronze glyph; finished: solid ring and bone glyph
+  const ringDash = building ? 'stroke-dasharray="3 2.2"' : '';
+  const glyph = building ? bronze : bone;
   const html = `<svg width="30" height="30" viewBox="0 0 30 30" aria-hidden="true"
       class="${b.status === 'demolishing' ? 'bridge-pulse' : ''}"
-      style="display:block;opacity:${b.status === 'building' ? 0.6 : 1};filter:drop-shadow(0 1px 2px rgba(0,0,0,.45))">
+      style="display:block;filter:drop-shadow(0 1px 2px rgba(0,0,0,.45))">
       <circle cx="15" cy="15" r="14" fill="${bone}" opacity="0.85"/>
       <circle cx="15" cy="15" r="11" fill="${umbra}"/>
-      <circle cx="15" cy="15" r="9" fill="none" stroke="${ring}" stroke-width="1.6"/>
-      <g transform="translate(8.7 9.2) scale(0.527)" fill="${bone}">${BRIDGE_GLYPH}</g>
+      <circle cx="15" cy="15" r="9" fill="none" stroke="${ring}" stroke-width="${building ? 2 : 1.6}" ${ringDash}/>
+      <g transform="translate(8.7 9.2) scale(0.527)" fill="${glyph}">${BRIDGE_GLYPH}</g>
     </svg>`;
   L.marker(b.center, {
     icon: L.divIcon({ className: '', html, iconSize: [30, 30], iconAnchor: [15, 15] }),
