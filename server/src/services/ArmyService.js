@@ -52,6 +52,7 @@ class ArmyService {
                     army.food_provisions = null;
                     army.gold_provisions = null;
                     army.wood_provisions = null;
+                    army.conquer_cooldown_turns = null;
                     army.is_enemy = true;
                 }
             }

@@ -36,6 +36,9 @@ class ArmyModel {
                 p.color AS player_color,
                 a.destination,
                 a.recovering,
+                (SELECT cd.turns_remaining FROM army_actions_cooldowns cd
+                  WHERE cd.army_id = a.army_id AND cd.action_type = 'conquer'
+                    AND cd.turns_remaining > 0) AS conquer_cooldown_turns,
                 CASE WHEN c.id IS NOT NULL THEN json_build_object(
                     'id',              c.id,
                     'name',            c.name,

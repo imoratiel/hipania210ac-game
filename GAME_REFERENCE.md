@@ -171,7 +171,7 @@ Los feudos sin ejército se defienden con una milicia (`calcMilitiaPower`, ±15 
 ## 8. Conquista y territorio
 
 - **Colonizar un feudo libre:** 100 de oro. Tiene que ser adyacente a territorio propio; no hay tope.
-- **Conquistar:** con un ejército en el feudo enemigo, contra su guarnición o su milicia. `conquerFief` aplica un cooldown de 3 turnos (ver revisión).
+- **Conquistar:** con un ejército en el feudo enemigo, contra su guarnición o su milicia. `executeFiefConquest` aplica un enfriamiento de 3 turnos solo al conquistar (o intentarlo) el feudo de otro jugador; la tierra sin dueño se puede tomar turno tras turno. El popup del ejército muestra los turnos que faltan.
 - **Periodo de gracia (`grace_turns`):** hoy solo impide reforzar en ese feudo; no protege de la conquista.
 - **Capital:**
   - Conquistar la capital de un reino transfiere todas sus comarcas y feudos.
@@ -331,7 +331,7 @@ Archivo: `services/AIManagerService.js`. Actúan cada 5 turnos, una acción por 
 
 - **Nacen** con `initializePlayer`, igual que un jugador (territorio, comarca, ejército, guarnición, personajes y oro inicial). Solo eligen la casilla de la capital, cerca de un jugador (17–33 hexágonos, unos 40–80 km).
 - **Tierra libre:** la colonizan pagando oro (`executeClaim`).
-- **Tierra ajena:** envían su mayor ejército libre con una orden de marcha normal (`executeMoveOrder`). El motor lo mueve turno a turno, gastando estamina, y cuando llega conquistan contra la milicia (`executeFiefConquest`, con cooldown).
+- **Tierra ajena:** envían su mayor ejército libre con una orden de marcha normal (`executeMoveOrder`). El motor lo mueve turno a turno, gastando estamina, y cuando llega conquistan contra la milicia (`executeFiefConquest`, con el mismo enfriamiento que el jugador).
 - **Construir:** necesitan un constructor en el feudo. Lo contratan en la capital y lo envían andando (`buyWorker`, `executeWorkerDestination`).
 - **Granjas, fortaleza y comarcas:** `executeFarmUpgrade`, `executeBuildingUpgrade` y `executeProclaimDivision`. El rango lo decide el cálculo mensual, como a todos.
 - **Sus personajes** envejecen, tienen hijos y mueren como los de cualquier jugador.

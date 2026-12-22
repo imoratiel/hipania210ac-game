@@ -71,7 +71,7 @@ Las referencias de reglas actuales están en [GAME_REFERENCE.md](../GAME_REFEREN
   - `manualAttack` comprueba el cooldown, pero no la ventana de campaña (`CombatService.js:45`).
   - Las rutas de conquista (`KingdomService.js:520,793`, bots) no la comprueban.
   - Nunca se consulta `player_relations`: se puede atacar a un aliado.
-- **`conquerFief` no comprueba su propio cooldown.** Aplica 3 turnos (`:1041`), pero no llama a `canPerformAction`, así que se puede repetir sin límite.
+- **(Corregido 22-12-2026) `conquerFief` no comprobaba su propio cooldown.** Ahora el enfriamiento de 3 turnos se comprueba y se aplica, pero solo contra feudos de otro jugador; la tierra sin dueño no tiene espera. El popup del ejército muestra los turnos que faltan.
 - **`grace_turns` no protege de la conquista.** Solo bloquea los refuerzos (`ArmyService.js:1043`).
 - **Caída de capital desproporcionada.** Conquistar la capital transfiere **todas** las comarcas y feudos (`conquest_system.js:131-158`). La capital de un señorío transfiere la comarca entera (`KingdomService.js:730,1020`; `AIManagerService.js:1637`).
 - **`terrain_types.defense_bonus` no se usa.** Bosque 30, Cerros 40, Montaña 80, Puente 200: nada de eso entra en el cálculo. `CombatModel.js:49`.

@@ -177,7 +177,8 @@ async function captureCharactersOnConquest(client, h3_index, capturingArmyId, ca
 /**
  * An army standing on a foreign or free hex fights the local militia for it.
  * Victory or draw transfers the hex; a capital triggers the collapse cascade and a
- * division capital transfers its division. Cooldown applies whatever the outcome.
+ * division capital transfers its division. The conquest cooldown only applies to
+ * fiefs owned by another player: free land can be taken turn after turn.
  *
  * @returns {Promise<Object>} result payload (result, losses, desglose, loot, …)
  */
@@ -192,13 +193,6 @@ async function executeFiefConquest(client, playerId, { army_id, h3_index }, meta
         throw new GameActionError('No tienes ningún ejército en ese hexágono.', 'NOT_FOUND');
     }
     const armyName = armyResult.rows[0].name;
-
-    if (!(await canPerformAction(client, army_id, 'conquer'))) {
-        throw new GameActionError(
-            'Este ejército no puede conquistar todavía. Debe esperar a que pase el período de enfriamiento.',
-            'COOLDOWN_ACTIVE'
-        );
-    }
 
     const hexResult = await client.query(`
         SELECT m.player_id,
@@ -215,6 +209,13 @@ async function executeFiefConquest(client, playerId, { army_id, h3_index }, meta
     if (hexResult.rows.length === 0) throw new GameActionError('Hexágono no encontrado.', 'NOT_FOUND');
     const hex = hexResult.rows[0];
     if (hex.player_id === playerId) throw new GameActionError('Este territorio ya es tuyo.');
+    const ownedByOther = hex.player_id !== null;
+    if (ownedByOther && !(await canPerformAction(client, army_id, 'conquer'))) {
+        throw new GameActionError(
+            'Este ejército no puede conquistar todavía el feudo de otro señor. Debe esperar a que pase el período de enfriamiento.',
+            'COOLDOWN_ACTIVE'
+        );
+    }
     if (hex.terrain_type_id === GAME_CONFIG.MAP.RIVER_TERRAIN_TYPE_ID) {
         throw new GameActionError('No se puede conquistar un río. Construye un puente primero.');
     }
@@ -376,8 +377,8 @@ async function executeFiefConquest(client, playerId, { army_id, h3_index }, meta
         }
     }
 
-    // Cooldown applies whatever the outcome (if the army still exists)
-    if (!armyDestroyed) await applyCooldown(client, army_id, 'conquer');
+    // Cooldown after attacking another player's fief, whatever the outcome (if the army still exists)
+    if (ownedByOther && !armyDestroyed) await applyCooldown(client, army_id, 'conquer');
 
     let loot = null;
     if (conquered && !armyDestroyed) {

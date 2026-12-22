@@ -380,6 +380,12 @@ export function generateArmyPopup(armyData, config) {
       else if (isRecovering) popupContent += `<p class="status-text">🛌 Recuperando (${Number(army.recovering)}⏳)</p>`;
       else if (isMoving) popupContent += `<p class="status-text">🏃 → ${army.destination}</p>`;
       else popupContent += `<p class="status-text">📍 Estacionado</p>`;
+      // Conquest cooldown: only blocks conquering fiefs owned by another player
+      const cooldownTurns = Number(army.conquer_cooldown_turns) || 0;
+      const cooldownText = cooldownTurns > 0
+        ? `Podrá conquistar feudos de otros señores en ${cooldownTurns} turno${cooldownTurns !== 1 ? 's' : ''}`
+        : '';
+      if (cooldownTurns > 0 && !isGarrison) popupContent += `<p class="status-text">${cooldownText}</p>`;
       popupContent += '</div>';
 
       // ── CAPTIVES ─────────────────────────────────────────────────────────
@@ -415,9 +421,13 @@ export function generateArmyPopup(armyData, config) {
         const stopClass = canStop ? 'army-action-icon' : 'army-action-icon army-action-disabled';
         popupContent += `<button id="army-stop-${army.army_id}" class="${stopClass}" ${!canStop ? 'disabled' : ''} title="Detener" aria-label="Detener">${iconSvg('stop')}</button>`;
 
-        const conquerBlocked = hasEnemiesInHex;
+        const hexOfOtherPlayer = hexOwnerId !== null && hexOwnerId !== currentPlayerId;
+        const onCooldown = hexOfOtherPlayer && cooldownTurns > 0;
+        const conquerBlocked = hasEnemiesInHex || onCooldown;
         const conquerClass = conquerBlocked ? 'army-action-icon army-action-disabled' : 'army-action-icon army-action-conquer';
-        const conquerTitle = conquerBlocked ? 'Hay ejércitos enemigos en el hex — derrotalos primero' : 'Conquistar territorio';
+        const conquerTitle = hasEnemiesInHex
+          ? 'Hay ejércitos enemigos en el hex — derrotalos primero'
+          : (onCooldown ? `En enfriamiento: faltan ${cooldownTurns} turno${cooldownTurns !== 1 ? 's' : ''}` : 'Conquistar territorio');
         popupContent += `<button id="army-conquer-${army.army_id}" class="${conquerClass}" ${conquerBlocked ? 'disabled' : ''} title="${conquerTitle}" aria-label="${conquerTitle}">${iconSvg('attack')}</button>`;
         popupContent += `<button id="army-split-${army.army_id}" class="army-action-icon" title="Separar" aria-label="Separar">${iconSvg('split')}</button>`;
       }
