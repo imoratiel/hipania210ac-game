@@ -1223,12 +1223,12 @@
               <button type="button" class="trd-btn trd-btn-primary"
                 :disabled="!marketFood || !marketFoodAmount || marketTxLoading" @click="marketBuyFood">
                 <span>Comprar</span>
-                <small v-if="marketFood && marketFoodAmount">pagas <span class="mkt-gold">{{ fmtNum(Math.ceil(marketFood.buy_price * marketFoodAmount)) }}</span> de oro</small>
+                <small v-if="marketFood && marketFoodAmount">pagas <span class="mkt-gold">{{ fmtNum(quoteBuy(marketFood, marketFoodAmount)) }}</span> de oro</small>
               </button>
               <button type="button" class="trd-btn"
                 :disabled="!marketFood || !marketFoodAmount || marketTxLoading" @click="marketSellFood">
                 <span>Vender</span>
-                <small v-if="marketFood && marketFoodAmount">recibes <span class="mkt-gold">{{ fmtNum(Math.floor(marketFood.sell_price * marketFoodAmount)) }}</span> de oro</small>
+                <small v-if="marketFood && marketFoodAmount">recibes <span class="mkt-gold">{{ fmtNum(quoteSell(marketFood, marketFoodAmount)) }}</span> de oro</small>
               </button>
             </div>
 
@@ -1293,6 +1293,7 @@ import { getHexagonStyles, getTerritoryOutlineStyle } from '@/utils/mapStyles.js
 import { iconSvg } from '@/utils/icons.js';
 const uiIcon = iconSvg;
 import { generateCellPopupContent, generateArmyPopup, generateWorkerPopup, escapeHtml } from '@/utils/PopupGenerator.js';
+import { quoteBuy, quoteSell } from '@/utils/marketPricing.js';
 import MapInteractionController from '@/utils/MapInteractionController.js';
 import RouteVisualizer from '@/utils/RouteVisualizer.js';
 import { createStackerDivIcon, advanceNavIdx } from '@/utils/HexStacker.js';

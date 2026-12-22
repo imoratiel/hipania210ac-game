@@ -1,6 +1,14 @@
 const pool = require('../../db.js');
 const GAME_CONFIG = require('../config/constants');
 
+// Upgradable infrastructure type -> territory_details column (fixed map, no interpolation of user input)
+const UPGRADE_COLUMNS = Object.freeze({
+    farm:   'farm_level',
+    lumber: 'lumber_level',
+    mine:   'mine_level',
+    port:   'port_level',
+});
+
 class KingdomModel {
     async CheckTerritoryOwnership(client, h3_index) {
         const result = await client.query('SELECT player_id FROM h3_map WHERE h3_index = $1', [h3_index]);
@@ -76,8 +84,12 @@ class KingdomModel {
         );
     }
     async ApplyUpgrade(client, h3_index, player_id, building_type, new_level, cost) {
+        // Defence in depth: building_type becomes a column name, never trust the caller.
+        if (!UPGRADE_COLUMNS[building_type]) {
+            throw new Error(`Invalid upgrade type: ${building_type}`);
+        }
         await client.query('UPDATE players SET gold = gold - $1 WHERE player_id = $2', [cost, player_id]);
-        await client.query(`UPDATE territory_details SET ${building_type}_level = $1 WHERE h3_index = $2`, [new_level, h3_index]);
+        await client.query(`UPDATE territory_details SET ${UPGRADE_COLUMNS[building_type]} = $1 WHERE h3_index = $2`, [new_level, h3_index]);
     }
     async GetTerritoryCount(client, player_id) {
         const result = await client.query('SELECT COUNT(*) as count FROM h3_map WHERE player_id = $1', [player_id]);

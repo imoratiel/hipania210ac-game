@@ -6,6 +6,8 @@
  * @returns {number} Upgrade cost
  */
 function calculateUpgradeCost(buildingType, currentLevel, config) {
+    if (buildingType === 'farm') return calculateFarmUpgradeCost(currentLevel, config);
+
     let baseCost;
     if (buildingType === 'port') {
         baseCost = config.buildings?.port_base_cost || 10000;
@@ -24,7 +26,21 @@ function calculateUpgradeCost(buildingType, currentLevel, config) {
  */
 const FARM_MAX_LEVEL = 5;
 
+// Whitelist of upgradable infrastructure. The type is interpolated into a column
+// name (`${type}_level`), so anything outside this list must be rejected.
+const UPGRADABLE_TYPES = Object.freeze(['farm', 'lumber', 'mine', 'port']);
+
+function isUpgradableType(buildingType) {
+    return typeof buildingType === 'string' && UPGRADABLE_TYPES.includes(buildingType);
+}
+
 function validateUpgrade(buildingType, territory) {
+    if (!isUpgradableType(buildingType)) {
+        return 'Tipo de mejora no válido.';
+    }
+    if (!territory) {
+        return 'Territorio no encontrado.';
+    }
     if (buildingType === 'farm') {
         if (!territory.food_output || territory.food_output <= 0) {
             return 'Este terreno no es apto para granjas. No tiene producción de alimentos.';
@@ -107,6 +123,8 @@ function planFarmUpgradeRange(candidates, from, to, config) {
 
 module.exports = {
     FARM_MAX_LEVEL,
+    UPGRADABLE_TYPES,
+    isUpgradableType,
     calculateUpgradeCost,
     calculateFarmUpgradeCost,
     calculateFarmRangeCost,

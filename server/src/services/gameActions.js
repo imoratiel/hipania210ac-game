@@ -137,7 +137,8 @@ async function executeRecruitment(client, playerId, { h3_index, unit_type_id, qu
     // ── 3. Population: connected network must cover the requested quantity ─────
     const connectedH3s   = await recruitmentNetwork.getConnectedNetwork(client, h3_index, playerId);
     const fiefPops       = await recruitmentNetwork.getFiefPopulations(client, connectedH3s);
-    const recruitablePool = recruitmentNetwork.calcRecruitablePool(fiefPops);
+    const currentTurn    = await recruitmentNetwork.getCurrentTurn(client);
+    const recruitablePool = recruitmentNetwork.calcRecruitablePool(fiefPops, currentTurn);
     if (recruitablePool < quantity) {
         throw new GameActionError(
             `Población insuficiente. Tu red de feudos puede aportar ${recruitablePool} reclutas ` +
@@ -184,7 +185,7 @@ async function executeRecruitment(client, playerId, { h3_index, unit_type_id, qu
     }
 
     // ── 6. Deduct population from supply network ──────────────────────────────
-    await recruitmentNetwork.deductFromNetwork(client, connectedH3s, fiefPops, quantity);
+    await recruitmentNetwork.deductFromNetwork(client, connectedH3s, fiefPops, quantity, currentTurn);
 
     // ── 7. Find or create army ────────────────────────────────────────────────
     // El límite de ejércitos viene del rango noble del jugador.

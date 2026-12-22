@@ -763,7 +763,7 @@ class AIManagerService {
             for (const locationH3 of state.recruitLocations) {
                 const network      = await recruitmentNetwork.getConnectedNetwork(client, locationH3, playerId);
                 const fiefPops     = await recruitmentNetwork.getFiefPopulations(client, network);
-                const availablePop = recruitmentNetwork.calcRecruitablePool(fiefPops);
+                const availablePop = recruitmentNetwork.calcRecruitablePool(fiefPops, await recruitmentNetwork.getCurrentTurn(client));
                 if (availablePop >= FARMER.RECRUIT_QUANTITY) {
                     recruitH3 = locationH3;
                     break;
@@ -990,7 +990,7 @@ class AIManagerService {
         for (const locationH3 of state.recruitLocations) {
             const network      = await recruitmentNetwork.getConnectedNetwork(client, locationH3, playerId);
             const fiefPops     = await recruitmentNetwork.getFiefPopulations(client, network);
-            const availablePop = recruitmentNetwork.calcRecruitablePool(fiefPops);
+            const availablePop = recruitmentNetwork.calcRecruitablePool(fiefPops, await recruitmentNetwork.getCurrentTurn(client));
             if (availablePop >= EXPANSIONIST.RECRUIT_QUANTITY) {
                 recruitH3 = locationH3;
                 break;
@@ -1306,7 +1306,7 @@ class AIManagerService {
         for (const locationH3 of state.recruitLocations) {
             const network      = await recruitmentNetwork.getConnectedNetwork(client, locationH3, playerId);
             const fiefPops     = await recruitmentNetwork.getFiefPopulations(client, network);
-            const availablePop = recruitmentNetwork.calcRecruitablePool(fiefPops);
+            const availablePop = recruitmentNetwork.calcRecruitablePool(fiefPops, await recruitmentNetwork.getCurrentTurn(client));
             if (availablePop >= toRecruit) {
                 recruitH3 = locationH3;
                 break;

@@ -8,6 +8,9 @@ const GAME_CONFIG = require('../config/constants');
 const pool = require('../../db');
 const h3 = require('h3-js');
 
+// Gold cost of adopting an adult heir (shown in CharacterPanel / DynastyNode)
+const ADOPTION_COST = 100000;
+
 const { GUARD_MAX, GUARD_REGEN_PER_TURN, COMBAT_BUFF_BASE, COMBAT_BUFF_PER_LEVEL,
         DEATH_AGE_THRESHOLD, DEATH_CHANCE_PER_YEAR, DEFAULT_ABILITIES } = GAME_CONFIG.CHARACTERS;
 
@@ -393,6 +396,20 @@ class CharacterService {
                     message: 'Solo puedes adoptar si tienes menos de 3 personajes adultos.'
                 });
             }
+
+            // Coste de la adopción (la interfaz lo anuncia como 100.000 de oro)
+            const { rows: goldRows } = await client.query(
+                'SELECT gold FROM players WHERE player_id = $1 FOR UPDATE', [playerId]
+            );
+            const currentGold = Number(goldRows[0]?.gold) || 0;
+            if (currentGold < ADOPTION_COST) {
+                await client.query('ROLLBACK');
+                return res.status(400).json({
+                    success: false,
+                    message: `Oro insuficiente: adoptar cuesta ${ADOPTION_COST.toLocaleString('es-ES', { useGrouping: 'always' })} de oro.`
+                });
+            }
+            await client.query('UPDATE players SET gold = gold - $1 WHERE player_id = $2', [ADOPTION_COST, playerId]);
 
             const { rows: ws } = await client.query('SELECT current_turn FROM world_state WHERE id = 1');
             const currentTurn = ws[0]?.current_turn ?? 0;

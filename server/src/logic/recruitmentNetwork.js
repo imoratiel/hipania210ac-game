@@ -119,7 +119,26 @@ function fiefAvailable(f, currentTurn) {
  * @param {number} currentTurn
  * @returns {number}
  */
+function assertTurn(currentTurn) {
+    // Without a numeric turn every availability becomes NaN, which silently passes
+    // "pool < quantity" checks and deducts nobody. Fail loudly instead.
+    if (!Number.isFinite(Number(currentTurn)) || currentTurn === null || currentTurn === undefined) {
+        throw new Error(`recruitmentNetwork: currentTurn must be a number (got ${currentTurn})`);
+    }
+}
+
+/**
+ * Lee el turno actual de world_state.
+ * @param {Object} client
+ * @returns {Promise<number>}
+ */
+async function getCurrentTurn(client) {
+    const res = await client.query('SELECT current_turn FROM world_state WHERE id = 1');
+    return parseInt(res.rows[0]?.current_turn, 10) || 0;
+}
+
 function calcRecruitablePool(fiefPops, currentTurn) {
+    assertTurn(currentTurn);
     return fiefPops.reduce((sum, f) => sum + fiefAvailable(f, currentTurn), 0);
 }
 
@@ -137,6 +156,7 @@ function calcRecruitablePool(fiefPops, currentTurn) {
  * @param {number}   currentTurn
  */
 async function deductFromNetwork(client, orderedH3s, fiefPops, totalToDeduct, currentTurn) {
+    assertTurn(currentTurn);
     const popMap = new Map(fiefPops.map(f => [f.h3_index, f]));
 
     const contributors = orderedH3s
@@ -177,4 +197,4 @@ async function deductFromNetwork(client, orderedH3s, fiefPops, totalToDeduct, cu
     }
 }
 
-module.exports = { getConnectedNetwork, getFiefPopulations, calcRecruitablePool, deductFromNetwork };
+module.exports = { getConnectedNetwork, getFiefPopulations, getCurrentTurn, calcRecruitablePool, deductFromNetwork };

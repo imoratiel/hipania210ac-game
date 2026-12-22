@@ -518,7 +518,7 @@ module.exports = function () {
     // Rutas con parámetro :id
     router.get('/characters/:id/profile',          authenticateToken, (req, res) => CharacterService.GetCharacterProfile(req, res));
     router.get('/characters/:id',                  authenticateToken, (req, res) => CharacterService.GetCharacter(req, res));
-    router.post('/characters/:id/procreate',       authenticateToken, (req, res) => CharacterService.Procreate(req, res));
+    router.post('/characters/:id/procreate',       authenticateToken, requireAdmin, (req, res) => CharacterService.Procreate(req, res));
     router.patch('/characters/:id/heir',           authenticateToken, (req, res) => CharacterService.SetHeir(req, res));
     router.put('/characters/:id/move',             authenticateToken, (req, res) => CharacterService.MoveCharacter(req, res));
     router.delete('/characters/:id/move',          authenticateToken, (req, res) => CharacterService.StopCharacter(req, res));

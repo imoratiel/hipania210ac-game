@@ -4,9 +4,10 @@
  */
 
 const GAME_CONFIG = {
-    // 🐛 Modo DEBUG — se desactiva automáticamente en producción
+    // 🐛 Modo DEBUG — opt-in explícito (DEBUG_GOLD=true); nunca se activa solo por NODE_ENV,
+    // y nunca en producción aunque se active por error.
     DEBUG: {
-        ENABLED:         process.env.NODE_ENV !== 'production',
+        ENABLED:         process.env.DEBUG_GOLD === 'true' && process.env.NODE_ENV !== 'production',
         GOLD_MULTIPLIER: 100,    // Multiplicador de oro inicial cuando DEBUG está activo
     },
 

@@ -1,6 +1,7 @@
 const pool = require('../../db.js');
 const MarketModel = require('../models/MarketModel.js');
 const { Logger } = require('../utils/logger');
+const { quoteBuy, quoteSell } = require('../logic/marketPricing.js');
 
 /**
  * Calcula precio de compra y venta a partir de los parámetros del recurso.
@@ -200,9 +201,9 @@ class MarketService {
                 });
             }
 
-            // 4. Calcular precio de venta (snapshot actual)
-            const { sell_price } = calcPrices(resourceRow);
-            const totalGold = Math.floor(sell_price * qty);
+            // 4. Calcular el pago integrando el precio sobre el cambio de reserva (deslizamiento)
+            const totalGold  = quoteSell(resourceRow, qty);
+            const sell_price = Math.round((totalGold / qty) * 100) / 100; // precio medio efectivo
 
             // 5. Deducir comida del feudo
             await client.query(
@@ -322,9 +323,9 @@ class MarketService {
                 });
             }
 
-            // Calcular precio de compra (snapshot)
-            const { buy_price } = calcPrices(resourceRow);
-            const totalGold = Math.ceil(buy_price * qty);
+            // Calcular el coste integrando el precio sobre el cambio de reserva (deslizamiento)
+            const totalGold = quoteBuy(resourceRow, qty);
+            const buy_price = Math.round((totalGold / qty) * 100) / 100; // precio medio efectivo
 
             // Verificar oro del jugador
             const goldResult = await client.query(

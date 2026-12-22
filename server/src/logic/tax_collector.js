@@ -27,7 +27,7 @@ async function processTaxCollection(client, turn, gameDate) {
     const dayOfMonth = gd.getDate();
     if (dayOfMonth !== 10) {
         Logger.engine(`[TURN ${turn}] Tax collection skipped (game day ${dayOfMonth}, only runs on day 10)`);
-        return;
+        return incomeByPlayer;
     }
 
     // ── Safety check 2: evitar doble ejecución en caso de reinicio del servidor ──
@@ -41,7 +41,7 @@ async function processTaxCollection(client, turn, gameDate) {
 
     if (lastRunMonth === gameYearMonth) {
         Logger.engine(`[TURN ${turn}] Tax collection skipped (already collected for game month ${gameYearMonth})`);
-        return;
+        return incomeByPlayer;
     }
 
     Logger.engine(`[TURN ${turn}] Tax collection started — game month ${gameYearMonth}`);
