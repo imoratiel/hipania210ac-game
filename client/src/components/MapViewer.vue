@@ -2661,32 +2661,36 @@ const renderBridges = () => {
 const drawBridgeDeck = (b) => {
   const { umbra, bone, minium } = BRIDGE_COLORS;
   const lerp = (p, q, t) => [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t];
-  const p1 = lerp(b.center, b.bank_a, 0.8);
-  const p2 = lerp(b.center, b.bank_b, 0.8);
+  // The deck runs end → centre → end, so a crossing can bend. An end that meets
+  // another bridge stops halfway, where the neighbour's deck picks it up.
+  const p1 = lerp(b.center, b.bank_a, b.bank_a_is_bridge ? 0.5 : 0.8);
+  const p2 = lerp(b.center, b.bank_b, b.bank_b_is_bridge ? 0.5 : 0.8);
+  const path = [p1, b.center, p2];
   const building    = b.status === 'building';
   const demolishing = b.status === 'demolishing';
   const casing      = demolishing ? minium : umbra;
   const pulse       = demolishing ? 'bridge-pulse' : '';
-  const add = (latlngs, o) => L.polyline(latlngs, { pane: 'bridgePane', interactive: false, lineCap: 'butt', ...o }).addTo(bridgeLayer);
+  const add = (latlngs, o) => L.polyline(latlngs, { pane: 'bridgePane', interactive: false, lineCap: 'butt', lineJoin: 'round', ...o }).addTo(bridgeLayer);
 
-  // Abutments: short bars across both ends, computed in projected space
+  // Abutments: a short bar across each land end, square to its half of the deck
   const Z = 15;
-  const P1 = map.project(p1, Z);
-  const P2 = map.project(p2, Z);
-  const len = P1.distanceTo(P2) || 1;
-  const n = L.point(-(P2.y - P1.y) / len, (P2.x - P1.x) / len).multiplyBy(len * 0.13);
-  const bar = (P) => [map.unproject(P.add(n), Z), map.unproject(P.subtract(n), Z)];
+  const C = map.project(b.center, Z);
+  const bar = (end) => {
+    const P = map.project(end, Z);
+    const len = P.distanceTo(C) || 1;
+    const n = L.point(-(C.y - P.y) / len, (C.x - P.x) / len).multiplyBy(len * 0.26);
+    return [map.unproject(P.add(n), Z), map.unproject(P.subtract(n), Z)];
+  };
 
-  add([p1, p2], { color: '#140e0a', weight: 17, opacity: 0.3 });
-  add([p1, p2], { color: casing, weight: 13, opacity: building ? 0.75 : 1, dashArray: building ? '7 5' : null, className: pulse });
-  // No abutment where the deck continues into the next bridge cell
-  if (!b.bank_a_is_bridge) add(bar(P1), { color: casing, weight: 6, lineCap: 'round', opacity: building ? 0.75 : 1, className: pulse });
-  if (!b.bank_b_is_bridge) add(bar(P2), { color: casing, weight: 6, lineCap: 'round', opacity: building ? 0.75 : 1, className: pulse });
-  add([p1, p2], { color: bone, weight: 7.5, opacity: building ? 0.45 : 1 });
+  add(path, { color: '#140e0a', weight: 17, opacity: 0.3 });
+  add(path, { color: casing, weight: 13, opacity: building ? 0.75 : 1, dashArray: building ? '7 5' : null, className: pulse });
+  if (!b.bank_a_is_bridge) add(bar(p1), { color: casing, weight: 6, lineCap: 'round', opacity: building ? 0.75 : 1, className: pulse });
+  if (!b.bank_b_is_bridge) add(bar(p2), { color: casing, weight: 6, lineCap: 'round', opacity: building ? 0.75 : 1, className: pulse });
+  add(path, { color: bone, weight: 7.5, opacity: building ? 0.45 : 1 });
   if (!building) {
     // Railings: a dark band under a thinner light band leaves two hairlines
-    add([p1, p2], { color: umbra, weight: 4.4, opacity: 0.55 });
-    add([p1, p2], { color: bone, weight: 2.2 });
+    add(path, { color: umbra, weight: 4.4, opacity: 0.55 });
+    add(path, { color: bone, weight: 2.2 });
   }
 };
 

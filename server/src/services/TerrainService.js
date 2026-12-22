@@ -19,11 +19,12 @@ function _pick(arr) {
 const SEA_TERRAIN_TYPE_ID = 1;
 
 /**
- * The two cells a bridge deck joins: a pair of facing neighbours (opposite
- * sides of the hex) that are land or another bridge, so a bridge over a river
- * two or more cells wide links up with the next bridge cell. Land-to-land
- * pairs win ties. Returns null when no facing pair exists (the client then
- * draws the seal instead of a deck).
+ * The two cells a bridge deck joins: neighbours that are land or another
+ * bridge, so a bridge over a river two or more cells wide links up with the
+ * next bridge cell. Facing pairs (opposite sides, 180°) are preferred; a pair
+ * one side off (120°) is accepted so a crossing can bend. Within the same
+ * angle, land-to-land pairs win. Returns null when nothing fits (the client
+ * then draws the seal instead of a deck).
  *
  * @returns {{ a: string, b: string, aIsBridge: boolean, bIsBridge: boolean } | null}
  */
@@ -39,17 +40,19 @@ function bridgeBanks(cell, neighbourCells, terrainOf, water, bridgeCells) {
                 angle: Math.atan2(lat - clat, (lng - clng) * Math.cos(clat * Math.PI / 180)),
             };
         });
-    const FACING = (150 * Math.PI) / 180; // hex neighbours are 60° apart: only the opposite one passes
+    const MIN_ANGLE = (110 * Math.PI) / 180; // hex neighbours are 60° apart: 180° or 120° pass
     let best = null;
     for (let i = 0; i < passable.length; i++) {
         for (let j = i + 1; j < passable.length; j++) {
             let diff = Math.abs(passable[i].angle - passable[j].angle);
             if (diff > Math.PI) diff = 2 * Math.PI - diff;
-            if (diff < FACING) continue;
+            if (diff < MIN_ANGLE) continue;
+            const facing  = diff > (150 * Math.PI) / 180;
             const bridges = Number(passable[i].isBridge) + Number(passable[j].isBridge);
-            if (!best || bridges < best.bridges || (bridges === best.bridges && diff > best.diff)) {
-                best = { diff, bridges, x: passable[i], y: passable[j] };
-            }
+            const better = !best
+                || (facing && !best.facing)
+                || (facing === best.facing && bridges < best.bridges);
+            if (better) best = { facing, bridges, x: passable[i], y: passable[j] };
         }
     }
     return best ? { a: best.x.n, b: best.y.n, aIsBridge: best.x.isBridge, bIsBridge: best.y.isBridge } : null;
