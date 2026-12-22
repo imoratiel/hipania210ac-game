@@ -114,6 +114,7 @@ async function execConfirmed() {
   } catch (e) {
     msgs.value[key] = `No se pudo completar: ${e.response?.data?.message || e.message}`
     cls.value[key]  = 'adm-msg--err'
+    confirm.value = null
   } finally {
     acting.value = false
     setTimeout(() => { msgs.value[key] = '' }, 8000)
