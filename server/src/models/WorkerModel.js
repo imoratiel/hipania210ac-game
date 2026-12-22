@@ -103,6 +103,7 @@ class WorkerModel {
                     wt.name           AS worker_type,
                     COUNT(w.id)::int  AS worker_count,
                     MIN(w.id)::int    AS first_worker_id,
+                    json_agg(json_build_object('id', w.id, 'destination_h3', w.destination_h3) ORDER BY w.id) AS workers,
                     tt.name           AS terrain_type
              FROM workers w
              JOIN players p        ON w.player_id = p.player_id

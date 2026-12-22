@@ -197,9 +197,9 @@ export function generateCellPopupContent(cell, config) {
 }
 
 /**
- * Worker group popup (builders/explorers on a hex). Ids worker-build-btn-* / worker-move-btn-*
- * are wired up by MapViewer.
- * @param {Object} data - { worker_count, worker_type, player_name, terrain_type, first_worker_id }
+ * Worker group popup (builders/explorers on a hex). The build button (worker-build-btn-*) and
+ * one move button per worker ([data-worker-move]) are wired up by MapViewer.
+ * @param {Object} data - { worker_count, worker_type, player_name, terrain_type, workers: [{ id, destination_h3 }] }
  * @param {Object} opts - { h3Index, latlng: [lat, lng], isOwn, canBuildBridge }
  */
 export function generateWorkerPopup(data, { h3Index, latlng, isOwn, canBuildBridge }) {
@@ -216,10 +216,19 @@ export function generateWorkerPopup(data, { h3Index, latlng, isOwn, canBuildBrid
     const build = canBuildBridge
       ? `<button type="button" id="worker-build-btn-${h3Index}" class="cip-btn" title="Los trabajadores se consumen al levantar el puente">Construir un puente</button>`
       : `<button type="button" id="worker-build-btn-${h3Index}" class="cip-btn cip-btn--primary">Construir un edificio</button>`;
-    html += `<div class="cip-actions">
-      ${build}
-      <button type="button" id="worker-move-btn-${h3Index}" data-worker-id="${escapeHtml(data.first_worker_id)}" class="cip-btn">Mover</button>
-    </div>`;
+    const label = type.charAt(0).toUpperCase() + type.slice(1);
+    const rows = (data.workers ?? []).map(w => {
+      const moving = !!w.destination_h3;
+      const action = moving ? 'Cambiar destino' : 'Mover';
+      return `<li class="cip-worker">
+        <span class="cip-worker-name">${label} n.º ${escapeHtml(w.id)}</span>
+        <span class="cip-worker-state ${moving ? 'cip-warn' : 'cip-muted'}">${moving ? 'En camino' : 'Parado'}</span>
+        <button type="button" class="cip-btn cip-btn--small" data-worker-move="${escapeHtml(w.id)}"
+          aria-label="${action}: ${label.toLowerCase()} n.º ${escapeHtml(w.id)}">${action}</button>
+      </li>`;
+    }).join('');
+    html += `<ul class="cip-workers">${rows}</ul>
+    <div class="cip-actions">${build}</div>`;
     if (canBuildBridge) html += '<p class="cip-note">Al construir el puente, los trabajadores de este grupo se consumen.</p>';
   }
   html += '</div>';

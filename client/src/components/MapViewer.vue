@@ -2848,34 +2848,13 @@ const renderWorkerMarkers = (workers, currentPlayerId) => {
       const marker = L.marker([lat, lng], { icon, pane: 'workerPane' });
       marker.bindPopup(
         generateWorkerPopup(data, { h3Index: h3_index, latlng: [lat, lng], isOwn, canBuildBridge }),
-        { maxWidth: 260, className: 'worker-leaflet-popup' }
+        { maxWidth: 280, className: 'worker-leaflet-popup' }
       );
 
       // Wire up popup buttons after it opens
       if (isOwn) {
-        marker.on('popupopen', () => {
-          setTimeout(() => {
-            const moveBtn = document.getElementById(`worker-move-btn-${h3_index}`);
-            if (moveBtn) {
-              moveBtn.addEventListener('click', () => {
-                const workerId = parseInt(moveBtn.dataset.workerId, 10);
-                marker.closePopup();
-                window.startWorkerMovement(h3_index, workerId);
-              });
-            }
-            const buildBtnEl = document.getElementById(`worker-build-btn-${h3_index}`);
-            if (buildBtnEl) {
-              buildBtnEl.addEventListener('click', () => {
-                marker.closePopup();
-                if (canBuildBridge) {
-                  buildBridgeFromPopup(h3_index);
-                } else {
-                  buildModalOpenedFromWorker.value = true;
-                  openBuildModal(h3_index);
-                }
-              });
-            }
-          }, 50);
+        marker.on('popupopen', (e) => {
+          setTimeout(() => wireWorkerPopup(e.popup.getElement(), h3_index, canBuildBridge), 50);
         });
       }
 
@@ -3495,9 +3474,10 @@ const openWorkerPopup = (h3Index, latlng) => {
   // Workers are cached in _cachedWorkers; rebuild by-hex map on demand
   const workerData = _cachedWorkers.reduce((acc, w) => {
     if (w.h3_index !== h3Index) return acc;
-    if (!acc) return { ...w };
+    if (!acc) return { ...w, workers: [...(w.workers ?? [])] };
     acc.worker_count += w.worker_count;
     if (w.first_worker_id < acc.first_worker_id) acc.first_worker_id = w.first_worker_id;
+    acc.workers.push(...(w.workers ?? []));
     return acc;
   }, null);
   if (!workerData) return;
@@ -3509,34 +3489,40 @@ const openWorkerPopup = (h3Index, latlng) => {
 
   const popupHtml = generateWorkerPopup(workerData, { h3Index, latlng, isOwn, canBuildBridge });
 
-  L.popup({ maxWidth: 260, className: 'worker-leaflet-popup' })
+  const popup = L.popup({ maxWidth: 280, className: 'worker-leaflet-popup' })
     .setLatLng(latlng)
     .setContent(popupHtml)
     .openOn(map);
 
   if (isOwn) {
-    setTimeout(() => {
-      const moveBtn = document.getElementById(`worker-move-btn-${h3Index}`);
-      if (moveBtn) {
-        moveBtn.addEventListener('click', () => {
-          const workerId = parseInt(moveBtn.dataset.workerId, 10);
-          map.closePopup();
-          window.startWorkerMovement(h3Index, workerId);
-        });
+    setTimeout(() => wireWorkerPopup(popup.getElement(), h3Index, canBuildBridge), 50);
+  }
+};
+
+/**
+ * Wire the buttons of an own worker-group popup: one move button per worker
+ * ([data-worker-move]) and the shared build button.
+ */
+const wireWorkerPopup = (root, h3Index, canBuildBridge) => {
+  if (!root) return;
+  root.querySelectorAll('[data-worker-move]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const workerId = parseInt(btn.dataset.workerMove, 10);
+      map.closePopup();
+      window.startWorkerMovement(h3Index, workerId);
+    });
+  });
+  const buildBtnEl = root.querySelector(`#worker-build-btn-${h3Index}`);
+  if (buildBtnEl) {
+    buildBtnEl.addEventListener('click', () => {
+      map.closePopup();
+      if (canBuildBridge) {
+        buildBridgeFromPopup(h3Index);
+      } else {
+        buildModalOpenedFromWorker.value = true;
+        openBuildModal(h3Index);
       }
-      const buildBtnEl = document.getElementById(`worker-build-btn-${h3Index}`);
-      if (buildBtnEl) {
-        buildBtnEl.addEventListener('click', () => {
-          map.closePopup();
-          if (canBuildBridge) {
-            buildBridgeFromPopup(h3Index);
-          } else {
-            buildModalOpenedFromWorker.value = true;
-            openBuildModal(h3Index);
-          }
-        });
-      }
-    }, 50);
+    });
   }
 };
 

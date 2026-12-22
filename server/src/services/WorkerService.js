@@ -132,9 +132,10 @@ class WorkerService {
             }
 
             // Own workers always visible; enemy workers only if in visible zone
-            const visibleWorkers = result.rows.filter(
-                w => w.player_id === playerId || visibleHexes.has(w.h3_index)
-            );
+            // Foreign groups don't expose individual workers or their destinations
+            const visibleWorkers = result.rows
+                .filter(w => w.player_id === playerId || visibleHexes.has(w.h3_index))
+                .map(w => (w.player_id === playerId ? w : { ...w, workers: undefined }));
 
             res.json({ success: true, workers: visibleWorkers, current_player_id: playerId });
         } catch (error) {

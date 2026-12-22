@@ -1256,6 +1256,13 @@ button {
 .cip-btn--danger:hover:not(:disabled) { background: rgba(179, 57, 43, 0.14); }
 .cip-btn--danger.is-armed { background: var(--minium); color: var(--bone); }
 
+.cip-workers { list-style: none; padding: 0 !important; margin: 0; display: flex; flex-direction: column; border: 1px solid var(--umbra-line); border-radius: 3px; background: var(--umbra-deep); max-height: 220px; overflow-y: auto; }
+.cip-worker { display: flex; align-items: center; gap: 8px; padding: 6px 8px; }
+.cip-worker + .cip-worker { border-top: 1px solid var(--umbra-line); }
+.cip-worker-name { flex: 1; min-width: 0; color: var(--bone); font-weight: 700; font-size: 0.9rem; }
+.cip-worker-state { font-size: 0.82rem; }
+.cip-btn--small { width: auto; padding: 4px 10px; font-size: 0.85rem; }
+
 .cip-hire { display: flex; flex-direction: column; gap: 6px; }
 .cip-hire-label { font-weight: 700; color: var(--bone); font-size: 0.9rem; }
 .cip-hire-row { display: flex; gap: 6px; }
