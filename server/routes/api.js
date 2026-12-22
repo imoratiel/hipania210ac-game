@@ -75,7 +75,7 @@ module.exports = function () {
 
     router.get('/map/cell-details/:h3_index', authenticateToken, (req, res) => TerrainService.GetCellDetails(req, res));
     router.post('/map/destroy-bridge', authenticateToken, (req, res) => TerrainService.StartBridgeDestruction(req, res));
-    router.get('/map/bridge-destructions', authenticateToken, (req, res) => TerrainService.GetBridgeDestructions(req, res));
+    router.get('/map/bridges', authenticateToken, (req, res) => TerrainService.GetBridgeLayer(req, res));
     router.post('/map/demolish-building', authenticateToken, (req, res) => TerrainService.StartBuildingDemolition(req, res));
     router.get('/map/building-demolitions', authenticateToken, (req, res) => TerrainService.GetBuildingDemolitions(req, res));
     router.get('/map/pending-orders', authenticateToken, (req, res) => TerrainService.GetPendingOrders(req, res));
@@ -289,7 +289,6 @@ module.exports = function () {
     router.get('/workers/hire-locations', authenticateToken, (req, res) => WorkerService.GetHireLocations(req, res));
     router.post('/workers/buy', authenticateToken, (req, res) => WorkerService.Buy(req, res));
     router.get('/map/workers', authenticateToken, (req, res) => WorkerService.GetInRegion(req, res));
-    router.get('/map/constructions', authenticateToken, (req, res) => WorkerService.GetConstructionsInRegion(req, res));
     router.get('/workers/my', authenticateToken, (req, res) => WorkerService.GetMyWorkers(req, res));
     router.post('/workers/set-hex-destination', authenticateToken, (req, res) => WorkerService.SetHexDestination(req, res));
     router.post('/workers/start-construction', authenticateToken, (req, res) => WorkerService.StartConstruction(req, res));

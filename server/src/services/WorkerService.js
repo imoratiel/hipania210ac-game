@@ -305,37 +305,6 @@ class WorkerService {
             client.release();
         }
     }
-
-    /**
-     * GET /api/map/constructions?minLat=&maxLat=&minLng=&maxLng=
-     * Returns active bridge constructions in the viewport for map icon rendering.
-     */
-    async GetConstructionsInRegion(req, res) {
-        try {
-            const { minLat, maxLat, minLng, maxLng } = req.query;
-            if (!minLat || !maxLat || !minLng || !maxLng) {
-                return res.status(400).json({ success: false, message: 'Parámetros de bounding box requeridos' });
-            }
-
-            const polygon = [
-                [parseFloat(minLat), parseFloat(minLng)],
-                [parseFloat(minLat), parseFloat(maxLng)],
-                [parseFloat(maxLat), parseFloat(maxLng)],
-                [parseFloat(maxLat), parseFloat(minLng)],
-            ];
-            const h3Cells = Array.from(h3.polygonToCells(polygon, 7)).slice(0, 50000);
-
-            if (h3Cells.length === 0) {
-                return res.json({ success: true, constructions: [], current_player_id: req.user.player_id });
-            }
-
-            const result = await WorkerModel.GetConstructionsInBounds(h3Cells);
-            res.json({ success: true, constructions: result.rows, current_player_id: req.user.player_id });
-        } catch (error) {
-            Logger.error(error, { endpoint: '/map/constructions', method: 'GET', userId: req.user?.player_id });
-            res.status(500).json({ success: false, message: 'Error al obtener construcciones del mapa' });
-        }
-    }
 }
 
 module.exports = new WorkerService();

@@ -154,23 +154,6 @@ class WorkerModel {
     // ─── Construction ────────────────────────────────────────────────────────
 
     /**
-     * Get all active constructions within a set of H3 cells (for map rendering).
-     */
-    async GetConstructionsInBounds(h3CellsArray) {
-        const result = await pool.query(
-            `SELECT ac.h3_index, ac.type, ac.progress_turns, ac.total_turns, ac.player_id,
-                    (ac.total_turns - ac.progress_turns) AS remaining_turns,
-                    p.username AS player_name,
-                    p.color    AS player_color
-             FROM active_constructions ac
-             JOIN players p ON ac.player_id = p.player_id
-             WHERE ac.h3_index = ANY($1::text[])`,
-            [h3CellsArray]
-        );
-        return result;
-    }
-
-    /**
      * Check whether there is already an active construction at h3_index.
      * Returns the row or null.
      */

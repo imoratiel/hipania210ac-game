@@ -81,6 +81,38 @@ class TerrainModel {
         const result = await pool.query(query, [h3_index]);
         return result;
     }
+
+    /**
+     * Every bridge on the map: finished ones (terrain type = bridgeTypeId) and
+     * bridge works in progress, with any active demolition order.
+     * Bridges have no owner; they are few, so the whole set is returned.
+     */
+    async GetBridgeLayer(bridgeTypeId) {
+        const result = await pool.query(
+            `SELECT m.h3_index, 'built' AS status,
+                    NULL::int AS progress_turns, NULL::int AS total_turns,
+                    bd.turns_remaining AS demolition_turns
+               FROM h3_map m
+               LEFT JOIN bridge_destructions bd ON bd.h3_index = m.h3_index
+              WHERE m.terrain_type_id = $1
+             UNION ALL
+             SELECT ac.h3_index, 'building' AS status,
+                    ac.progress_turns, ac.total_turns, NULL::int AS demolition_turns
+               FROM active_constructions ac
+              WHERE ac.type = 'BRIDGE'`,
+            [bridgeTypeId]
+        );
+        return result.rows;
+    }
+
+    /** Terrain type of each given cell (missing cells are simply absent). */
+    async GetTerrainTypesOf(h3CellsArray) {
+        const result = await pool.query(
+            'SELECT h3_index, terrain_type_id FROM h3_map WHERE h3_index = ANY($1::text[])',
+            [h3CellsArray]
+        );
+        return result.rows;
+    }
 }
 
 module.exports = new TerrainModel();

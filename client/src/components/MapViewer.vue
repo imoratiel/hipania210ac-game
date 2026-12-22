@@ -1525,7 +1525,6 @@ let _cachedArmies          = [];
 let _cachedWorkers         = [];
 let _cachedCurrentPlayerId = null;
 let _cachedOwnerMap        = new Map();
-let _cachedBridgeByHex     = new Set();
 // Map: h3_index → Leaflet marker, for icon updates after nav-arrow clicks
 let _hexStackerMarkers     = new Map();
 
@@ -2093,9 +2092,7 @@ let fiefIconsLayer = null;       // Layer for fief building icons (API-driven)
 let armyMarkersLayer = null;    // Layer for army/troop icons
 let workersMarkersLayer = null;       // Layer for worker icons
 let fleetMarkersLayer   = null;       // Layer for own naval fleet icons
-let constructionMarkersLayer = null;  // Layer for in-progress bridge constructions
-let bridgeDestructionLayer = null;    // Layer for active bridge destruction counters
-let bridgeFillLayer = null;           // Persistent bridge hex fill (visible at all zoom levels)
+let bridgeLayer = null;               // Bridges: deck or seal, plus build/demolition labels (all zooms)
 let buildingDemolitionLayer = null;   // Layer for active building demolition counters
 let hexStackerLayer = null;           // Layer for combined HexStacker markers (owner+building+troops)
 let highlightLayer = null; // Temporary highlight polygon for navigation
@@ -2244,12 +2241,17 @@ const initMap = async () => {
   map.getPane('territoryPane').style.zIndex = 400;
 
   // Border Pane (Lines) - Middle
-  map.createPane('bridgePane');
-  map.getPane('bridgePane').style.zIndex = 420;
-  map.getPane('bridgePane').style.pointerEvents = 'none';
-
   map.createPane('borderPane');
   map.getPane('borderPane').style.zIndex = 450;
+
+  // Bridge decks — above territory borders, below division borders (460)
+  map.createPane('bridgePane');
+  map.getPane('bridgePane').style.zIndex = 455;
+  map.getPane('bridgePane').style.pointerEvents = 'none';
+
+  // Bridge seals and build/demolition labels — just below the icon panes (650+)
+  map.createPane('bridgeSealPane');
+  map.getPane('bridgeSealPane').style.zIndex = 640;
 
   // Star Pane (Icons) - Top
   map.createPane('starPane');
@@ -2265,14 +2267,6 @@ const initMap = async () => {
 
   map.createPane('fleetPane');
   map.getPane('fleetPane').style.zIndex = 678;
-
-  // Construction Pane (in-progress bridges) - above workers
-  map.createPane('constructionPane');
-  map.getPane('constructionPane').style.zIndex = 668;
-
-  // Bridge Destruction Pane - same tier as constructions
-  map.createPane('bridgeDestructionPane');
-  map.getPane('bridgeDestructionPane').style.zIndex = 669;
 
   // Building Demolition Pane - same tier as bridge destructions
   map.createPane('buildingDemolitionPane');
@@ -2322,9 +2316,7 @@ const initMap = async () => {
   armyMarkersLayer = L.layerGroup().addTo(map);
   workersMarkersLayer = L.layerGroup().addTo(map);
   fleetMarkersLayer   = L.layerGroup().addTo(map);
-  constructionMarkersLayer = L.layerGroup().addTo(map);
-  bridgeDestructionLayer = L.layerGroup().addTo(map);
-  bridgeFillLayer = L.layerGroup().addTo(map);
+  bridgeLayer = L.layerGroup().addTo(map);
   buildingDemolitionLayer = L.layerGroup().addTo(map);
   hexStackerLayer = L.layerGroup().addTo(map);
   divisionHighlightLayer = L.layerGroup().addTo(map);
@@ -2457,6 +2449,9 @@ const handleZoomChange = () => {
   // Always reload hexagons if zoom is valid (no resolution changes)
   loadHexagonsIfZoomValid();
 
+  // Bridges switch between deck and seal with the zoom
+  renderBridges();
+
   // Manejar visibilidad de asentamientos según zoom
   if (wasShowingSettlements !== shouldShowSettlements) {
     if (!shouldShowSettlements) {
@@ -2483,10 +2478,9 @@ const loadHexagonsIfZoomValid = () => {
     clearHexagons();
     clearArmyMarkers();
     clearWorkerMarkers();
-    clearConstructionMarkers();
-    clearBridgeDestructionMarkers();
     clearFiefIcons();
     clearHexStackers();
+    refreshBridges(); // bridges stay visible at every zoom
     if (currentZoom < MIN_ZOOM_H3) {
       console.log(`Hexágonos ocultos: zoom ${currentZoom} < ${MIN_ZOOM_H3}`);
     } else if (currentZoom > MAX_ZOOM_H3) {
@@ -2531,24 +2525,20 @@ const fetchHexagonData = async () => {
 
     // Build owner map from hexagon data: h3_index → { color, player_id }
     const ownerMap = new Map();
-    const bridgeByHex = new Set();
     for (const h of hexagons) {
       if (h.player_id) {
         ownerMap.set(h.h3_index, { color: h.player_color, player_id: h.player_id });
       }
-      if (h.is_bridge) bridgeByHex.add(h.h3_index);
     }
 
     // Draw movement routes (always, regardless of zoom)
     await fetchAndDrawRoutes();
 
-    // Fetch buildings, armies, workers, constructions, bridge destructions, building demolitions and own fleets in parallel
-    const [buildingData, armyData, workerData, constructionData, bridgeDestructionData, buildingDemolitionData, fleetData] = await Promise.allSettled([
+    // Fetch buildings, armies, workers, building demolitions and own fleets in parallel
+    const [buildingData, armyData, workerData, buildingDemolitionData, fleetData] = await Promise.allSettled([
       mapApi.getMapBuildings(params),
       mapApi.getMapArmies(params),
       mapApi.getMapWorkers(params),
-      mapApi.getMapConstructions(params),
-      mapApi.getMapBridgeDestructions(),
       mapApi.getMapBuildingDemolitions(),
       mapApi.getFleets(),
     ]);
@@ -2565,12 +2555,6 @@ const fetchHexagonData = async () => {
     const workers = workerData.status === 'fulfilled' && workerData.value.success
       ? workerData.value.workers
       : [];
-    const constructions = constructionData.status === 'fulfilled' && constructionData.value.success
-      ? constructionData.value.constructions
-      : [];
-    const bridgeDestructions = bridgeDestructionData.status === 'fulfilled' && bridgeDestructionData.value.success
-      ? bridgeDestructionData.value.destructions
-      : [];
     const buildingDemolitions = buildingDemolitionData.status === 'fulfilled' && buildingDemolitionData.value.success
       ? buildingDemolitionData.value.demolitions
       : [];
@@ -2584,10 +2568,9 @@ const fetchHexagonData = async () => {
     _cachedWorkers         = workers;
     _cachedCurrentPlayerId = currentPlayerId;
     _cachedOwnerMap        = ownerMap;
-    _cachedBridgeByHex     = bridgeByHex;
 
     // Render combined HexStacker icons (troops + workers + chars in one marker per hex)
-    renderHexStackers(buildings, armies, workers, _char_cache, _enemy_char_cache, currentPlayerId, ownerMap, bridgeByHex);
+    renderHexStackers(buildings, armies, workers, _char_cache, _enemy_char_cache, currentPlayerId, ownerMap);
 
     // Hexes where the own player already has land troops (fleet marker hidden there — accessible via nav popup)
     const hexesWithOwnTroops = new Set(
@@ -2601,11 +2584,8 @@ const fetchHexagonData = async () => {
     renderFleetMarkers(fleets, hexesWithOwnTroops);
     _all_fleets = fleets || [];
 
-    // Render in-progress construction markers
-    renderConstructionMarkers(constructions, currentPlayerId);
-
-    // Render active bridge destruction counters
-    renderBridgeDestructionMarkers(bridgeDestructions, currentPlayerId);
+    // Bridges (deck, seal, build/demolition labels)
+    refreshBridges();
 
     // Render active building demolition counters
     renderBuildingDemolitionMarkers(buildingDemolitions, currentPlayerId);
@@ -2636,126 +2616,125 @@ const clearWorkerMarkers = () => {
   }
 };
 
-/**
- * Clear all construction markers from the map
- */
-const clearConstructionMarkers = () => {
-  if (constructionMarkersLayer) {
-    constructionMarkersLayer.clearLayers();
-  }
-};
+// ── Bridges ─────────────────────────────────────────────────────────────────
+// Bridges are a map layer of their own, drawn at every zoom: from
+// BRIDGE_DECK_MIN_ZOOM a stone deck that crosses the river bank to bank,
+// below it a fixed-size seal. Stroke widths are screen pixels, so the deck
+// keeps its weight when zooming out. Bridges have no owner.
+const BRIDGE_DECK_MIN_ZOOM = 12;
+const BRIDGE_REFRESH_MS    = 30000;
+const BRIDGE_COLORS = { umbra: '#2a211a', bone: '#e9dcc4', bronze: '#b8863b', minium: '#b3392b' };
+const BRIDGE_GLYPH  = '<path d="M1.5 4.5h21v2h-21z"/><path fill-rule="evenodd" d="M1.5 8h21v12h-4.2a6.3 6.3 0 0 0-12.6 0H1.5z"/>';
+let _bridges = [];
+let _bridgesFetchedAt = 0;
 
-/**
- * Render in-progress bridge construction markers.
- * Shows a 🏗️ icon with the remaining turns counter.
- * Own constructions: orange-amber. Foreign: muted teal.
- * @param {Array} constructions - [{ h3_index, type, progress_turns, total_turns, remaining_turns, player_id, player_name }]
- * @param {number} currentPlayerId
- */
-const renderConstructionMarkers = (constructions, currentPlayerId) => {
-  clearConstructionMarkers();
-  if (!constructions || constructions.length === 0) return;
-
-  for (const c of constructions) {
+/** Fetch every bridge (cached for BRIDGE_REFRESH_MS unless forced) and redraw. */
+const refreshBridges = async (force = false) => {
+  if (force || Date.now() - _bridgesFetchedAt > BRIDGE_REFRESH_MS) {
     try {
-      const [lat, lng] = cellToLatLng(c.h3_index);
-      const isOwn = c.player_id === currentPlayerId;
-      const bg = isOwn ? '#f97316' : '#4b5563';
-      const border = isOwn ? '#c2410c' : '#3a2e24';
-      const pct = Math.round((c.progress_turns / c.total_turns) * 100);
-
-      const icon = L.divIcon({
-        className: '',
-        html: `<div style="
-            position:relative;
-            width:36px;height:36px;
-            display:flex;flex-direction:column;align-items:center;justify-content:center;
-            background:${bg};border:2px solid ${border};border-radius:6px;
-            box-shadow:0 2px 6px rgba(0,0,0,0.5);cursor:default;"
-            title="${c.player_name} · Puente ${pct}% · ${c.remaining_turns} turnos restantes">
-          <span style="font-size:14px;line-height:1;">🏗️</span>
-          <span style="font-size:9px;font-weight:700;color:#fff;line-height:1.1;margin-top:1px;">${c.remaining_turns}⏳</span>
-        </div>`,
-        iconSize: [36, 36],
-        iconAnchor: [18, 18],
-        pane: 'constructionPane',
-      });
-
-      const progressBar = `<div style="background:#3a2e24;border-radius:3px;height:6px;margin-top:6px;overflow:hidden;">
-        <div style="background:${isOwn ? '#f97316' : '#8a7e6c'};width:${pct}%;height:100%;border-radius:3px;"></div>
-      </div>`;
-
-      const marker = L.marker([lat, lng], { icon, pane: 'constructionPane', interactive: true });
-      marker.bindPopup(
-        `<div style="font-family:'Alegreya Sans', 'Segoe UI', sans-serif;font-size:13px;min-width:160px;">
-          <strong>🏗️ Puente en construcción</strong><br>
-          <span style="color:#8a7e6c;">👤 ${c.player_name}</span><br>
-          <span style="color:#8a7e6c;font-size:11px;">📍 ${c.h3_index}</span><br>
-          <div style="margin-top:6px;">
-            <span style="color:#d1d5db;">Progreso: ${c.progress_turns} / ${c.total_turns} turnos</span>
-            ${progressBar}
-            <span style="color:#f97316;font-weight:600;">${c.remaining_turns} turnos restantes</span>
-          </div>
-        </div>`,
-        { maxWidth: 220 }
-      );
-
-      constructionMarkersLayer.addLayer(marker);
-    } catch { /* continue silently */ }
+      const data = await mapApi.getMapBridges();
+      if (data.success) {
+        _bridges = data.bridges ?? [];
+        _bridgesFetchedAt = Date.now();
+      }
+    } catch (e) {
+      console.warn('No se pudieron cargar los puentes:', e);
+    }
   }
+  renderBridges();
 };
 
-const clearBridgeDestructionMarkers = () => {
-  if (bridgeDestructionLayer) bridgeDestructionLayer.clearLayers();
-};
-
-/**
- * Render active bridge destruction counters on the map.
- * Own order: vivid red. Foreign: muted dark-red.
- * @param {Array} destructions - [{ h3_index, player_id, turns_remaining, player_name }]
- * @param {number} currentPlayerId
- */
-const renderBridgeDestructionMarkers = (destructions, currentPlayerId) => {
-  clearBridgeDestructionMarkers();
-  if (!destructions || destructions.length === 0) return;
-
-  for (const d of destructions) {
+const renderBridges = () => {
+  if (!bridgeLayer || !map) return;
+  bridgeLayer.clearLayers();
+  const showDeck = map.getZoom() >= BRIDGE_DECK_MIN_ZOOM;
+  for (const b of _bridges) {
     try {
-      const [lat, lng] = cellToLatLng(d.h3_index);
-      const isOwn = d.player_id === currentPlayerId;
-      const bg     = isOwn ? '#dc2626' : '#6b2a20';
-      const border = isOwn ? '#991b1b' : '#450a0a';
-
-      const icon = L.divIcon({
-        className: '',
-        html: `<div style="
-            position:relative;
-            width:36px;height:36px;
-            display:flex;flex-direction:column;align-items:center;justify-content:center;
-            background:${bg};border:2px solid ${border};border-radius:6px;
-            box-shadow:0 2px 6px rgba(0,0,0,0.5);cursor:default;"
-            title="${d.player_name} · Demolición · ${d.turns_remaining} turnos restantes">
-          <span style="font-size:14px;line-height:1;">💥</span>
-          <span style="font-size:9px;font-weight:700;color:#fff;line-height:1.1;margin-top:1px;">${d.turns_remaining}⏳</span>
-        </div>`,
-        iconSize: [36, 36],
-        iconAnchor: [18, 18],
-        pane: 'bridgeDestructionPane',
-      });
-
-      const marker = L.marker([lat, lng], { icon, pane: 'bridgeDestructionPane', interactive: true });
-      marker.bindPopup(
-        `<div style="font-family:'Alegreya Sans', 'Segoe UI', sans-serif;font-size:13px;min-width:160px;">
-          <strong>💥 Puente en demolición</strong><br>
-          <span style="color:#8a7e6c;">👤 ${d.player_name}</span><br>
-          <span style="color:#fca5a5;font-weight:600;margin-top:4px;display:block;">${d.turns_remaining} turnos restantes</span>
-        </div>`,
-        { maxWidth: 220 }
-      );
-
-      bridgeDestructionLayer.addLayer(marker);
-    } catch { /* continue silently */ }
+      const deck = showDeck && b.bank_a && b.bank_b;
+      if (deck) drawBridgeDeck(b);
+      else drawBridgeSeal(b);
+      if (b.status !== 'built') drawBridgeLabel(b, deck);
+    } catch { /* skip a malformed bridge */ }
   }
+};
+
+const drawBridgeDeck = (b) => {
+  const { umbra, bone, minium } = BRIDGE_COLORS;
+  const lerp = (p, q, t) => [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t];
+  const p1 = lerp(b.center, b.bank_a, 0.8);
+  const p2 = lerp(b.center, b.bank_b, 0.8);
+  const building    = b.status === 'building';
+  const demolishing = b.status === 'demolishing';
+  const casing      = demolishing ? minium : umbra;
+  const pulse       = demolishing ? 'bridge-pulse' : '';
+  const add = (latlngs, o) => L.polyline(latlngs, { pane: 'bridgePane', interactive: false, lineCap: 'butt', ...o }).addTo(bridgeLayer);
+
+  // Abutments: short bars across both ends, computed in projected space
+  const Z = 15;
+  const P1 = map.project(p1, Z);
+  const P2 = map.project(p2, Z);
+  const len = P1.distanceTo(P2) || 1;
+  const n = L.point(-(P2.y - P1.y) / len, (P2.x - P1.x) / len).multiplyBy(len * 0.13);
+  const bar = (P) => [map.unproject(P.add(n), Z), map.unproject(P.subtract(n), Z)];
+
+  add([p1, p2], { color: '#140e0a', weight: 17, opacity: 0.3 });
+  add([p1, p2], { color: casing, weight: 13, opacity: building ? 0.75 : 1, dashArray: building ? '7 5' : null, className: pulse });
+  add(bar(P1), { color: casing, weight: 6, lineCap: 'round', opacity: building ? 0.75 : 1, className: pulse });
+  add(bar(P2), { color: casing, weight: 6, lineCap: 'round', opacity: building ? 0.75 : 1, className: pulse });
+  add([p1, p2], { color: bone, weight: 7.5, opacity: building ? 0.45 : 1 });
+  if (!building) {
+    // Railings: a dark band under a thinner light band leaves two hairlines
+    add([p1, p2], { color: umbra, weight: 4.4, opacity: 0.55 });
+    add([p1, p2], { color: bone, weight: 2.2 });
+  }
+};
+
+const drawBridgeSeal = (b) => {
+  const { umbra, bone, bronze, minium } = BRIDGE_COLORS;
+  const ring = b.status === 'demolishing' ? minium : bronze;
+  const html = `<svg width="30" height="30" viewBox="0 0 30 30" aria-hidden="true"
+      class="${b.status === 'demolishing' ? 'bridge-pulse' : ''}"
+      style="display:block;opacity:${b.status === 'building' ? 0.6 : 1};filter:drop-shadow(0 1px 2px rgba(0,0,0,.45))">
+      <circle cx="15" cy="15" r="14" fill="${bone}" opacity="0.85"/>
+      <circle cx="15" cy="15" r="11" fill="${umbra}"/>
+      <circle cx="15" cy="15" r="9" fill="none" stroke="${ring}" stroke-width="1.6"/>
+      <g transform="translate(8.7 9.2) scale(0.527)" fill="${bone}">${BRIDGE_GLYPH}</g>
+    </svg>`;
+  L.marker(b.center, {
+    icon: L.divIcon({ className: '', html, iconSize: [30, 30], iconAnchor: [15, 15] }),
+    pane: 'bridgeSealPane',
+    interactive: false,
+    keyboard: false,
+  }).addTo(bridgeLayer);
+};
+
+/** Progress pill over a bridge being built or demolished; opens a short popup. */
+const drawBridgeLabel = (b, onDeck) => {
+  const { umbra, bone, minium } = BRIDGE_COLORS;
+  const turns = (t) => `${t} ${t === 1 ? 'turno' : 'turnos'}`;
+  const building = b.status === 'building';
+  const text = building ? `Puente: ${b.progress_pct} %` : `Demolición: ${turns(b.demolition_turns)}`;
+  const lift = onDeck ? 34 : 22;
+  const html = `<div style="transform:translate(-50%, calc(-100% - ${lift}px));display:inline-block;white-space:nowrap;
+      background:${building ? umbra : minium};color:${bone};border:1px solid ${umbra};border-radius:11px;
+      padding:2px 9px;font:700 12.5px/1.4 'Alegreya Sans', sans-serif;box-shadow:0 2px 6px rgba(0,0,0,.4);cursor:pointer;">${text}</div>`;
+  const marker = L.marker(b.center, {
+    icon: L.divIcon({ className: '', html, iconSize: [0, 0], iconAnchor: [0, 0] }),
+    pane: 'bridgeSealPane',
+    title: text,
+  });
+  marker.bindPopup(building
+    ? `<div style="font-family:'Alegreya Sans', sans-serif;font-size:13px;min-width:160px;">
+         <strong>Puente en construcción</strong><br>
+         Avance: ${b.progress_pct} %<br>
+         Faltan ${turns(b.remaining_turns)}
+       </div>`
+    : `<div style="font-family:'Alegreya Sans', sans-serif;font-size:13px;min-width:160px;">
+         <strong>Puente en demolición</strong><br>
+         Caerá en ${turns(b.demolition_turns)} si las tropas siguen junto a él
+       </div>`,
+    { maxWidth: 220 });
+  marker.addTo(bridgeLayer);
 };
 
 const clearBuildingDemolitionMarkers = () => {
@@ -3051,7 +3030,7 @@ const renderFiefIcons = (buildings) => {
  * @param {number} currentPlayerId
  * @param {Map}    ownerMap        - h3_index → { color, player_id }
  */
-const renderHexStackers = (buildings, armyEntries, workers, ownChars, enemyChars, currentPlayerId, ownerMap, bridgeByHex = new Set()) => {
+const renderHexStackers = (buildings, armyEntries, workers, ownChars, enemyChars, currentPlayerId, ownerMap) => {
   clearHexStackers();
   clearArmyMarkers();
   clearFiefIcons();
@@ -3103,7 +3082,6 @@ const renderHexStackers = (buildings, armyEntries, workers, ownChars, enemyChars
     ...workerByHex.keys(),
     ...ownCharsByHex.keys(),
     ...enemyCharsByHex.keys(),
-    ...bridgeByHex,
   ]);
 
   for (const h3_index of candidateHexes) {
@@ -3169,12 +3147,10 @@ const renderHexStackers = (buildings, armyEntries, workers, ownChars, enemyChars
 
       const isConflict = ownTroops > 0 && enemyTroops > 0;
 
-      const isBridge = bridgeByHex.has(h3_index);
-      if (!bld && !isBridge && ownEntities.length === 0 && enemyEntities.length === 0 && !hasEmbarckedTroops) continue;
+      if (!bld && ownEntities.length === 0 && enemyEntities.length === 0 && !hasEmbarckedTroops) continue;
 
       const divIcon = createStackerDivIcon(L, {
         building: bld,
-        isBridge,
         ownEntities,
         enemyEntities,
         h3Index: h3_index,
@@ -3328,7 +3304,7 @@ const fetchArmyData = async () => {
     _cachedBuildings       = buildings;
     _cachedArmies          = armies;
     _cachedCurrentPlayerId = cPlayerId;
-    renderHexStackers(buildings, armies, _cachedWorkers, _char_cache, _enemy_char_cache, cPlayerId, null, _cachedBridgeByHex);
+    renderHexStackers(buildings, armies, _cachedWorkers, _char_cache, _enemy_char_cache, cPlayerId, null);
     renderFleetMarkers(fleets);
   } catch (err) {
     console.error('Failed to fetch army data:', err);
@@ -3594,7 +3570,7 @@ const fetchAndRenderCharacters = async () => {
       renderHexStackers(
         _cachedBuildings, _cachedArmies, _cachedWorkers,
         _char_cache, _enemy_char_cache,
-        _cachedCurrentPlayerId, _cachedOwnerMap, _cachedBridgeByHex,
+        _cachedCurrentPlayerId, _cachedOwnerMap,
       );
     }
   } catch (e) {
@@ -4110,7 +4086,6 @@ const showHarvestBanner = (season) => {
 const renderHexagons = (hexagons) => {
   // Clear existing hexagons
   hexagonLayer.clearLayers();
-  if (bridgeFillLayer) bridgeFillLayer.clearLayers();
 
   // Update player's owned hexagons for adjacency checks
   const newPlayerHexes = new Set();
@@ -4132,8 +4107,8 @@ const renderHexagons = (hexagons) => {
   hexagons.forEach((hex, index) => {
     try {
       // Celdas sin propietario no se renderizan — el tile layer ya muestra el terreno
-      // Excepción: puentes son dinámicos y deben pintarse siempre
-      if (!hex.player_id && !hex.is_bridge) return;
+      // (los puentes tienen su propia capa: renderBridges)
+      if (!hex.player_id) return;
 
       // Get boundary coordinates for this H3 cell
       const boundary = cellToBoundary(hex.h3_index);
@@ -4153,7 +4128,7 @@ const renderHexagons = (hexagons) => {
       // Apply user's opacity slider on top of semantic opacity
       const effectiveFillOpacity = fillOpacity * (hexagonOpacity.value / 100);
 
-      // Puentes sin propietario: solo pintar el marcador (layers 1-3 requieren propietario)
+      // Layers 1-3 require an owner
       if (hex.player_id) {
 
       // --- LAYER 1: FILL (territoryPane) ---
@@ -4260,20 +4235,6 @@ const renderHexagons = (hexagons) => {
 
       } // end if (hex.player_id)
 
-      // --- BRIDGE FILL (bridgePane, over territory, under borders) ---
-      if (hex.is_bridge) {
-        L.polygon(boundary, {
-          pane:        'bridgePane',
-          stroke:      true,
-          color:       '#5C3317',
-          weight:      1.5,
-          opacity:     0.85,
-          fill:        true,
-          fillColor:   '#8B5A2B',
-          fillOpacity: 0.52,
-          interactive: false,
-        }).addTo(bridgeFillLayer);
-      }
 
     } catch (err) {
       console.error(`Error rendering hexagon ${hex.h3_index}:`, err);
@@ -5416,6 +5377,7 @@ const showCellDetailsPopup = async (h3_index, latLng) => {
             try {
               const result = await mapApi.destroyBridge(h3_index);
               map.closePopup();
+              refreshBridges(true);
               showToast(result.message || 'Demolición iniciada', 'success');
             } catch (e) {
               const msg = e?.response?.data?.message || 'Error al ordenar la demolición';
@@ -6929,6 +6891,7 @@ const executeBridgeConstruction = async (h3_index) => {
       showToast(`${result.message}`, 'success');
       if (result.gold_cost) playerGold.value = Math.max(0, playerGold.value - result.gold_cost);
       await fetchHexagonData();
+      refreshBridges(true);
       fetchMyWorkers();
     } else {
       showToast(`${result.message}`, 'warning');
@@ -12068,6 +12031,11 @@ onBeforeUnmount(() => {
 </style>
 
 <style>
+/* Bridge being demolished: deck border and seal pulse slowly */
+.bridge-pulse { animation: bridge-pulse 1.6s ease-in-out infinite; }
+@keyframes bridge-pulse { 50% { opacity: 0.55; } }
+@media (prefers-reduced-motion: reduce) { .bridge-pulse { animation: none; } }
+
 /* Leaflet popup — character profile link buttons (non-scoped, injected HTML) */
 .popup-char-link {
   display: inline-flex;

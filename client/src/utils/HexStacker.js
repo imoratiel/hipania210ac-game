@@ -235,7 +235,6 @@ function _slotHTML(entities, pos, h3Index, side, navIdx, isConflict) {
  *
  * @param {Object}      opts
  * @param {Object|null} opts.building       - { name, is_under_construction, ... } or null
- * @param {boolean}     opts.isBridge       - hex is a bridge (renders 🌉 in top slot)
  * @param {Array}       opts.ownEntities    - own player entities (troops, chars, workers)
  * @param {Array}       opts.enemyEntities  - enemy entities (troops, chars)
  * @param {string}      opts.h3Index        - hex cell index (for nav keys)
@@ -247,7 +246,6 @@ function _slotHTML(entities, pos, h3Index, side, navIdx, isConflict) {
  */
 export function createStackerHTML({
   building      = null,
-  isBridge      = false,
   ownEntities   = [],
   enemyEntities = [],
   h3Index       = '',
@@ -257,7 +255,7 @@ export function createStackerHTML({
   hasFleet      = false,
 } = {}) {
   const hasBuilding = !!building;
-  const hasTop      = hasBuilding || isBridge;
+  const hasTop      = hasBuilding;
   const hasOwn      = ownEntities.length  > 0;
   const hasEnemy    = enemyEntities.length > 0;
   const hasEntities = hasOwn || hasEnemy;
@@ -283,12 +281,6 @@ export function createStackerHTML({
       : '';
     const pos = hasEntities ? POS.building : POS.buildingCenter;
     parts.push(`<div class="hs-building" style="position:absolute;left:${pos.left.toFixed(1)}%;top:${pos.top.toFixed(1)}%;transform:translate(-50%,-50%);z-index:2;opacity:${opacity};pointer-events:none;"><div style="background:${bBg};border:1.5px solid ${bBorder};border-radius:4px;width:18px;height:18px;display:flex;align-items:center;justify-content:center;font-size:11px;box-shadow:0 1px 4px rgba(0,0,0,0.5);user-select:none;position:relative;">${icon}${foodTag}${turnsTag}</div></div>`);
-  }
-
-  // ── Bridge icon (TOP) — only when no building occupies the slot ───────────
-  if (isBridge && !hasBuilding) {
-    const pos = hasEntities ? POS.building : POS.buildingCenter;
-    parts.push(`<div class="hs-bridge" style="position:absolute;left:${pos.left.toFixed(1)}%;top:${pos.top.toFixed(1)}%;transform:translate(-50%,-50%);z-index:2;pointer-events:none;"><div style="background:#1a3a5c;border:1.5px solid #64b5f6;border-radius:4px;width:18px;height:18px;display:flex;align-items:center;justify-content:center;box-shadow:0 0 6px 1px rgba(100,181,246,0.4),0 1px 4px rgba(0,0,0,0.5);user-select:none;"><img src="/icons/bridge.png" style="width:14px;height:14px;display:block;" draggable="false"></div></div>`);
   }
 
   // ── Fleet badge (TOP-RIGHT corner) ────────────────────────────────────────

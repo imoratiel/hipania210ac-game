@@ -5,6 +5,7 @@ const { getTerrainColor } = require('../logic/territory.js');
 const pool = require('../../db.js');
 const cache = require('./CacheService.js');
 const NotificationService = require('./NotificationService.js');
+const GAME_CONFIG = require('../config/constants.js');
 
 function fmtHex(h3_index) {
     const [lat, lng] = h3.cellToLatLng(h3_index);
@@ -13,6 +14,32 @@ function fmtHex(h3_index) {
 
 function _pick(arr) {
     return arr[Math.floor(Math.random() * arr.length)];
+}
+
+const SEA_TERRAIN_TYPE_ID = 1;
+
+/**
+ * The two land neighbours a bridge deck joins: the pair of non-water
+ * neighbours that face each other most directly (closest to 180°).
+ * Returns null when the cell has fewer than two land neighbours.
+ */
+function bridgeBanks(cell, neighbourCells, terrainOf, water) {
+    const [clat, clng] = h3.cellToLatLng(cell);
+    const land = neighbourCells
+        .filter(n => terrainOf.has(n) && !water.has(terrainOf.get(n)))
+        .map(n => {
+            const [lat, lng] = h3.cellToLatLng(n);
+            return { n, angle: Math.atan2(lat - clat, (lng - clng) * Math.cos(clat * Math.PI / 180)) };
+        });
+    let best = null;
+    for (let i = 0; i < land.length; i++) {
+        for (let j = i + 1; j < land.length; j++) {
+            let diff = Math.abs(land[i].angle - land[j].angle);
+            if (diff > Math.PI) diff = 2 * Math.PI - diff;
+            if (!best || diff > best.diff) best = { diff, pair: [land[i].n, land[j].n] };
+        }
+    }
+    return best ? best.pair : null;
 }
 
 class TerrainService {
@@ -272,19 +299,45 @@ class TerrainService {
         }
     }
 
-    async GetBridgeDestructions(req, res) {
+    /**
+     * GET /api/map/bridges
+     * All bridges (finished, being built, being demolished) with the two banks
+     * the deck joins, so the client can draw it across the river.
+     */
+    async GetBridgeLayer(req, res) {
         try {
-            const result = await pool.query(`
-                SELECT bd.h3_index, bd.player_id, bd.turns_remaining,
-                       COALESCE(p.display_name, p.username) AS player_name
-                FROM bridge_destructions bd
-                JOIN players p ON p.player_id = bd.player_id
-                ORDER BY bd.turns_remaining ASC
-            `);
-            res.json({ success: true, destructions: result.rows });
+            const { BRIDGE_TERRAIN_TYPE_ID, RIVER_TERRAIN_TYPE_ID } = GAME_CONFIG.MAP;
+            const rows = await TerrainModel.GetBridgeLayer(BRIDGE_TERRAIN_TYPE_ID);
+            if (rows.length === 0) return res.json({ success: true, bridges: [] });
+
+            const neighbours = new Map(rows.map(r => [r.h3_index, h3.gridDisk(r.h3_index, 1).filter(n => n !== r.h3_index)]));
+            const terrainRows = await TerrainModel.GetTerrainTypesOf([...new Set([...neighbours.values()].flat())]);
+            const terrainOf = new Map(terrainRows.map(t => [t.h3_index, t.terrain_type_id]));
+            const WATER = new Set([RIVER_TERRAIN_TYPE_ID, SEA_TERRAIN_TYPE_ID]);
+
+            const bridges = rows.map(r => {
+                const banks = bridgeBanks(r.h3_index, neighbours.get(r.h3_index), terrainOf, WATER);
+                const out = {
+                    h3_index: r.h3_index,
+                    center: h3.cellToLatLng(r.h3_index),
+                    bank_a: banks ? h3.cellToLatLng(banks[0]) : null,
+                    bank_b: banks ? h3.cellToLatLng(banks[1]) : null,
+                    status: r.status,
+                };
+                if (r.status === 'building') {
+                    out.progress_pct    = Math.round((r.progress_turns / r.total_turns) * 100);
+                    out.remaining_turns = r.total_turns - r.progress_turns;
+                }
+                if (r.demolition_turns !== null) {
+                    out.status = 'demolishing';
+                    out.demolition_turns = r.demolition_turns;
+                }
+                return out;
+            });
+            res.json({ success: true, bridges });
         } catch (error) {
-            Logger.error(error, { endpoint: '/map/bridge-destructions' });
-            res.status(500).json({ success: false, message: error.message });
+            Logger.error(error, { endpoint: '/map/bridges', method: 'GET', userId: req.user?.player_id });
+            res.status(500).json({ success: false, message: 'Error al obtener los puentes del mapa' });
         }
     }
 
