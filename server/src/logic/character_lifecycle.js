@@ -7,11 +7,12 @@
  * Se llama desde turn_engine una vez al año (dayOfYear === 1).
  *
  * Reglas:
- *  - Cada personaje envejece 1 año.
+ *  - Cada personaje envejece 1 año en su mes de nacimiento.
  *  - Se tira la probabilidad de muerte natural según la edad.
- *  - Si el jugador está bajo el límite de personajes y tiene un adulto vivo,
- *    hay un 40% de probabilidad de que nazca un nuevo niño.
- *  - Límite de personajes = 4 + noble_rank.level_order del jugador.
+ *  - Una tirada de nacimiento al año por familia (BIRTH_ROLL_MONTH), 60%.
+ *  - Solo pueden ser padres los adultos vivos entre FERTILE_MIN_AGE y FERTILE_MAX_AGE.
+ *  - Límite de personajes = 7 + noble_rank.level_order del jugador; quien aún no
+ *    tiene hijos vivos puede superarlo para que ninguna rama se extinga.
  */
 
 const { Logger }              = require('../utils/logger');
@@ -35,8 +36,16 @@ function getNaturalDeathRate(age) {
     return 0;
 }
 
+// ── Nacimientos ───────────────────────────────────────────────────────────────
+const BIRTH_ROLL_MONTH  = 1;    // one birth roll per family and year
+const BIRTH_CHANCE      = 0.60;
+const FERTILE_MIN_AGE   = 18;
+const FERTILE_MAX_AGE   = 45;
+const MAX_MINORS_PER_PARENT = 2;
+const MAX_LEADER_CHILDREN   = 3; // from then on births go to younger branches
+
 // ── Límite de personajes ──────────────────────────────────────────────────────
-const BASE_CHARACTER_LIMIT = 4;
+const BASE_CHARACTER_LIMIT = 7;
 
 async function getCharacterLimit(client, playerId) {
     const r = await client.query(`
@@ -102,10 +111,14 @@ async function _processPlayerCharacters(client, player, currentTurn, currentMont
     // Solo los personajes que cumplen años este mes
     const characters = allAlive.filter(c => (c.birth_month ?? 1) === currentMonth);
 
+    // Living family after this month's birthdays and deaths (used for births)
+    const alive = new Map(allAlive.map(c => [c.id, { ...c }]));
+
     for (const char of characters) {
         // 1. Envejecer
         await CharacterModel.incrementAge(client, char.id);
         const newAge = char.age + 1;
+        alive.get(char.id).age = newAge;
 
         // 2. Mayoría de edad: posicionar en capital y notificar al llegar a 16
         if (newAge === 16) {
@@ -122,24 +135,34 @@ async function _processPlayerCharacters(client, player, currentTurn, currentMont
             );
         }
 
-        // 3. Nacimiento forzado al llegar a 40 sin hijos vivos
-        if (newAge === 40 && char.is_main_character) {
-            const hasChildren = allAlive.some(c => c.parent_character_id === char.id);
-            if (!hasChildren) {
-                await _tryBirth(client, player, allAlive, currentTurn, true);
-            }
-        }
-
-        // 4. Muerte natural (solo adultos ≥ 50)
+        // 3. Muerte natural (solo adultos ≥ 50)
         const rate = getNaturalDeathRate(newAge);
         if (rate > 0 && Math.random() < rate) {
             await _handleNaturalDeath(client, player_id, char, currentTurn);
+            alive.delete(char.id);
+            // Succession changes leader/heir flags: reload them (ages are already updated in DB)
+            if (char.is_main_character || char.is_heir) {
+                const fresh = await CharacterModel.getAllAliveByPlayer(client, player_id);
+                for (const f of fresh) {
+                    const known = alive.get(f.id);
+                    if (known) Object.assign(known, { is_main_character: f.is_main_character, is_heir: f.is_heir });
+                }
+            }
+            continue;
+        }
+
+        // 4. Nacimiento forzado al llegar a 40 sin hijos vivos
+        if (newAge === 40 && char.is_main_character) {
+            const hasChildren = [...alive.values()].some(c => c.parent_character_id === char.id);
+            if (!hasChildren) {
+                await _tryBirth(client, player, [...alive.values()], currentTurn, currentMonth, true);
+            }
         }
     }
 
-    // 5. Posible nacimiento (si está bajo el límite y hay personajes procesados hoy)
-    if (characters.length > 0) {
-        await _tryBirth(client, player, allAlive, currentTurn, false);
+    // 5. Tirada anual de nacimiento
+    if (currentMonth === BIRTH_ROLL_MONTH) {
+        await _tryBirth(client, player, [...alive.values()], currentTurn, currentMonth, false);
     }
 }
 
@@ -218,62 +241,44 @@ async function _handleNaturalDeath(client, player_id, char, currentTurn) {
     }
 }
 
-async function _tryBirth(client, player, characters, currentTurn, forced = false) {
+/**
+ * Tries to add a child to the family.
+ * @param {Array} characters - living family members (ages already updated this month)
+ * @param {boolean} forced   - skip the probability roll (leader reaching 40 childless)
+ */
+async function _tryBirth(client, player, characters, currentTurn, currentMonth, forced = false) {
     const { player_id, culture_id, linaje, capital_h3 } = player;
 
-    const aliveCount = characters.length;
+    const childrenOf = id => characters.filter(c => c.parent_character_id === id);
+    const minorsOf   = id => childrenOf(id).filter(c => c.age < 16).length;
+    const isFertile  = c => c.age >= FERTILE_MIN_AGE && c.age <= FERTILE_MAX_AGE;
 
-    // Debe haber al menos un adulto
-    const adults = characters.filter(c => c.age >= 18);
-    if (adults.length === 0) return;
+    // Candidates: fertile adults without too many minors at home
+    const candidates = characters.filter(c => isFertile(c) && minorsOf(c.id) < MAX_MINORS_PER_PARENT);
+    if (candidates.length === 0) return;
 
-    // El líder del linaje
-    const leader = adults.find(c => c.is_main_character) ?? adults[0];
-
-    // Contar hijos directos del líder
-    const leaderDirectChildren = characters.filter(c => c.parent_character_id === leader.id);
-
-    // A partir del 4º hijo el nacimiento se asigna a un hijo adulto (nieto del líder)
-    let father = leader;
-    if (leaderDirectChildren.length >= 3) {
-        const adultChildren = leaderDirectChildren.filter(c => c.age >= 18);
-        if (adultChildren.length > 0) {
-            // Elegir hijo adulto al azar que no tenga ya 2 menores
-            const eligible = adultChildren.filter(c => {
-                const minors = characters.filter(g => g.age < 16 && g.parent_character_id === c.id);
-                return minors.length < 2;
-            });
-            if (eligible.length > 0) {
-                father = eligible[Math.floor(Math.random() * eligible.length)];
-            } else {
-                return; // Todos los hijos adultos tienen ya 2 menores
-            }
-        }
-        // Si no hay hijos adultos aún, el líder sigue siendo el padre (seguirá teniendo hijos hasta que los haya)
+    // The leader fathers the first children; once they have enough (or grandchildren),
+    // births go to the other branches of the family
+    const leader = characters.find(c => c.is_main_character) ?? null;
+    let father = null;
+    if (leader && candidates.includes(leader)) {
+        const leaderChildren = childrenOf(leader.id);
+        const isGrandparent  = leaderChildren.some(child => childrenOf(child.id).length > 0);
+        if (forced || (leaderChildren.length < MAX_LEADER_CHILDREN && !isGrandparent)) father = leader;
+    }
+    if (!father) {
+        const others = candidates.filter(c => c !== leader);
+        if (others.length === 0) return;
+        father = others[Math.floor(Math.random() * others.length)];
     }
 
-    // Personajes entre 25-40 pueden tener un hijo aunque se haya alcanzado el límite global
-    const fatherInFertileAge = father.age >= 25 && father.age <= 40;
-    if (!fatherInFertileAge) {
+    // Family limit; whoever has no living children yet may exceed it so no branch dies out
+    if (childrenOf(father.id).length > 0) {
         const limit = await getCharacterLimit(client, player_id);
-        if (aliveCount >= limit) return;
+        if (characters.length >= limit) return;
     }
 
-    // Límite: máximo 2 hijos menores de edad por padre
-    const minorChildren = characters.filter(c => c.age < 16 && c.parent_character_id === father.id);
-    if (minorChildren.length >= 2) return;
-
-    // Regla del abuelo: solo aplica al líder (los hijos adultos pueden tener hijos aunque el líder sea abuelo)
-    if (father.id === leader.id) {
-        const leaderAliveChildren = characters.filter(c => c.parent_character_id === leader.id);
-        const isGrandfather = leaderAliveChildren.some(child =>
-            characters.some(c => c.parent_character_id === child.id)
-        );
-        if (isGrandfather) return;
-    }
-
-    // Probabilidad de nacimiento (el forzado la omite)
-    if (!forced && Math.random() >= 0.40) return;
+    if (!forced && Math.random() >= BIRTH_CHANCE) return;
 
     const childGender = Math.random() < 0.5 ? 'M' : 'F';
     const childAge    = 0;
@@ -291,6 +296,7 @@ async function _tryBirth(client, player, characters, currentTurn, forced = false
         parent_character_id: father.id,
         h3_index:            capital_h3 ?? null,
         birth_turn:          currentTurn,
+        birth_month:         currentMonth,
         gender:              childGender,
         xp:                  0,
     });
