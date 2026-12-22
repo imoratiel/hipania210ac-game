@@ -1,5 +1,47 @@
 # Changelog
 
+## [0.23.0](https://github.com/imoratiel/hipania210ac-game/compare/v0.22.0...v0.23.0) (2026-12-22)
+
+
+### Nuevas funcionalidades
+
+* árbol genealógico real en el panel de dinastía ([a4fb245](https://github.com/imoratiel/hipania210ac-game/commit/a4fb245ef84d8eb7a897a8e94ca53fd05dcea301))
+* banner de cookies y modal de contratar trabajador con el estilo "Tabula aenea" ([f714c9a](https://github.com/imoratiel/hipania210ac-game/commit/f714c9ac9d5f1f6214389a3620f274cbca111c18))
+* detalle de ejército con el estilo "Tabula aenea" ([d6ec76b](https://github.com/imoratiel/hipania210ac-game/commit/d6ec76bd566ba98617ed730962892794df02f5fe))
+* enfriamiento de conquista solo contra feudos de otro jugador ([a4c3590](https://github.com/imoratiel/hipania210ac-game/commit/a4c3590380fa84475a5febe781cfad6863cc69d3))
+* guarnición inicial en la capital con el heredero al mando ([be61973](https://github.com/imoratiel/hipania210ac-game/commit/be6197322883ab38dc044507ce719cd552a03a68))
+* icono de pies para la acción de mover ([af9c300](https://github.com/imoratiel/hipania210ac-game/commit/af9c3008f6c8e37222ca65ab3f464576deff2572))
+* los puentes se ven desde lejos (tablero de piedra y sello) ([5277146](https://github.com/imoratiel/hipania210ac-game/commit/5277146a462e15935cd535760c2a505deae9d925))
+* mejora masiva de terrenos por tipo y nivel ([8a2dbda](https://github.com/imoratiel/hipania210ac-game/commit/8a2dbdaf461c0e56f4b3555d8d4000fa3793d81c))
+* migración del terreno corregido para producción ([116d656](https://github.com/imoratiel/hipania210ac-game/commit/116d6569bc6e3c0fd15c877000a4afb0b0247793))
+* multiplicador de cansancio por tipo de unidad ([4775dc8](https://github.com/imoratiel/hipania210ac-game/commit/4775dc82d6d50c49c6f70542b13811a8b6722e91))
+* panel de administración con el estilo "Tabula aenea" ([194192b](https://github.com/imoratiel/hipania210ac-game/commit/194192b477897d558b19567db74f5033e7f5d195))
+* panel de economía con el estilo "Tabula aenea" ([47c14e1](https://github.com/imoratiel/hipania210ac-game/commit/47c14e1c2105754b1332c245a328375ead335815))
+* panel de novedades y menú móvil con el estilo "Tabula aenea" ([2661319](https://github.com/imoratiel/hipania210ac-game/commit/2661319664a3a1d929a75f54d5ff254ebeefe320))
+* panel de resultado de batalla con el estilo "Tabula aenea" ([2d6d760](https://github.com/imoratiel/hipania210ac-game/commit/2d6d760929ce4d991d17adf80712a20ab06374b7))
+* paneles de flota, edictos y reporte de errores con el estilo "Tabula aenea" ([26d857d](https://github.com/imoratiel/hipania210ac-game/commit/26d857dc78a74cd356db892cb27a595494340d3d))
+* paneles de flotas, mensajes y notificaciones con el estilo "Tabula aenea" ([82db7b9](https://github.com/imoratiel/hipania210ac-game/commit/82db7b9a18c6ae178b4ce0ca47d1feb41dbab058))
+* paneles de órdenes, mapa y manual; campaña y tregua ([b81894b](https://github.com/imoratiel/hipania210ac-game/commit/b81894bef790b320987eafd567dadb271d644cf2))
+* paneles de reclutamiento, dinastía, diplomacia y bienvenida con el estilo "Tabula aenea" ([21c3855](https://github.com/imoratiel/hipania210ac-game/commit/21c3855d91a2089cc15af84e680fd0afa374bf71))
+* paneles de tropas y mercado con el estilo "Tabula aenea" ([de7f55c](https://github.com/imoratiel/hipania210ac-game/commit/de7f55ce16444b419d2adfce99763bb2d2e38760))
+* paneles de unir, licenciar, abastecer y ficha de personaje con el estilo "Tabula aenea" ([4db31c2](https://github.com/imoratiel/hipania210ac-game/commit/4db31c2a2cf6c2d32102663962ecf96306e4a08d))
+* popup de terreno, trabajador y diálogos de obra con el estilo "Tabula aenea"; separadores de miles ([d3ea63a](https://github.com/imoratiel/hipania210ac-game/commit/d3ea63aeaefde92ba8e5c3e30196552b79ef65ed))
+* rediseño visual "Tabula aenea" (paleta, mapa, navegación e Imperium) ([b07c01d](https://github.com/imoratiel/hipania210ac-game/commit/b07c01d75af7e557b699caf34f1dfc295de68241))
+* terreno pintado para los tiles del mapa (WebP) ([7e72b04](https://github.com/imoratiel/hipania210ac-game/commit/7e72b04cd9cf82ae37a6d360386abfc35bdd6b1b))
+
+
+### Correcciones
+
+* corrige los ocho fallos críticos (P0) de la revisión del juego ([e8978cd](https://github.com/imoratiel/hipania210ac-game/commit/e8978cd41e58d25f88bcd9659610d073ae1649d4))
+* elevación SRTM completa para montañas y colinas del extractor ([17c1a43](https://github.com/imoratiel/hipania210ac-game/commit/17c1a435bda1ac8c341945f9897b79f453d1c47a))
+* eventos del calendario sin pérdidas y cosecha abonada una sola vez ([deda637](https://github.com/imoratiel/hipania210ac-game/commit/deda637f96fcaa02fe57ef1486476cf0bea5b8a8))
+* las comarcas vuelven a poder proclamarse (máximo del Señorío) ([82ed093](https://github.com/imoratiel/hipania210ac-game/commit/82ed093e8615fcf7eb236822adec4fae4d4da025))
+* nacimientos de la dinastía repartidos y estables ([cd32aad](https://github.com/imoratiel/hipania210ac-game/commit/cd32aadbf91a0860bbfe3b1b9100213e83fe5178))
+* órdenes individuales para constructores en la misma casilla ([117b3d1](https://github.com/imoratiel/hipania210ac-game/commit/117b3d19fe29d5a12b48c94ea90b4f1df823b435))
+* reescalado de la app para pantallas full hd ([0a4ef92](https://github.com/imoratiel/hipania210ac-game/commit/0a4ef92c17a8ce33ab47a4227ed86d7dac2efa88))
+* reset de turno, comandantes en ejército, cosecha; feat: cuenta atrás de turno y mejora masiva de granjas ([2508623](https://github.com/imoratiel/hipania210ac-game/commit/250862377fb49d97f7c2651d9dfe454dc53fcb4a))
+* stamina decimal bloqueaba el movimiento de ejércitos ([d4d8bc4](https://github.com/imoratiel/hipania210ac-game/commit/d4d8bc4fa56113a68321862b31ec857eca720758))
+
 ## [0.22.0](https://github.com/imoratiel/hipania210ac-game/compare/v0.21.0...v0.22.0) (2026-06-04)
 
 
