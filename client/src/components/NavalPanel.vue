@@ -1,166 +1,145 @@
 <template>
-  <div class="naval-panel">
+  <div class="nvl">
 
-    <!-- ── Capacity bar ───────────────────────────────────────── -->
-    <div class="naval-capacity-bar">
-      <span class="cap-label">⛵ Flotas:</span>
-      <span class="cap-value" :class="{ 'at-limit': fleetCount >= fleetLimit }">
-        {{ fleetCount }}/{{ fleetLimit }}
-      </span>
-      <span v-if="fleetCount >= fleetLimit" class="cap-hint">— Necesitas más territorios</span>
-    </div>
+    <dl class="nvl-ledger">
+      <div class="nvl-ledger-item">
+        <dt>Flotas</dt>
+        <dd class="nvl-ledger-value" :class="{ 'nvl-at-limit': fleetCount >= fleetLimit }">{{ fleetCount }} <small>de {{ fleetLimit }}</small></dd>
+        <dd class="nvl-ledger-note">{{ fleetCount >= fleetLimit ? 'Necesitas más territorios para crear otra' : 'Puedes crear más desde un puerto' }}</dd>
+      </div>
+      <div class="nvl-ledger-item">
+        <dt>Barcos</dt>
+        <dd class="nvl-ledger-value">{{ formatNumber(totalShips) }}</dd>
+      </div>
+      <div class="nvl-ledger-item">
+        <dt>Capacidad de transporte</dt>
+        <dd class="nvl-ledger-value">{{ formatNumber(totalCapacity) }}</dd>
+        <dd class="nvl-ledger-note">soldados que pueden embarcar</dd>
+      </div>
+    </dl>
 
-    <!-- ── Loading / empty ───────────────────────────────────── -->
-    <div v-if="loading" class="naval-loading">Cargando flotas...</div>
+    <p v-if="loading" class="nvl-empty">Buscando tus flotas en los puertos…</p>
 
-    <div v-else-if="fleets.length === 0" class="naval-empty">
-      <p>No tienes flotas activas.</p>
-      <p class="empty-hint">Construye un Puerto (⛵) en un territorio costero para crear tu primera flota.</p>
-    </div>
+    <p v-else-if="fleets.length === 0" class="nvl-empty">
+      No tienes flotas. Construye un puerto en un territorio de costa y crea la flota desde la ficha de esa casilla.
+    </p>
 
-    <!-- ── Fleet list ─────────────────────────────────────────── -->
-    <div v-else class="fleet-list">
-      <div
-        v-for="fleet in fleets"
-        :key="fleet.army_id"
-        class="fleet-card"
-        :class="{ 'fleet-expanded': expandedFleet === fleet.army_id }"
-      >
-        <!-- Card header -->
-        <div class="fleet-header" @click="toggleFleet(fleet.army_id)">
-          <div class="fleet-header-left">
-            <span class="fleet-icon">⛵</span>
-            <div class="fleet-title-block">
-              <span class="fleet-name">{{ fleet.name }}</span>
-              <span class="fleet-pos">📍 {{ cellToLatLng(fleet.h3_index).map(v => v.toFixed(3)).join(', ') }} ({{ fleet.h3_index }})</span>
-            </div>
-          </div>
-          <div class="fleet-header-right">
-            <span class="fleet-stat" title="Barcos">🚢 {{ fleet.total_ships }}</span>
-            <span class="fleet-stat" title="Capacidad de transporte">📦 {{ fleet.total_capacity }}</span>
-            <span class="fleet-chevron">{{ expandedFleet === fleet.army_id ? '▲' : '▼' }}</span>
-          </div>
-        </div>
+    <ul v-else class="nvl-fleets">
+      <li v-for="fleet in fleets" :key="fleet.army_id" class="nvl-fleet" :class="{ open: expandedFleet === fleet.army_id }">
+        <button type="button" class="nvl-fleet-head" :aria-expanded="expandedFleet === fleet.army_id" @click="toggleFleet(fleet.army_id)">
+          <span class="nvl-fleet-icon" v-html="iconSvg('fleet', 22)"></span>
+          <span class="nvl-fleet-id">
+            <span class="nvl-fleet-name">{{ fleet.name }}</span>
+            <span class="nvl-fleet-pos">{{ formatCell(fleet.h3_index) }}</span>
+          </span>
+          <span class="nvl-fleet-stat"><strong>{{ formatNumber(fleet.total_ships) }}</strong> {{ fleet.total_ships === 1 ? 'barco' : 'barcos' }}</span>
+          <span class="nvl-fleet-stat"><strong>{{ formatNumber(fleet.total_capacity) }}</strong> de capacidad</span>
+          <span class="nvl-chevron" v-html="iconSvg('chevron', 16)"></span>
+        </button>
 
-        <!-- Expanded detail -->
-        <div v-if="expandedFleet === fleet.army_id" class="fleet-detail">
-          <div v-if="loadingDetail" class="detail-loading">Cargando...</div>
+        <div v-if="expandedFleet === fleet.army_id" class="nvl-fleet-body">
+          <p v-if="loadingDetail" class="nvl-empty">Pasando revista a la flota…</p>
           <template v-else-if="fleetDetail">
+            <div class="nvl-cols">
+              <div class="nvl-col">
+                <!-- Ships -->
+                <section class="nvl-section">
+                  <h4>Barcos</h4>
+                  <ul v-if="fleetDetail.ships && fleetDetail.ships.length > 0" class="nvl-rows">
+                    <li v-for="sh in fleetDetail.ships" :key="sh.id" class="nvl-row">
+                      <span class="nvl-row-name">{{ sh.name }}</span>
+                      <span class="nvl-tag" :class="sh.category === 'transport' ? 'nvl-tag-transport' : 'nvl-tag-war'">{{ sh.category === 'transport' ? 'Transporte' : 'Guerra' }}</span>
+                      <span class="nvl-row-num">{{ formatNumber(sh.quantity) }}</span>
+                    </li>
+                  </ul>
+                  <p v-else class="nvl-note">Esta flota no tiene barcos. Recluta alguno con el formulario de la derecha.</p>
+                </section>
 
-            <!-- Ships composition -->
-            <div class="detail-section">
-              <h4 class="detail-title">🚢 Composición de la Flota</h4>
-              <div v-if="fleetDetail.ships && fleetDetail.ships.length > 0" class="ships-grid">
-                <div v-for="s in fleetDetail.ships" :key="s.id" class="ship-row">
-                  <span class="ship-icon">{{ s.category === 'transport' ? '🛶' : '⚔️' }}</span>
-                  <span class="ship-name">{{ s.name }}</span>
-                  <span class="ship-qty">× {{ s.quantity }}</span>
-                  <span v-if="s.category === 'transport'" class="ship-cap">📦 {{ s.quantity * s.transport_capacity }}</span>
-                </div>
-              </div>
-              <p v-else class="no-ships">Sin barcos. Recluta en un Puerto.</p>
-            </div>
-
-            <!-- Cargo / embarked armies -->
-            <div v-if="fleetDetail.cargo" class="detail-section">
-              <h4 class="detail-title">
-                📦 Carga: {{ fleetDetail.cargo.used_capacity }}/{{ fleetDetail.cargo.max_capacity }} tropas
-              </h4>
-              <div v-if="fleetDetail.cargo.embarked_armies.length > 0" class="embarked-list">
-                <div v-for="a in fleetDetail.cargo.embarked_armies" :key="a.army_id" class="embarked-row">
-                  <span class="em-name">⚔️ {{ a.name }}</span>
-                  <span class="em-troops">{{ a.troop_count }} tropas</span>
-                  <button class="btn-disembark" :disabled="isActing" @click="doDisembark(a.army_id)">
-                    Desembarcar
-                  </button>
-                </div>
-              </div>
-              <p v-else class="no-cargo">Sin tropas embarcadas.</p>
-            </div>
-
-            <!-- Recruit ships section -->
-            <div class="detail-section">
-              <h4 class="detail-title">⚒️ Reclutar Barcos</h4>
-              <div v-if="shipTypes.length === 0" class="no-ships">Cargando tipos...</div>
-              <div v-else class="recruit-ships-grid">
-                <div v-for="st in shipTypes" :key="st.id" class="ship-recruit-card"
-                  :class="{ 'cant-afford': playerGold < st.gold_cost }">
-                  <div class="src-header">
-                    <span class="src-icon">{{ st.category === 'transport' ? '🛶' : '⚔️' }}</span>
-                    <span class="src-name">{{ st.name }}</span>
-                    <span class="src-type-badge" :class="st.category">
-                      {{ st.category === 'transport' ? 'Transporte' : 'Guerra' }}
-                    </span>
+                <!-- Cargo -->
+                <section v-if="fleetDetail.cargo" class="nvl-section">
+                  <h4>Carga</h4>
+                  <div class="nvl-cargo">
+                    <div class="nvl-cargo-bar"><span :style="{ width: cargoPct(fleetDetail.cargo) + '%' }"></span></div>
+                    <span class="nvl-cargo-text"><strong>{{ formatNumber(fleetDetail.cargo.used_capacity) }}</strong> de {{ formatNumber(fleetDetail.cargo.max_capacity) }} soldados</span>
                   </div>
-                  <p class="src-desc">{{ st.description }}</p>
-                  <div class="src-stats">
-                    <span v-if="st.category === 'transport'">📦 {{ st.transport_capacity }}/barco</span>
-                    <span v-else>⚔️ {{ st.attack }} DEF {{ st.defense }}</span>
-                    <span>🏃 {{ st.speed }} hex/turno</span>
-                    <span>💰 {{ formatNumber(st.gold_cost) }}</span>
-                  </div>
-                  <div class="src-recruit-row">
-                    <input
-                      v-model.number="recruitQty[st.id]"
-                      type="number" min="1" max="99"
-                      class="recruit-qty-input"
-                    />
-                    <button
-                      class="btn-recruit-ship"
-                      :disabled="isActing || playerGold < st.gold_cost * (recruitQty[st.id] || 1)"
-                      @click="doRecruitShips(fleet.army_id, st)"
-                    >
-                      Reclutar
-                    </button>
-                  </div>
-                  <p class="src-cost-total">
-                    Total: 💰 {{ formatNumber(st.gold_cost * (recruitQty[st.id] || 1)) }}
-                  </p>
-                </div>
-              </div>
-            </div>
+                  <ul v-if="fleetDetail.cargo.embarked_armies.length > 0" class="nvl-rows">
+                    <li v-for="a in fleetDetail.cargo.embarked_armies" :key="a.army_id" class="nvl-row">
+                      <span class="nvl-row-name nvl-army">{{ a.name }}</span>
+                      <span class="nvl-row-num">{{ formatNumber(a.troop_count) }}</span>
+                      <button type="button" class="nvl-btn" :disabled="isActing" @click="doDisembark(a.army_id)">Desembarcar</button>
+                    </li>
+                  </ul>
+                  <p v-else class="nvl-note">No lleva tropas a bordo.</p>
+                </section>
 
-            <!-- Embark armies -->
-            <div v-if="fleetDetail.cargo && fleetDetail.cargo.max_capacity > 0" class="detail-section">
-              <h4 class="detail-title">🪖 Embarcar Ejércitos</h4>
-              <div v-if="loadingEmbarkable" class="detail-loading">Buscando ejércitos...</div>
-              <div v-else-if="embarkableArmies.length === 0" class="no-cargo">
-                No hay ejércitos en este hex disponibles para embarcar.
+                <!-- Embark -->
+                <section v-if="fleetDetail.cargo && fleetDetail.cargo.max_capacity > 0" class="nvl-section">
+                  <h4>Embarcar ejércitos</h4>
+                  <p v-if="loadingEmbarkable" class="nvl-note">Buscando ejércitos en el puerto…</p>
+                  <p v-else-if="embarkableArmies.length === 0" class="nvl-note">No hay ejércitos tuyos en esta casilla.</p>
+                  <ul v-else class="nvl-rows">
+                    <li v-for="a in embarkableArmies" :key="a.army_id" class="nvl-row">
+                      <span class="nvl-row-name nvl-army">{{ a.name }}</span>
+                      <span class="nvl-row-num" :class="{ 'nvl-no-room': freeRoom(fleetDetail.cargo) < a.troop_count }"
+                        :title="freeRoom(fleetDetail.cargo) < a.troop_count ? `Solo caben ${freeRoom(fleetDetail.cargo)} soldados` : ''">{{ formatNumber(a.troop_count) }}</span>
+                      <button type="button" class="nvl-btn"
+                        :disabled="isActing || freeRoom(fleetDetail.cargo) < a.troop_count"
+                        @click="doEmbark(fleet.army_id, a.army_id)">Embarcar</button>
+                    </li>
+                  </ul>
+                </section>
               </div>
-              <div v-else class="embarkable-list">
-                <div v-for="a in embarkableArmies" :key="a.army_id" class="embarkable-row">
-                  <span class="em-name">⚔️ {{ a.name }}</span>
-                  <span class="em-troops">{{ a.troop_count }} tropas</span>
-                  <span class="em-space" :class="{ 'no-space': fleetDetail.cargo.max_capacity - fleetDetail.cargo.used_capacity < a.troop_count }">
-                    (espacio: {{ fleetDetail.cargo.max_capacity - fleetDetail.cargo.used_capacity }})
-                  </span>
-                  <button
-                    class="btn-embark"
-                    :disabled="isActing || fleetDetail.cargo.max_capacity - fleetDetail.cargo.used_capacity < a.troop_count"
-                    @click="doEmbark(fleet.army_id, a.army_id)"
-                  >
-                    Embarcar
-                  </button>
-                </div>
-              </div>
-            </div>
 
+              <!-- Recruit -->
+              <section class="nvl-col nvl-section">
+                <h4>Reclutar barcos</h4>
+                <p v-if="shipTypes.length === 0" class="nvl-note">Consultando los astilleros…</p>
+                <div v-else class="nvl-recruit">
+                  <article v-for="st in shipTypes" :key="st.id" class="nvl-ship" :class="{ 'nvl-poor': playerGold < st.gold_cost }">
+                    <header class="nvl-ship-head">
+                      <span class="nvl-ship-name">{{ st.name }}</span>
+                      <span class="nvl-tag" :class="st.category === 'transport' ? 'nvl-tag-transport' : 'nvl-tag-war'">{{ st.category === 'transport' ? 'Transporte' : 'Guerra' }}</span>
+                    </header>
+                    <p v-if="st.description" class="nvl-ship-desc">{{ st.description }}</p>
+                    <dl class="nvl-ship-stats">
+                      <template v-if="st.category === 'transport'">
+                        <div><dt>Capacidad</dt><dd>{{ formatNumber(st.transport_capacity) }}</dd></div>
+                      </template>
+                      <template v-else>
+                        <div><dt>Ataque</dt><dd>{{ st.attack }}</dd></div>
+                        <div><dt>Defensa</dt><dd>{{ st.defense }}</dd></div>
+                      </template>
+                      <div><dt>Velocidad</dt><dd>{{ st.speed }} <small>casillas/día</small></dd></div>
+                      <div><dt>Coste</dt><dd class="nvl-gold">{{ formatNumber(st.gold_cost) }}</dd></div>
+                    </dl>
+                    <div class="nvl-ship-buy">
+                      <label class="nvl-sr" :for="`qty-${fleet.army_id}-${st.id}`">Cantidad de {{ st.name }}</label>
+                      <input :id="`qty-${fleet.army_id}-${st.id}`" v-model.number="recruitQty[st.id]" type="number" min="1" max="99" class="nvl-qty" />
+                      <button type="button" class="nvl-btn nvl-btn-primary"
+                        :disabled="isActing || playerGold < st.gold_cost * (recruitQty[st.id] || 1)"
+                        @click="doRecruitShips(fleet.army_id, st)">
+                        Reclutar por <span class="nvl-gold-on">{{ formatNumber(st.gold_cost * (recruitQty[st.id] || 1)) }}</span>
+                      </button>
+                    </div>
+                  </article>
+                </div>
+              </section>
+            </div>
           </template>
         </div>
+      </li>
+    </ul>
 
-      </div>
-    </div>
-
-    <!-- ── Create fleet banner ─────────────────────────────────── -->
-    <div v-if="!loading && fleetCount < fleetLimit" class="create-fleet-hint">
-      <p>Para crear una flota, ve a un territorio con Puerto y usa el botón "⛵ Nueva Flota" en el popup del hex.</p>
-    </div>
+    <p v-if="!loading && fleets.length > 0 && fleetCount < fleetLimit" class="nvl-hint">
+      Para crear otra flota, abre la ficha de una casilla con puerto y pulsa «Nueva flota».
+    </p>
 
   </div>
 </template>
 
 <script setup>
-import { ref, watch, onMounted } from 'vue';
+import { ref, computed, onMounted } from 'vue';
+import { iconSvg } from '../utils/icons.js';
 import { cellToLatLng } from 'h3-js';
 import {
   getFleets, getFleetDetail, getNavalCapacity, getShipTypes,
@@ -317,194 +296,167 @@ async function doDisembark(army_id) {
 
 function formatNumber(n) {
   if (n === null || n === undefined) return '0';
-  return Number(n).toLocaleString('es-ES');
+  return Number(n).toLocaleString('es-ES', { useGrouping: 'always' });
 }
+
+function formatCell(cell) {
+  try {
+    const [lat, lng] = cellToLatLng(cell);
+    return `${Math.abs(lat).toFixed(2)}° ${lat >= 0 ? 'N' : 'S'}, ${Math.abs(lng).toFixed(2)}° ${lng >= 0 ? 'E' : 'O'}`;
+  } catch { return ''; }
+}
+
+const freeRoom = (cargo) => Math.max(0, (cargo?.max_capacity ?? 0) - (cargo?.used_capacity ?? 0));
+const cargoPct = (cargo) => cargo?.max_capacity ? Math.min(100, Math.round(cargo.used_capacity / cargo.max_capacity * 100)) : 0;
+
+const totalShips    = computed(() => fleets.value.reduce((s, f) => s + (Number(f.total_ships) || 0), 0));
+const totalCapacity = computed(() => fleets.value.reduce((s, f) => s + (Number(f.total_capacity) || 0), 0));
 </script>
 
 <style scoped>
-.naval-panel {
-  padding: 16px;
-  color: #ccc;
-  font-family: 'Cinzel', serif;
-}
-
-/* ── Capacity bar ── */
-.naval-capacity-bar {
+.nvl {
   display: flex;
-  align-items: center;
-  gap: 8px;
-  background: rgba(0,40,80,0.6);
-  border: 1px solid #2a5f8a;
-  border-radius: 6px;
-  padding: 8px 14px;
-  margin-bottom: 16px;
-  font-size: 13px;
+  flex-direction: column;
+  gap: 20px;
+  height: 100%;
+  min-height: 0;
+  overflow-y: auto;
+  font-family: var(--font-text);
+  color: var(--bone);
 }
-.cap-label { color: #7ab8e8; }
-.cap-value { font-weight: 700; color: #4fc3f7; font-size: 15px; }
-.cap-value.at-limit { color: #e07a63; }
-.cap-hint { color: #888; font-size: 11px; }
+.nvl-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.nvl-gold { color: var(--gold); font-weight: 700; }
 
-/* ── Loading / empty ── */
-.naval-loading, .detail-loading { color: #888; text-align: center; padding: 20px; font-size: 13px; }
-.naval-empty { text-align: center; padding: 30px; color: #888; }
-.naval-empty .empty-hint { font-size: 12px; color: #555; margin-top: 6px; }
-.no-ships, .no-cargo { color: #666; font-size: 12px; padding: 6px 0; }
-
-/* ── Fleet cards ── */
-.fleet-list { display: flex; flex-direction: column; gap: 10px; }
-
-.fleet-card {
-  background: rgba(0,30,60,0.7);
-  border: 1px solid #1e4a6a;
-  border-radius: 8px;
-  overflow: hidden;
-  transition: border-color 0.2s;
-}
-.fleet-card.fleet-expanded { border-color: #2a7fc1; }
-
-.fleet-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  padding: 10px 14px;
-  cursor: pointer;
-  user-select: none;
-  background: rgba(0,50,100,0.4);
-  transition: background 0.15s;
-}
-.fleet-header:hover { background: rgba(0,70,140,0.5); }
-
-.fleet-header-left { display: flex; align-items: center; gap: 10px; }
-.fleet-icon { font-size: 20px; }
-.fleet-title-block { display: flex; flex-direction: column; gap: 2px; }
-.fleet-name { font-size: 14px; font-weight: 600; color: #e0e0e0; }
-.fleet-pos { font-size: 10px; color: #7ab8e8; font-family: monospace; }
-
-.fleet-header-right { display: flex; align-items: center; gap: 12px; }
-.fleet-stat { font-size: 12px; color: #b0bec5; }
-.fleet-chevron { font-size: 10px; color: #607d8b; margin-left: 4px; }
-
-/* ── Expanded detail ── */
-.fleet-detail { padding: 14px; border-top: 1px solid #1a3a5a; background: rgba(0,20,45,0.5); }
-
-.detail-section { margin-bottom: 16px; }
-.detail-section:last-child { margin-bottom: 0; }
-.detail-title {
-  font-size: 12px;
-  font-weight: 600;
-  color: #7ab8e8;
-  text-transform: uppercase;
-  letter-spacing: 0.5px;
-  margin-bottom: 8px;
-  padding-bottom: 4px;
-  border-bottom: 1px solid #1a3a5a;
-}
-
-/* Ships grid */
-.ships-grid { display: flex; flex-direction: column; gap: 4px; }
-.ship-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 4px 8px;
-  background: rgba(0,40,80,0.4);
-  border-radius: 4px;
-  font-size: 12px;
-}
-.ship-icon { font-size: 14px; }
-.ship-name { flex: 1; color: #e0e0e0; }
-.ship-qty { color: #4fc3f7; font-weight: 600; }
-.ship-cap { color: #7cc0ac; font-size: 11px; }
-
-/* Embarked / embarkable lists */
-.embarked-list, .embarkable-list { display: flex; flex-direction: column; gap: 4px; }
-.embarked-row, .embarkable-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 5px 8px;
-  background: rgba(0,40,80,0.4);
-  border-radius: 4px;
-  font-size: 12px;
-}
-.em-name { flex: 1; color: #e0e0e0; }
-.em-troops { color: #b0bec5; min-width: 70px; }
-.em-space { font-size: 11px; color: #7cc0ac; }
-.em-space.no-space { color: #e07a63; }
-
-/* Recruit ships */
-.recruit-ships-grid {
+/* Ledger */
+.nvl-ledger {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
-  gap: 10px;
-}
-.ship-recruit-card {
-  background: rgba(0,40,80,0.5);
-  border: 1px solid #1e4a6a;
-  border-radius: 6px;
-  padding: 10px;
-}
-.ship-recruit-card.cant-afford { opacity: 0.55; }
-
-.src-header { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; }
-.src-icon { font-size: 16px; }
-.src-name { flex: 1; font-size: 13px; font-weight: 600; color: #e0e0e0; }
-.src-type-badge {
-  font-size: 10px;
-  border-radius: 3px;
-  padding: 1px 5px;
-  font-weight: 600;
-}
-.src-type-badge.transport { background: rgba(30,120,60,0.4); color: #7cc0ac; border: 1px solid #2e7d32; }
-.src-type-badge.warship   { background: rgba(120,30,30,0.4); color: #ef9a9a; border: 1px solid #8c2f23; }
-
-.src-desc { font-size: 11px; color: #888; margin-bottom: 6px; line-height: 1.4; }
-.src-stats { display: flex; flex-wrap: wrap; gap: 8px; font-size: 11px; color: #7ab8e8; margin-bottom: 8px; }
-
-.src-recruit-row { display: flex; align-items: center; gap: 6px; }
-.recruit-qty-input {
-  width: 50px;
-  padding: 4px 6px;
-  background: rgba(0,20,50,0.8);
-  border: 1px solid #2a5f8a;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin: 0;
+  background: var(--umbra);
+  border: 1px solid var(--umbra-line);
   border-radius: 4px;
-  color: #e0e0e0;
-  font-size: 12px;
-  text-align: center;
+  flex-shrink: 0;
 }
-.src-cost-total { font-size: 11px; color: #f9a825; margin-top: 5px; }
+.nvl-ledger-item { padding: 16px 20px; display: flex; flex-direction: column; gap: 2px; }
+.nvl-ledger-item + .nvl-ledger-item { border-left: 1px solid var(--umbra-line); }
+.nvl-ledger-item dt { font-size: 0.9rem; color: var(--stone); }
+.nvl-ledger-item dd { margin: 0; }
+.nvl-ledger-value { font-size: 1.5rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+.nvl-ledger-value small { font-size: 1rem; font-weight: 400; color: var(--stone); }
+.nvl-ledger-value.nvl-at-limit { color: var(--minium-text); }
+.nvl-ledger-note { font-size: 0.85rem; color: var(--stone); }
 
-/* Buttons */
-.btn-recruit-ship, .btn-embark, .btn-disembark {
-  padding: 4px 10px;
-  border-radius: 4px;
-  border: none;
-  font-size: 11px;
-  font-weight: 600;
+.nvl-empty { margin: 0; padding: 20px 22px; border: 1px dashed var(--umbra-line); border-radius: 4px; color: var(--stone); line-height: 1.5; max-width: 70ch; }
+.nvl-note { margin: 0; font-size: 0.9rem; color: var(--stone); line-height: 1.45; }
+.nvl-hint { margin: 0; font-size: 0.9rem; color: var(--stone); }
+
+/* Fleets */
+.nvl-fleets { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.nvl-fleet { background: var(--umbra); border: 1px solid var(--umbra-line); border-left: 3px solid var(--verdigris); border-radius: 4px; }
+.nvl-fleet-head {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  width: 100%;
+  padding: 14px 18px;
+  background: none;
+  border: 0;
+  font-family: var(--font-text);
+  color: var(--bone);
+  text-align: left;
   cursor: pointer;
-  transition: all 0.15s;
 }
-.btn-recruit-ship { background: #1565c0; color: #fff; }
-.btn-recruit-ship:hover:not(:disabled) { background: #1976d2; }
-.btn-embark { background: #2e7d32; color: #fff; }
-.btn-embark:hover:not(:disabled) { background: #388e3c; }
-.btn-disembark { background: #6d4c41; color: #fff; }
-.btn-disembark:hover:not(:disabled) { background: #795548; }
-.btn-recruit-ship:disabled, .btn-embark:disabled, .btn-disembark:disabled {
-  opacity: 0.4; cursor: not-allowed;
-}
+.nvl-fleet-head:hover { background: rgba(58, 46, 36, 0.5); }
+.nvl-fleet-head > span { color: inherit; }
+.nvl-fleet-icon { display: inline-flex; color: var(--verdigris-text) !important; flex-shrink: 0; }
+.nvl-fleet-id { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+.nvl-fleet-name { font-family: var(--font-display); font-size: 1.05rem; font-weight: 600; }
+.nvl-fleet-pos { font-size: 0.85rem; color: var(--stone) !important; }
+.nvl-fleet-stat { font-size: 0.92rem; color: var(--stone) !important; white-space: nowrap; }
+.nvl-fleet-stat strong { color: var(--bone); font-variant-numeric: tabular-nums; }
+.nvl-chevron { display: inline-flex; color: var(--bronze-light) !important; transition: transform 0.15s; }
+.nvl-fleet.open .nvl-chevron { transform: rotate(90deg); }
 
-/* Create fleet hint */
-.create-fleet-hint {
-  margin-top: 16px;
-  padding: 12px;
-  background: rgba(0,40,80,0.4);
-  border: 1px dashed #2a5f8a;
-  border-radius: 6px;
-  font-size: 12px;
-  color: #7ab8e8;
+.nvl-fleet-body { padding: 4px 18px 18px; border-top: 1px solid var(--umbra-line); }
+.nvl-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); gap: 28px; }
+.nvl-col { display: flex; flex-direction: column; gap: 20px; min-width: 0; }
+.nvl-section { padding-top: 14px; }
+.nvl-section h4 { margin: 0 0 10px; font-family: var(--font-text); font-size: 1rem; font-weight: 700; color: var(--bone); }
+
+.nvl-rows { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.nvl-row { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px solid rgba(90, 72, 56, 0.45); }
+.nvl-row:last-child { border-bottom: 0; }
+.nvl-row-name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.nvl-army { font-family: var(--font-display); font-weight: 600; }
+.nvl-row-num { font-weight: 700; font-variant-numeric: tabular-nums; min-width: 48px; text-align: right; }
+.nvl-row-num.nvl-no-room { color: var(--minium-text); }
+
+.nvl-tag { font-size: 0.8rem; padding: 1px 8px; border-radius: 10px; border: 1px solid var(--umbra-line); color: var(--stone); white-space: nowrap; }
+.nvl-tag-war { color: var(--minium-text); border-color: rgba(179, 57, 43, 0.6); }
+.nvl-tag-transport { color: var(--verdigris-text); border-color: rgba(79, 143, 127, 0.6); }
+
+.nvl-cargo { display: flex; align-items: center; gap: 12px; margin-bottom: 6px; }
+.nvl-cargo-bar { flex: 1; height: 8px; border-radius: 4px; background: var(--umbra-deep); overflow: hidden; }
+.nvl-cargo-bar > span { display: block; height: 100%; border-radius: 4px; background: var(--verdigris); }
+.nvl-cargo-text { font-size: 0.9rem; color: var(--stone); white-space: nowrap; }
+.nvl-cargo-text strong { color: var(--bone); }
+
+/* Recruit */
+.nvl-recruit { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 10px; }
+.nvl-ship { display: flex; flex-direction: column; gap: 8px; padding: 12px 14px; background: var(--umbra-deep); border: 1px solid var(--umbra-line); border-radius: 4px; }
+.nvl-ship.nvl-poor { opacity: 0.6; }
+.nvl-ship-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.nvl-ship-name { font-weight: 700; }
+.nvl-ship-desc { margin: 0; font-size: 0.85rem; color: var(--stone); line-height: 1.4; }
+.nvl-ship-stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 12px; margin: 0; }
+.nvl-ship-stats dt { font-size: 0.8rem; color: var(--stone); }
+.nvl-ship-stats dd { margin: 0; font-weight: 700; font-variant-numeric: tabular-nums; }
+.nvl-ship-stats small { font-weight: 400; color: var(--stone); }
+.nvl-ship-buy { display: flex; gap: 6px; margin-top: auto; }
+.nvl-qty {
+  width: 60px;
+  padding: 6px 8px;
+  background: var(--umbra);
+  border: 1px solid var(--umbra-line);
+  border-radius: 3px;
+  font-family: var(--font-text);
+  font-size: 1rem;
+  font-weight: 700;
+  color: var(--bone);
   text-align: center;
-  line-height: 1.5;
+}
+.nvl-qty:focus { outline: 2px solid var(--bronze); outline-offset: 1px; }
+
+.nvl-btn {
+  padding: 6px 12px;
+  background: transparent;
+  border: 1px solid var(--bronze);
+  border-radius: 3px;
+  font-family: var(--font-text);
+  font-size: 0.92rem;
+  font-weight: 700;
+  color: var(--bronze-light);
+  cursor: pointer;
+  white-space: nowrap;
+}
+.nvl-btn:hover:not(:disabled) { background: var(--umbra-light); }
+.nvl-btn-primary { flex: 1; background: var(--bronze); color: var(--umbra-deep); }
+.nvl-btn-primary:hover:not(:disabled) { background: var(--bronze-light); }
+.nvl-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+.nvl-gold-on { color: inherit; font-weight: 700; }
+
+@media (max-width: 900px) {
+  .nvl-cols { grid-template-columns: 1fr; gap: 8px; }
+  .nvl-fleet-head { flex-wrap: wrap; gap: 6px 14px; }
+  .nvl-fleet-id { flex-basis: calc(100% - 80px); }
+}
+@media (max-width: 768px) {
+  .nvl { overflow-y: visible; height: auto; }
+  .nvl-ledger { grid-template-columns: 1fr 1fr; }
+  .nvl-ledger-item:first-child { grid-column: 1 / -1; border-bottom: 1px solid var(--umbra-line); }
+  .nvl-ledger-item + .nvl-ledger-item { border-left: 0; }
+  .nvl-ledger-item:last-child { border-left: 1px solid var(--umbra-line); }
+  .nvl-ledger-item { padding: 12px 14px; }
+  .nvl-ledger-value { font-size: 1.2rem; }
 }
 </style>

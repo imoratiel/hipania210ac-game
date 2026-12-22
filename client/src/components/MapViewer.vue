@@ -551,68 +551,6 @@
           </div>
         </div>
 
-        <!-- Messages Panel -->
-        <div v-if="activePanel === 'messages'" class="panel-section messages-panel-container">
-          <div class="messages-split">
-            <!-- Message List -->
-            <div class="messages-list-column">
-              <div v-if="loadingMessages" class="messages-empty">
-                Cargando mensajes...
-              </div>
-              <div v-else-if="myMessages.length === 0" class="messages-empty">
-                No tienes mensajes.
-              </div>
-              <div
-                v-for="message in myMessages"
-                :key="message.id"
-                class="message-card"
-                :class="{
-                  'message-unread': !message.is_read,
-                  'message-selected': selectedMessage && selectedMessage.id === message.id
-                }"
-                @click="readMessage(message)"
-              >
-                <div class="message-header">
-                  <span class="message-sender">
-                    {{ message.sender_name || '🏰 Sistema' }}
-                  </span>
-                  <span class="message-date">{{ formatMessageDate(message.sent_at) }}</span>
-                </div>
-                <div class="message-subject">{{ message.subject }}</div>
-                <div class="message-preview">{{ message.body.substring(0, 60) }}...</div>
-              </div>
-            </div>
-
-            <!-- Message Viewer -->
-            <div class="messages-viewer-column">
-              <div v-if="!selectedMessage" class="no-message-selected">
-                Selecciona un mensaje para ver su contenido
-              </div>
-              <div v-else class="message-detail">
-                <div class="message-detail-meta">
-                  <span class="message-detail-sender">
-                    De: {{ selectedMessage.sender_name || '🏰 Sistema' }}
-                  </span>
-                  <span class="message-detail-date">
-                    {{ formatMessageDate(selectedMessage.sent_at) }}
-                  </span>
-                </div>
-                <h4 class="message-detail-subject">{{ selectedMessage.subject }}</h4>
-                <div class="message-detail-content">
-                  {{ selectedMessage.body }}
-                </div>
-                <button
-                  v-if="selectedMessage.h3_index"
-                  class="message-map-button"
-                  @click="focusOnHexFromMessage(selectedMessage.h3_index)"
-                >
-                  🗺️ Ver en Mapa
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
-
         <!-- Pending Orders Panel -->
         <div v-if="activePanel === 'orders'" class="panel-section orders-panel-wrap">
           <PendingOrdersPanel
@@ -770,122 +708,111 @@
     />
 
     <!-- Full-Screen Messages Overlay -->
-    <div v-if="activeOverlay === 'messages'" class="game-overlay">
+    <div v-if="activeOverlay === 'messages'" class="game-overlay title-overlay">
       <div class="overlay-container">
-        <!-- Header with close button -->
         <div class="overlay-header">
-          <h1 class="overlay-title">📜 Mensajes</h1>
-          <button class="overlay-close" @click="closeOverlay" title="Cerrar">✕</button>
+          <h1 class="overlay-title">Mensajes</h1>
+          <button class="overlay-close" @click="closeOverlay" title="Cerrar" aria-label="Cerrar">✕</button>
         </div>
 
-        <!-- 3-Column Layout -->
-        <div class="overlay-content">
-          <!-- Column 1: Messages List -->
-          <div class="messages-list-column">
-            <div class="message-tabs">
-              <button
-                :class="['tab-button', { active: messageFilter === 'received' }]"
-                @click="messageFilter = 'received'"
-              >
-                📥 Recibidos
+        <div class="overlay-content msgx">
+          <!-- Column 1: list -->
+          <section class="msgx-col msgx-list-col" aria-label="Bandeja">
+            <div class="msgx-tabs" role="tablist">
+              <button type="button" role="tab" :aria-selected="messageFilter === 'received'"
+                :class="['msgx-tab', { active: messageFilter === 'received' }]" @click="messageFilter = 'received'">
+                Recibidos <span v-if="unreadCount > 0" class="msgx-count">{{ unreadCount }}</span>
               </button>
-              <button
-                :class="['tab-button', { active: messageFilter === 'sent' }]"
-                @click="messageFilter = 'sent'"
-              >
-                📤 Enviados
+              <button type="button" role="tab" :aria-selected="messageFilter === 'sent'"
+                :class="['msgx-tab', { active: messageFilter === 'sent' }]" @click="messageFilter = 'sent'">
+                Enviados
               </button>
             </div>
-            <div class="messages-list">
-              <div
-                v-for="message in filteredMessages"
-                :key="message.id"
-                :class="['message-item', { 'message-unread': !message.is_read, 'message-selected': selectedMessage?.id === message.id }]"
-                @click="selectMessage(message)"
-              >
-                <div class="message-item-header">
-                  <span class="message-sender">{{ message.sender_username || 'Sistema' }}</span>
-                  <span class="message-date">{{ new Date(message.sent_at).toLocaleDateString() }} {{ new Date(message.sent_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) }}</span>
-                </div>
-                <div class="message-subject">{{ message.subject }}</div>
-              </div>
-              <div v-if="myMessages.length === 0" class="empty-state">
-                <p>📭 No tienes mensajes</p>
-              </div>
-            </div>
-          </div>
-
-          <!-- Column 2: Message Viewer -->
-          <div class="message-viewer-column">
-            <h2 class="column-title">Lectura</h2>
-            <div v-if="selectedMessage" class="message-viewer">
-              <div class="message-header">
-                <h3 class="message-title">{{ selectedMessage.subject }}</h3>
-                <div class="message-meta">
-                  <span class="message-from">De: {{ selectedMessage.sender_username || 'Sistema' }}</span>
-                  <span class="message-time">{{ new Date(selectedMessage.sent_at).toLocaleString() }}</span>
-                </div>
-              </div>
-              <div class="message-body">
-                <p>{{ selectedMessage.body }}</p>
-              </div>
-              <div class="message-actions">
-                <button class="btn-send" @click="replyToMessage(selectedMessage)">
-                  📝 Responder
+            <ul class="msgx-list">
+              <li v-for="message in filteredMessages" :key="message.id">
+                <button type="button"
+                  :class="['msgx-item', { 'msgx-unread': !message.is_read && message.receiver_id === playerId, 'msgx-selected': selectedMessage?.id === message.id }]"
+                  @click="selectMessage(message)">
+                  <span class="msgx-item-top">
+                    <span class="msgx-who">{{ messageFilter === 'sent' ? `Para ${message.receiver_username || 'desconocido'}` : (message.sender_username || 'Sistema') }}</span>
+                    <span class="msgx-when">{{ formatMessageDate(message.sent_at) }}</span>
+                  </span>
+                  <span class="msgx-subject">{{ message.subject || 'Sin asunto' }}</span>
+                  <span class="msgx-preview">{{ (message.body || '').slice(0, 90) }}</span>
                 </button>
-                <button
-                  v-if="selectedMessage.h3_index"
-                  class="btn-secondary"
-                  @click="goToMessageLocation(selectedMessage.h3_index)"
-                >
-                  🗺️ Ir al Mapa
+              </li>
+            </ul>
+            <p v-if="filteredMessages.length === 0" class="msgx-empty">
+              {{ messageFilter === 'sent' ? 'Aún no has enviado ninguna carta.' : 'No has recibido cartas. Escribe a otro señor desde la columna de la derecha.' }}
+            </p>
+          </section>
+
+          <!-- Column 2: reader -->
+          <section class="msgx-col msgx-read-col" aria-label="Lectura">
+            <article v-if="selectedMessage" class="msgx-letter">
+              <header class="msgx-letter-head">
+                <h2 class="msgx-letter-subject">{{ selectedMessage.subject || 'Sin asunto' }}</h2>
+                <p class="msgx-letter-meta">
+                  De <strong>{{ selectedMessage.sender_username || 'Sistema' }}</strong>
+                  <template v-if="selectedMessage.receiver_username"> a <strong>{{ selectedMessage.receiver_username }}</strong></template>
+                  <span class="msgx-letter-date">{{ new Date(selectedMessage.sent_at).toLocaleString('es-ES', { dateStyle: 'long', timeStyle: 'short' }) }}</span>
+                </p>
+              </header>
+              <div class="msgx-letter-body">{{ selectedMessage.body }}</div>
+              <div class="msgx-letter-actions">
+                <button v-if="selectedMessage.sender_id !== playerId && selectedMessage.sender_username" type="button"
+                  class="msgx-btn msgx-btn-primary" @click="replyToMessage(selectedMessage)">Responder</button>
+                <button v-if="selectedMessage.h3_index" type="button" class="msgx-btn"
+                  @click="goToMessageLocation(selectedMessage.h3_index)">
+                  <span v-html="uiIcon('locate', 16)"></span> Ver en el mapa
                 </button>
               </div>
 
-              <!-- Thread View -->
-              <div v-if="threadMessages.length > 1" class="message-thread">
-                <h4 class="thread-title">🧵 Hilo ({{ threadMessages.length }} mensajes)</h4>
-                <div class="thread-messages">
-                  <div
-                    v-for="msg in threadMessagesReversed"
-                    :key="msg.id"
-                    :class="['thread-message', { 'thread-message-current': msg.id === selectedMessage.id, 'thread-message-expanded': msg.id === selectedThreadMsgId }]"
-                    @click="selectedThreadMsgId = msg.id"
-                  >
-                    <div class="thread-message-header">
-                      <strong>{{ msg.sender_username }}</strong>
-                      <span class="thread-message-date">{{ formatMessageDate(msg.sent_at) }}</span>
-                    </div>
-                    <div class="thread-message-subject">{{ msg.subject }}</div>
-                    <div v-if="selectedThreadMsgId === msg.id" class="thread-message-body">{{ msg.body }}</div>
-                  </div>
-                </div>
-              </div>
-            </div>
-            <div v-else class="empty-state">
-              <p>👈 Selecciona un mensaje para leerlo</p>
-            </div>
-          </div>
+              <section v-if="threadMessages.length > 1" class="msgx-thread">
+                <h3>Conversación <span class="msgx-count msgx-count--muted">{{ threadMessages.length }}</span></h3>
+                <ol class="msgx-thread-list">
+                  <li v-for="msg in threadMessagesReversed" :key="msg.id">
+                    <button type="button"
+                      :class="['msgx-thread-item', { 'msgx-thread-current': msg.id === selectedMessage.id, 'msgx-thread-open': msg.id === selectedThreadMsgId }]"
+                      :aria-expanded="msg.id === selectedThreadMsgId"
+                      @click="selectedThreadMsgId = msg.id">
+                      <span class="msgx-item-top">
+                        <span class="msgx-who">{{ msg.sender_username || 'Sistema' }}</span>
+                        <span class="msgx-when">{{ formatMessageDate(msg.sent_at) }}</span>
+                      </span>
+                      <span class="msgx-subject">{{ msg.subject || 'Sin asunto' }}</span>
+                      <span v-if="selectedThreadMsgId === msg.id" class="msgx-thread-body">{{ msg.body }}</span>
+                    </button>
+                  </li>
+                </ol>
+              </section>
+            </article>
+            <p v-else class="msgx-empty msgx-empty--center">Elige una carta de la lista para leerla.</p>
+          </section>
 
-          <!-- Column 3: Compose Message -->
-          <div class="message-compose-column">
-            <h2 class="column-title">Redactar</h2>
-            <form class="message-compose-form" @submit.prevent="sendMessage">
-              <div class="form-group">
-                <label for="msg-recipient">Para (Personaje):</label>
+          <!-- Column 3: compose -->
+          <section class="msgx-col msgx-write-col" aria-labelledby="msgx-write-title">
+            <h2 id="msgx-write-title" class="msgx-col-title">{{ parentMessage ? 'Responder' : 'Escribir una carta' }}</h2>
+            <p v-if="parentMessage" class="msgx-replying">
+              En respuesta a «{{ parentMessage.subject || 'Sin asunto' }}»
+              <button type="button" class="msgx-link" @click="parentMessage = null; messageSubject = ''">Escribir una nueva</button>
+            </p>
+            <form class="msgx-form" @submit.prevent="sendMessage">
+              <div class="msgx-field">
+                <label for="msg-recipient">Para</label>
                 <div class="recipient-wrap">
                   <input
                     id="msg-recipient"
                     v-model="messageRecipient"
                     type="text"
                     :class="{ 'recipient-ok': recipientSelected }"
-                    placeholder="Nombre del personaje"
+                    placeholder="Nombre del señor"
                     autocomplete="off"
                     required
                     @input="onRecipientInput"
                     @focus="loadRecipientPlayers"
                   />
-                  <button v-if="messageRecipient" type="button" class="recipient-clear" @click="clearRecipient" title="Limpiar">✕</button>
+                  <button v-if="messageRecipient" type="button" class="recipient-clear" @click="clearRecipient" title="Borrar destinatario" aria-label="Borrar destinatario">✕</button>
                   <div v-if="recipientDropdown.length" class="recipient-dropdown">
                     <button
                       v-for="p in recipientDropdown"
@@ -899,37 +826,26 @@
                     </button>
                   </div>
                   <div v-else-if="recipientLoading" class="recipient-dropdown">
-                    <span class="recipient-hint">Cargando jugadores…</span>
+                    <span class="recipient-hint">Buscando señores…</span>
                   </div>
                   <div v-else-if="messageRecipient.length >= 1 && !recipientSelected && recipientAllPlayers.length > 0" class="recipient-dropdown">
-                    <span class="recipient-hint">Sin resultados</span>
+                    <span class="recipient-hint">Nadie con ese nombre</span>
                   </div>
                 </div>
               </div>
-              <div class="form-group">
-                <label for="msg-subject">Asunto:</label>
-                <input
-                  id="msg-subject"
-                  v-model="messageSubject"
-                  type="text"
-                  placeholder="Asunto del mensaje (opcional)"
-                />
+              <div class="msgx-field">
+                <label for="msg-subject">Asunto <span class="msgx-optional">(opcional)</span></label>
+                <input id="msg-subject" v-model="messageSubject" type="text" />
               </div>
-              <div class="form-group">
-                <label for="msg-body">Mensaje:</label>
-                <textarea
-                  id="msg-body"
-                  v-model="messageBody"
-                  placeholder="Escribe tu mensaje..."
-                  rows="12"
-                  required
-                ></textarea>
+              <div class="msgx-field msgx-field-grow">
+                <label for="msg-body">Mensaje</label>
+                <textarea id="msg-body" v-model="messageBody" rows="10" required></textarea>
               </div>
-              <button type="submit" class="btn-send" :disabled="sendingMessage">
-                {{ sendingMessage ? '📤 Enviando...' : '📨 Enviar Mensaje' }}
+              <button type="submit" class="msgx-btn msgx-btn-primary msgx-btn-wide" :disabled="sendingMessage">
+                {{ sendingMessage ? 'Enviando…' : 'Enviar carta' }}
               </button>
             </form>
-          </div>
+          </section>
         </div>
       </div>
     </div>
@@ -1052,10 +968,10 @@
     <div v-if="activeOverlay === 'naval'" class="game-overlay title-overlay">
       <div class="overlay-container">
         <div class="overlay-header">
-          <h1 class="overlay-title">⛵ Flotas Navales</h1>
-          <button class="overlay-close" @click="closeOverlay" title="Cerrar">✕</button>
+          <h1 class="overlay-title">Flotas</h1>
+          <button class="overlay-close" @click="closeOverlay" title="Cerrar" aria-label="Cerrar">✕</button>
         </div>
-        <div class="overlay-content">
+        <div class="overlay-content overlay-content-single">
           <NavalPanel
             :key="newFleetId"
             :playerGold="playerGold"
@@ -5112,7 +5028,7 @@ const replyToMessage = (message) => {
   messageBody.value = '';
   parentMessage.value = message;
 
-  showToast('📝 Formulario preparado para responder', 'info');
+  showToast('Escribe tu respuesta en la columna de la derecha', 'info');
 };
 
 /**
@@ -5142,7 +5058,7 @@ const sendMessage = async () => {
 
     if (data.success) {
       // Show success toast
-      showToast('📨 Mensaje entregado al mensajero real', 'success');
+      showToast('Carta enviada', 'success');
       // Clear only subject and body, keep recipient for convenience
       messageSubject.value = '';
       messageBody.value = '';
@@ -12274,6 +12190,182 @@ onBeforeUnmount(() => {
 .overlay-content.overlay-content-single {
   display: block;
   min-height: 0;
+}
+
+/* ── Messages overlay (Tabula aenea) ───────────────────────── */
+.overlay-content.msgx {
+  grid-template-columns: minmax(280px, 1fr) minmax(0, 1.6fr) minmax(300px, 1fr);
+  gap: 20px;
+  min-height: 0;
+  font-family: var(--font-text);
+  color: var(--bone);
+}
+.msgx-col {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  background: var(--umbra);
+  border: 1px solid var(--umbra-line);
+  border-radius: 4px;
+  overflow: hidden;
+}
+.msgx-col-title {
+  margin: 0;
+  padding: 16px 18px 0;
+  font-family: var(--font-text);
+  font-size: 1.05rem;
+  font-weight: 700;
+  color: var(--bone);
+}
+.msgx-count {
+  display: inline-block;
+  min-width: 22px;
+  padding: 0 6px;
+  border-radius: 10px;
+  background: var(--bronze);
+  color: var(--umbra-deep);
+  font-size: 0.8rem;
+  font-weight: 700;
+  line-height: 20px;
+  text-align: center;
+}
+.msgx-count--muted { background: var(--umbra-light); color: var(--stone); }
+.msgx-empty { margin: 16px 18px; color: var(--stone); line-height: 1.5; }
+.msgx-empty--center { margin: auto; padding: 24px; text-align: center; max-width: 36ch; }
+
+/* List */
+.msgx-tabs { display: flex; padding: 0 12px; border-bottom: 1px solid var(--umbra-line); flex-shrink: 0; }
+.msgx-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 14px 12px 12px;
+  margin-bottom: -1px;
+  background: none;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  font-family: var(--font-text);
+  font-size: 1rem;
+  color: var(--stone);
+  cursor: pointer;
+}
+.msgx-tab:hover { color: var(--bone); }
+.msgx-tab.active { color: var(--bone); font-weight: 700; border-bottom-color: var(--bronze); }
+.msgx-list { list-style: none; margin: 0; padding: 0; overflow-y: auto; flex: 1; min-height: 0; }
+.msgx-item, .msgx-thread-item {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 100%;
+  padding: 12px 16px 12px 24px;
+  background: none;
+  border: 0;
+  border-bottom: 1px solid rgba(90, 72, 56, 0.45);
+  font-family: var(--font-text);
+  color: var(--bone);
+  text-align: left;
+  cursor: pointer;
+  position: relative;
+}
+.msgx-item:hover { background: rgba(58, 46, 36, 0.55); }
+.msgx-item.msgx-selected { background: var(--umbra-light); box-shadow: inset 3px 0 0 var(--bronze); }
+.msgx-item-top { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
+.msgx-who { font-family: var(--font-display); font-size: 0.95rem; font-weight: 600; color: var(--bone); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.msgx-when { font-size: 0.82rem; color: var(--stone); white-space: nowrap; flex-shrink: 0; }
+.msgx-subject { font-size: 0.95rem; color: var(--bone); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.msgx-preview { font-size: 0.85rem; color: var(--stone); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.msgx-unread .msgx-subject { font-weight: 700; }
+.msgx-unread::before {
+  content: '';
+  position: absolute;
+  left: 10px;
+  top: 19px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--bronze-light);
+}
+
+/* Reader */
+.msgx-read-col { overflow-y: auto; }
+.msgx-letter { padding: 24px 28px; max-width: 72ch; }
+.msgx-letter-head { padding-bottom: 14px; margin-bottom: 18px; border-bottom: 1px solid var(--umbra-line); }
+.msgx-letter-subject { margin: 0 0 6px; font-family: var(--font-display); font-size: 1.35rem; font-weight: 600; color: var(--bone); line-height: 1.3; }
+.msgx-letter-meta { margin: 0; color: var(--stone); font-size: 0.92rem; }
+.msgx-letter-meta strong { color: var(--bone); font-weight: 600; }
+.msgx-letter-date { display: block; font-size: 0.85rem; }
+.msgx-letter-body { white-space: pre-line; font-size: 1.02rem; line-height: 1.6; color: var(--bone); }
+.msgx-letter-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 22px; }
+
+.msgx-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 9px 16px;
+  background: transparent;
+  border: 1px solid var(--bronze);
+  border-radius: 3px;
+  font-family: var(--font-text);
+  font-size: 0.98rem;
+  font-weight: 700;
+  color: var(--bronze-light);
+  cursor: pointer;
+}
+.msgx-btn > span { display: inline-flex; color: inherit; }
+.msgx-btn:hover:not(:disabled) { background: var(--umbra-light); }
+.msgx-btn-primary { background: var(--bronze); color: var(--umbra-deep); }
+.msgx-btn-primary:hover:not(:disabled) { background: var(--bronze-light); }
+.msgx-btn:disabled { opacity: 0.5; cursor: progress; }
+.msgx-btn-wide { width: 100%; }
+
+.msgx-thread { margin-top: 28px; }
+.msgx-thread h3 { display: flex; align-items: center; gap: 8px; margin: 0 0 8px; font-family: var(--font-text); font-size: 1rem; font-weight: 700; color: var(--bone); }
+.msgx-thread-list { list-style: none; margin: 0; padding: 0; border: 1px solid var(--umbra-line); border-radius: 4px; overflow: hidden; }
+.msgx-thread-list li:last-child .msgx-thread-item { border-bottom: 0; }
+.msgx-thread-item:hover { background: rgba(58, 46, 36, 0.55); }
+.msgx-thread-current { box-shadow: inset 3px 0 0 var(--bronze); }
+.msgx-thread-body { margin-top: 6px; white-space: pre-line; font-size: 0.95rem; line-height: 1.55; color: var(--bone); }
+
+/* Compose */
+.msgx-write-col { overflow-y: auto; }
+.msgx-replying { margin: 6px 18px 0; font-size: 0.9rem; color: var(--stone); }
+.msgx-link { padding: 0; margin-left: 6px; background: none; border: 0; font-family: var(--font-text); font-size: 0.9rem; color: var(--bronze-light); text-decoration: underline; cursor: pointer; }
+.msgx-form { display: flex; flex-direction: column; gap: 14px; padding: 16px 18px 18px; flex: 1; }
+.msgx-field { display: flex; flex-direction: column; gap: 6px; }
+.msgx-field-grow { flex: 1; }
+.msgx-field label { font-size: 0.92rem; color: var(--stone); }
+.msgx-optional { color: var(--stone); opacity: 0.8; }
+.msgx-field input,
+.msgx-field textarea {
+  width: 100%;
+  padding: 9px 12px;
+  background: var(--umbra-deep);
+  border: 1px solid var(--umbra-line);
+  border-radius: 3px;
+  font-family: var(--font-text);
+  font-size: 1rem;
+  color: var(--bone);
+}
+.msgx-field textarea { flex: 1; min-height: 180px; resize: vertical; line-height: 1.5; }
+.msgx-field input:focus,
+.msgx-field textarea:focus { outline: 2px solid var(--bronze); outline-offset: 1px; border-color: var(--bronze); }
+.msgx .recipient-wrap input.recipient-ok { border-color: var(--verdigris); }
+.msgx .recipient-dropdown { background: var(--umbra-light); border: 1px solid var(--umbra-line); border-radius: 3px; }
+.msgx .recipient-option { color: var(--bone); border-bottom-color: var(--umbra-line); }
+.msgx .recipient-option:hover { background: var(--umbra); }
+.msgx .recipient-rank { color: var(--stone); opacity: 1; }
+.msgx .recipient-clear { color: var(--stone); }
+
+@media (max-width: 1100px) {
+  .overlay-content.msgx { grid-template-columns: minmax(260px, 1fr) minmax(0, 1.5fr); overflow-y: auto; }
+  .msgx-write-col { grid-column: 1 / -1; }
+}
+@media (max-width: 768px) {
+  .overlay-content.msgx { display: flex; flex-direction: column; gap: 14px; overflow-y: auto; }
+  .msgx-col { flex-shrink: 0; overflow: visible; }
+  .msgx-list { max-height: 45vh; }
+  .msgx-letter { padding: 18px; }
 }
 
 /* Column Styling */

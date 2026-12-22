@@ -1,75 +1,49 @@
 <template>
-  <div class="notifications-panel">
+  <div class="ntf">
 
-    <!-- Pestañas de categoría -->
-    <nav class="tab-bar">
+    <div class="ntf-tabs" role="tablist" aria-label="Tipos de aviso">
       <button
         v-for="cat in CATEGORIES"
         :key="cat.key"
-        class="tab-btn"
-        :class="{ 'tab-active': activeTab === cat.key }"
-        :style="activeTab === cat.key ? { '--tab-color': cat.color, '--tab-border': cat.border } : {}"
+        type="button"
+        role="tab"
+        :aria-selected="activeTab === cat.key"
+        class="ntf-tab"
+        :class="[`ntf-cat-${cat.slug}`, { active: activeTab === cat.key }]"
         @click="activeTab = cat.key"
-        :title="cat.label"
       >
-        <span class="tab-icon">{{ cat.icon }}</span>
-        <span class="tab-label">{{ cat.label }}</span>
-        <span
-          v-if="unreadByTab[cat.key] > 0"
-          class="tab-unread"
-          :style="activeTab === cat.key ? { background: cat.color, color: '#111' } : {}"
-        >{{ unreadByTab[cat.key] }}</span>
+        {{ cat.label }}
+        <span v-if="unreadByTab[cat.key] > 0" class="ntf-count">{{ unreadByTab[cat.key] }}</span>
       </button>
-    </nav>
-
-    <!-- Resumen (solo contador, sin botón) -->
-    <div class="notif-topbar" v-if="!loading">
-      <span class="notif-summary">
-        <template v-if="unreadCount > 0">
-          <span class="unread-badge">{{ unreadCount }}</span> sin leer en total
-        </template>
-        <template v-else>✅ Todo al día</template>
-      </span>
     </div>
 
-    <!-- Contenido de la pestaña activa -->
-    <div v-if="loading" class="notif-empty">Cargando notificaciones...</div>
+    <p v-if="loading" class="ntf-empty">Recogiendo los avisos de tus territorios…</p>
 
     <template v-else>
-      <div v-if="activeItems.length === 0" class="notif-empty">
-        No hay notificaciones en esta categoría.
-      </div>
+      <p v-if="activeItems.length === 0" class="ntf-empty">{{ activeCategory.empty }}</p>
 
-      <div v-else class="notif-list">
-        <article
-          v-for="notif in activeItems"
-          :key="notif.id"
-          class="notif-card"
-          :class="{ 'notif-unread': !notif.is_read }"
-          :style="{ '--cat-color': activeCategory.color }"
-        >
-          <div class="notif-meta">
-            <span class="notif-turn">{{ turnToGameDate(notif.turn_number) }}</span>
-            <div style="display:flex;align-items:center;gap:6px;">
-              <button
-                v-if="extractH3(notif.content)"
-                class="notif-goto-btn"
-                @click.stop="emit('focusHex', extractH3(notif.content))"
-                title="Ir a la celda"
-              >🗺 Ver en el mapa</button>
-              <span v-if="!notif.is_read" class="notif-unread-dot"></span>
-            </div>
+      <ol v-else class="ntf-list" :class="`ntf-cat-${activeCategory.slug}`">
+        <li v-for="notif in parsedItems" :key="notif.id" class="ntf-item" :class="{ 'ntf-unread': notif.unread }">
+          <div class="ntf-item-top">
+            <time class="ntf-date">{{ turnToGameDate(notif.turn_number) }}</time>
+            <span v-if="notif.unread" class="ntf-new">Nuevo</span>
           </div>
-          <p class="notif-content">{{ notif.content }}</p>
-        </article>
-      </div>
+          <h4 v-if="notif.title" class="ntf-title" v-html="notif.title"></h4>
+          <p v-if="notif.body" class="ntf-body" v-html="notif.body"></p>
+          <button v-if="notif.hex" type="button" class="ntf-goto" @click="emit('focusHex', notif.hex)">
+            <span v-html="iconSvg('locate', 15)"></span> Ver en el mapa
+          </button>
+        </li>
+      </ol>
     </template>
 
   </div>
 </template>
 
 <script setup>
-import { ref, computed, watch, onMounted } from 'vue';
+import { ref, computed, watch } from 'vue';
+import { isValidCell, cellToLatLng } from 'h3-js';
+import { iconSvg } from '../utils/icons.js';
 
 const props = defineProps({
   notifications: { type: Array, default: () => [] },
@@ -80,55 +54,78 @@ const props = defineProps({
 
 // ── Categorías — orden: críticas primero ──────────────────────────────────────
 const CATEGORIES = [
-  { key: 'Militar',   icon: '⚔️', label: 'Militar',   color: '#e57373', border: 'rgba(229,115,115,0.6)' },
-  { key: 'Económico', icon: '💰', label: 'Económico', color: '#7cc0ac', border: 'rgba(129,199,132,0.5)' },
-  { key: 'Impuestos', icon: '📜', label: 'Impuestos', color: '#e2b54a', border: 'rgba(226, 181, 74,  0.5)' },
-  { key: 'General',   icon: '📢', label: 'General',   color: '#9b8f7d', border: 'rgba(168,152,117,0.4)' },
+  { key: 'Militar',   slug: 'military', label: 'Militar',   empty: 'Ningún aviso militar. Tus ejércitos no han informado de nada.' },
+  { key: 'Económico', slug: 'economy',  label: 'Economía',  empty: 'Ningún aviso económico.' },
+  { key: 'Impuestos', slug: 'tax',      label: 'Impuestos', empty: 'Aún no ha habido recaudación. Se cobra el día 10 de cada mes.' },
+  { key: 'General',   slug: 'general',  label: 'General',   empty: 'Ningún aviso general.' },
 ];
 
 const validKeys = new Set(CATEGORIES.map(c => c.key));
 
-const MONTHS = ['Ian','Feb','Mar','Apr','Mai','Iun','Qui','Sex','Sep','Oct','Nov','Dec'];
+const MONTHS = ['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'];
 
 const toAstro = ({ year, era }) => era === 'BC' ? -year : year;
 const fromAstro = (astro, month, day) => astro < 0
   ? { day, month, year: -astro, era: 'BC' }
   : { day, month, year: astro,  era: 'AD' };
 
-const toRoman = (n) => {
-  const vals = [1000,900,500,400,100,90,50,40,10,9,5,4,1];
-  const syms = ['M','CM','D','CD','C','XC','L','XL','X','IX','V','IV','I'];
-  let r = '';
-  for (let i = 0; i < vals.length; i++) {
-    while (n >= vals[i]) { r += syms[i]; n -= vals[i]; }
-  }
-  return r;
-};
-
+/** Turn number → "12 de marzo de 210 a.C." (1 turn = 1 game day) */
 const turnToGameDate = (n) => {
   if (!props.currentTurn || !props.gameDate || !n) return n ? `Turno ${n}` : '';
   const SHIFT = 3000;
   const astro = toAstro(props.gameDate);
   const d = new Date(astro + SHIFT, props.gameDate.month - 1, props.gameDate.day);
   d.setDate(d.getDate() - (props.currentTurn - n));
-  const result = fromAstro(d.getFullYear() - SHIFT, d.getMonth() + 1, d.getDate());
-  const suffix = result.era === 'BC' ? 'a.C.' : 'd.C.';
-  const auc = result.era === 'BC' ? 753 - result.year : 753 + result.year;
-  return `${result.day} ${MONTHS[result.month - 1]}, anno ${toRoman(auc)} AUC (${result.year} ${suffix})`;
+  const r = fromAstro(d.getFullYear() - SHIFT, d.getMonth() + 1, d.getDate());
+  return `${r.day} de ${MONTHS[r.month - 1]} de ${r.year} ${r.era === 'BC' ? 'a.C.' : 'd.C.'}`;
 };
 
 const emit = defineEmits(['readTab', 'focusHex']);
 
-// Extrae el primer índice H3 válido del texto de una notificación
-const H3_RE = /\b(8[0-9a-f]{14})\b/i;
+// ── Content parsing ───────────────────────────────────────────────────────────
+// Server text: "<emoji> **Title**\n\nBody with **bold**, • bullets and
+// positions as "lat, lng (h3)" or bare h3 indexes.
+const H3_RE    = /\b(8[0-9a-f]{14})\b/i;
+const EMOJI_RE = /[\p{Extended_Pictographic}\u{1F1E6}-\u{1F1FF}]\uFE0F?|\u200D/gu;
+
 const extractH3 = (content) => {
   const m = content?.match(H3_RE);
-  return m ? m[1] : null;
+  return m && isValidCell(m[1]) ? m[1] : null;
+};
+
+const formatCell = (cell) => {
+  try {
+    const [lat, lng] = cellToLatLng(cell);
+    return `${Math.abs(lat).toFixed(2)}° ${lat >= 0 ? 'N' : 'S'}, ${Math.abs(lng).toFixed(2)}° ${lng >= 0 ? 'E' : 'O'}`;
+  } catch { return cell; }
+};
+
+const escapeHtml = (t) => t.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+/** Plain text → safe HTML: escaped, emojis removed, **bold**, readable positions */
+const toHtml = (text) => {
+  let t = text.replace(EMOJI_RE, '');
+  // "40.123, -6.456 (8a...)" → coordinates only
+  t = t.replace(/-?\d+\.\d+,\s*-?\d+\.\d+\s*\((8[0-9a-f]{14})\)/gi, (m, cell) => isValidCell(cell) ? formatCell(cell) : m);
+  t = t.replace(/\b(8[0-9a-f]{14})\b/gi, (m, cell) => isValidCell(cell) ? formatCell(cell) : m);
+  t = escapeHtml(t)
+    .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
+    .replace(/[ \t]+\n/g, '\n')
+    .replace(/^[ \t]+/gm, '');
+  return t.trim();
+};
+
+const parseNotification = (n) => {
+  const raw = n.content ?? '';
+  const lines = raw.split('\n');
+  const first = lines[0].replace(EMOJI_RE, '').trim();
+  const titleMatch = first.match(/^\*\*(.+)\*\*$/);
+  const title = titleMatch ? toHtml(titleMatch[1]) : '';
+  const body  = toHtml(titleMatch ? lines.slice(1).join('\n') : raw).replace(/\n{3,}/g, '\n\n');
+  return { id: n.id, turn_number: n.turn_number, unread: !n.is_read, title, body, hex: extractH3(raw) };
 };
 
 const activeTab = ref('Militar');
-
-const unreadCount = computed(() => props.notifications.filter(n => !n.is_read).length);
 
 // ── Agrupación ────────────────────────────────────────────────────────────────
 const grouped = computed(() =>
@@ -147,11 +144,21 @@ const unreadByTab = computed(() =>
 
 const activeCategory = computed(() => CATEGORIES.find(c => c.key === activeTab.value));
 const activeItems    = computed(() => grouped.value[activeTab.value] ?? []);
+// Items that were unread when first shown keep the "Nuevo" mark while the panel stays open
+const seenUnread  = ref(new Set());
+const parsedItems = computed(() => activeItems.value.map(n => {
+  const p = parseNotification(n);
+  p.unread = p.unread || seenUnread.value.has(n.id);
+  return p;
+}));
 
 // ── Auto-marcar como leídas al ver un tab ─────────────────────────────────────
 const markActiveTab = (tabKey) => {
   const hasUnread = (grouped.value[tabKey] ?? []).some(n => !n.is_read);
   if (!hasUnread) return;
+  const seen = new Set(seenUnread.value);
+  (grouped.value[tabKey] ?? []).forEach(n => { if (!n.is_read) seen.add(n.id); });
+  seenUnread.value = seen;
   // Actualizar estado local inmediatamente
   (grouped.value[tabKey] ?? []).forEach(n => { n.is_read = true; });
   emit('readTab', tabKey);
@@ -174,183 +181,81 @@ watch(() => props.notifications, () => {
 </script>
 
 <style scoped>
-.notifications-panel {
+.ntf {
   display: flex;
   flex-direction: column;
   height: 100%;
-  color: #e8d5b7;
-  overflow: hidden;
+  min-height: 0;
+  font-family: var(--font-text);
+  color: var(--bone);
 }
 
-/* ── Pestañas ────────────────────────────────── */
-.tab-bar {
-  display: flex;
-  flex-shrink: 0;
-  border-bottom: 1px solid rgba(184, 134, 59, 0.2);
-  overflow-x: auto;
-  scrollbar-width: none;
-}
-.tab-bar::-webkit-scrollbar { display: none; }
+/* Category colours: military = minium, economy = verdigris, tax = gold (money), general = stone */
+.ntf-cat-military { --cat: var(--minium-text); }
+.ntf-cat-economy  { --cat: var(--verdigris-text); }
+.ntf-cat-tax      { --cat: var(--gold); }
+.ntf-cat-general  { --cat: var(--stone); }
 
-.tab-btn {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 3px;
-  flex: 1;
-  min-width: 60px;
-  padding: 8px 6px 7px;
-  border: none;
-  border-bottom: 2px solid transparent;
-  background: transparent;
-  color: #7a6a55;
-  font-size: 0.68rem;
-  font-weight: 600;
-  letter-spacing: 0.5px;
-  text-transform: uppercase;
-  cursor: pointer;
-  position: relative;
-  transition: color 0.18s, border-color 0.18s, background 0.18s;
-}
-.tab-btn:hover:not(.tab-active) {
-  color: #9b8f7d;
-  background: rgba(255, 255, 255, 0.03);
-}
-.tab-active {
-  color: var(--tab-color);
-  border-bottom-color: var(--tab-color);
-  background: rgba(255, 255, 255, 0.04);
-}
-
-.tab-icon { font-size: 1.1rem; line-height: 1; }
-.tab-label { font-size: 0.63rem; }
-
-.tab-unread {
-  position: absolute;
-  top: 5px;
-  right: 6px;
-  min-width: 16px;
-  height: 16px;
-  padding: 0 4px;
-  border-radius: 8px;
-  background: rgba(184, 134, 59, 0.3);
-  color: #e2b54a;
-  font-size: 0.62rem;
-  font-weight: 700;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  line-height: 1;
-  transition: background 0.18s, color 0.18s;
-}
-
-/* ── Barra de resumen ────────────────────────── */
-.notif-topbar {
-  display: flex;
-  align-items: center;
-  flex-shrink: 0;
-  padding: 7px 14px;
-  border-bottom: 1px solid rgba(184, 134, 59, 0.1);
-}
-
-.notif-summary {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 0.78rem;
-  color: #7a6a55;
-}
-
-.unread-badge {
+.ntf-tabs { display: flex; flex-wrap: wrap; border-bottom: 1px solid var(--umbra-line); flex-shrink: 0; }
+.ntf-tab {
   display: inline-flex;
   align-items: center;
-  justify-content: center;
-  min-width: 18px;
-  height: 18px;
-  padding: 0 5px;
-  border-radius: 9px;
-  background: rgba(226, 181, 74, 0.18);
-  color: #e2b54a;
-  font-size: 0.72rem;
-  font-weight: 700;
-}
-
-/* ── Lista y tarjetas ────────────────────────── */
-.notif-empty {
-  text-align: center;
-  padding: 50px 20px;
-  color: #5a4e40;
-  font-size: 0.9rem;
-}
-
-.notif-list {
-  flex: 1;
-  overflow-y: auto;
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-  padding: 10px 14px;
-}
-
-.notif-card {
-  background: rgba(0, 0, 0, 0.28);
-  border: 1px solid rgba(184, 134, 59, 0.12);
-  border-left: 2px solid transparent;
-  border-radius: 5px;
-  padding: 9px 13px;
-  transition: background 0.18s, border-color 0.18s;
-  flex-shrink: 0;
-}
-.notif-card:hover {
-  background: rgba(184, 134, 59, 0.07);
-  border-color: rgba(184, 134, 59, 0.28);
-}
-.notif-unread {
-  border-left-color: var(--cat-color);
-  background: rgba(0, 0, 0, 0.4);
-}
-
-.notif-meta {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-bottom: 5px;
-}
-
-.notif-turn {
-  font-size: 0.68rem;
-  color: #5a4e40;
-  font-family: monospace;
-}
-
-.notif-unread-dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--cat-color);
-  flex-shrink: 0;
-}
-
-.notif-content {
-  margin: 0;
-  font-size: 0.86rem;
-  color: #d0c0a0;
-  white-space: pre-line;
-  line-height: 1.55;
-}
-
-.notif-goto-btn {
-  padding: 1px 7px;
-  border: 1px solid rgba(184, 134, 59, 0.35);
-  border-radius: 3px;
-  background: rgba(184, 134, 59, 0.1);
-  color: #b8863b;
-  font-size: 0.68rem;
+  gap: 7px;
+  padding: 10px 12px;
+  margin-bottom: -1px;
+  background: none;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  font-family: var(--font-text);
+  font-size: 0.98rem;
+  color: var(--stone);
   cursor: pointer;
-  transition: background 0.15s;
-  white-space: nowrap;
 }
-.notif-goto-btn:hover {
-  background: rgba(184, 134, 59, 0.25);
+.ntf-tab:hover { color: var(--bone); }
+.ntf-tab.active { color: var(--bone); font-weight: 700; border-bottom-color: var(--cat); }
+.ntf-count {
+  min-width: 20px;
+  padding: 0 6px;
+  border-radius: 10px;
+  background: var(--cat);
+  color: var(--umbra-deep);
+  font-size: 0.78rem;
+  font-weight: 700;
+  line-height: 19px;
+  text-align: center;
 }
+
+.ntf-empty { margin: 20px 0; padding: 16px 18px; border: 1px dashed var(--umbra-line); border-radius: 4px; color: var(--stone); line-height: 1.5; }
+
+.ntf-list { list-style: none; margin: 0; padding: 14px 0 0; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; }
+.ntf-item {
+  padding: 12px 14px 12px 16px;
+  background: var(--umbra);
+  border: 1px solid var(--umbra-line);
+  border-left: 3px solid var(--umbra-line);
+  border-radius: 4px;
+}
+.ntf-item.ntf-unread { border-left-color: var(--cat); }
+.ntf-item-top { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; margin-bottom: 4px; }
+.ntf-date { font-size: 0.82rem; color: var(--stone); }
+.ntf-new { font-size: 0.8rem; font-weight: 700; color: var(--cat); }
+.ntf-title { margin: 0 0 4px; font-family: var(--font-text); font-size: 1rem; font-weight: 700; color: var(--bone); line-height: 1.35; }
+.ntf-body { margin: 0; white-space: pre-line; font-size: 0.92rem; line-height: 1.5; color: var(--bone); }
+.ntf-body :deep(strong), .ntf-title :deep(strong) { font-weight: 700; color: var(--bone); }
+.ntf-goto {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 10px;
+  padding: 5px 10px;
+  background: transparent;
+  border: 1px solid var(--umbra-line);
+  border-radius: 3px;
+  font-family: var(--font-text);
+  font-size: 0.88rem;
+  color: var(--bronze-light);
+  cursor: pointer;
+}
+.ntf-goto > span { display: inline-flex; color: inherit; }
+.ntf-goto:hover { border-color: var(--bronze); background: var(--umbra-light); }
 </style>
