@@ -9,16 +9,18 @@
 
 const h3   = require('h3-js');
 const pool = require('../../db.js');
+const GAME_CONFIG = require('../config/constants.js');
 
-// Resolución H3 del mapa del juego
-const H3_RESOLUTION = 8;
+// Resolución H3 del mapa del juego (el mapa es de resolución 7)
+const H3_RESOLUTION = GAME_CONFIG.MAP.H3_RESOLUTION;
 
-// Distancia aproximada centro-a-centro entre hexes adyacentes (km) en resolución 8
-const KM_PER_HEX = 0.799;
+// Distancia centro-a-centro entre hexes adyacentes (km) en resolución 7, medida en la península
+const KM_PER_HEX = 2.4;
 
-// Radio del anillo de spawn respecto a la capital del jugador objetivo (en hexes de distancia)
-const MIN_HEX_DISTANCE = 50;
-const MAX_HEX_DISTANCE = 100;
+// Radio del anillo de spawn respecto a la capital del jugador objetivo (en hexes de distancia):
+// 17–33 hexes ≈ 40–80 km, la misma banda que antes en resolución 8.
+const MIN_HEX_DISTANCE = 17;
+const MAX_HEX_DISTANCE = 33;
 
 // Intentos máximos de ángulo por jugador y de jugador distinto antes de caer en fallback
 const MAX_ANGLE_RETRIES  = 3;

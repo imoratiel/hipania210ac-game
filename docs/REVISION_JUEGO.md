@@ -147,7 +147,7 @@ Modelo actual: 19 feudos, unos 22.800 habitantes.
 - **(P1) `AttemptCapture` ignora `army_id`.** Se puede capturar a un comandante que está dentro de su ejército.
 - **(P2) La captura es demasiado fácil.** 25 guardias (ataque 22 fijo) caen ante unos 46 soldados. Además hay un 3 % de muerte antes de comprobar las tropas. Propuesta: que la guardia escale con el rango y que la muerte solo pueda ocurrir si la captura tiene éxito.
 - **(P2) Rescate y ejecución sin coste ni consecuencias** de reputación.
-- **(P3) Los personajes de los bots quedan fuera del ciclo de vida.**
+- **(Corregido 22-12-2026) Los personajes de los bots quedaban fuera del ciclo de vida.** Ahora envejecen, tienen hijos y mueren.
 
 ---
 
@@ -175,7 +175,7 @@ Modelo actual: 19 feudos, unos 22.800 habitantes.
 ## 7. Territorio, comarcas y rangos
 
 - **(Corregido 22-12-2026, `sql/113` + `senorioMaxFiefs`) No se podía proclamar una comarca a mano, y los bots tampoco.** El rango Señorío exige `min_fiefs_required = 50`, pero `max_fiefs_limit` es `NULL` y el código usa 40 por defecto. La búsqueda de feudos contiguos se corta en 40 (`can_found = false`) y la proclamación rechaza más de 40. Verificado en `DivisionService.js:95,107,208-224` y en la BD. **Propuesta:** `max_fiefs_limit` del Señorío a 80, o un valor por defecto mayor que el mínimo.
-- **(P1) Los bots fundan un señorío con rango 2** (`_botFoundPagus`, `:1846`) y al mes los degrada porque hacen falta 3 comarcas.
+- **(Corregido 22-12-2026) Los bots se asignaban el rango 2 al fundar un señorío** y al mes los degradaba el cálculo de rangos. Ya no se lo asignan: el rango lo decide el cálculo mensual.
 - **(P2) Los rangos solo suben el límite de ejércitos.** Propuesta: que cada rango dé además otro beneficio, por ejemplo +5 % de impuestos o un edificio extra.
 - **(P2) Fuera de una comarca no se cobran impuestos.** Hace que proclamar sea obligatorio, y ahora mismo está roto (ver arriba).
 
@@ -183,11 +183,14 @@ Modelo actual: 19 feudos, unos 22.800 habitantes.
 
 ## 8. Bots
 
-- **(P1) Se teletransportan.** `_botConquerHex` lleva el mayor ejército del bot al objetivo y lo devuelve si pierde (`AIManagerService.js:1555,1602`). No hay cooldown, ventana de campaña ni periodo de gracia.
-- **(P1) Un empate cuenta como conquista** (`:1578`). No pagan el coste de reclamar.
-- **(P1) Los expansionistas atacan a humanos sin estar en guerra.**
-- **(P2) Son explotables:** un solo ejército, defensa fija de 50 tropas y nunca aceptan diplomacia.
-- **Propuesta:** que los bots usen las mismas rutas que los jugadores (`MoveArmy` + `CombatService`) y respeten guerra, cooldown y periodo de gracia.
+> **Corregido (22-12-2026):** los bots usan las mismas funciones que el jugador (`services/territoryActions.js` y `services/gameActions.js`). Ya no se teletransportan, pagan por colonizar, necesitan constructor, respetan los cooldowns, nacen con `initializePlayer`, entran en el ciclo de vida de los personajes y el spawn usa la resolución H3 correcta (7). Al hacerlo aparecieron tres fallos que afectaban también a los jugadores:
+> - `DivisionModel.HasFortress` buscaba un edificio llamado 'Fortaleza', que no existe, así que nadie podía proclamar comarcas. Ahora la fortaleza es el edificio militar con requisito previo.
+> - El botón de Edictos del popup tampoco salía nunca, por el mismo nombre. Ahora el servidor envía `is_fortress`.
+> - `/military/conquer-fief` no comprobaba el cooldown de conquista. Las dos rutas de conquista usan ahora la misma función.
+
+- **(P1) Los empates cuentan como conquista**, para todos. Es una regla compartida: decidir si se mantiene.
+- **(P1) Cualquiera puede conquistar feudos de humanos sin estar en guerra.** Pendiente con las reglas de guerra (sección 2).
+- **(P2) Son explotables:** su defensa fija es de 50 tropas y nunca aceptan diplomacia. No atacan ejércitos.
 
 ---
 
@@ -210,7 +213,7 @@ Modelo actual: 19 feudos, unos 22.800 habitantes.
   - `getArmyLimit`, `ARMY_LIMITS`, `FLEET_LIMITS`;
   - `TRIBUTE_RATE_*`, `DIVISIONS.HAPPINESS_BONUS`, `COMBAT_BUFF_BASE`, `DEATH_AGE_THRESHOLD`, `processAging`;
   - `logic/conquest.js`, `CombatModel.getConflictHexes`.
-- **Conquista duplicada:** `KingdomService` tiene dos rutas de conquista con lógica repetida. Fusionarlas.
+- **(Corregido) Conquista duplicada:** las dos rutas usan `executeFiefConquest`.
 - **Comentarios obsoletos:** cabecera de `CombatService` (líneas 8-18 y 222), el ciclo de vida "anual" y las tasas de fuga antiguas.
 - **Documentación:**
   - `GAME_REFERENCE.md` reescrito el 22-12-2026.

@@ -132,7 +132,7 @@ export function generateCellPopupContent(cell, config) {
   if (isOwn && buildingActive && bld.type_name === 'maritime') {
     actions += `<button type="button" id="new-fleet-btn-${h3_index}" class="cip-btn">Botar una flota</button>`;
   }
-  if (isOwn && buildingActive && bld.name === 'Fortaleza') {
+  if (isOwn && buildingActive && bld.is_fortress) {
     actions += `<button type="button" id="fueros-btn-${h3_index}" class="cip-btn">Edictos</button>`;
   }
 

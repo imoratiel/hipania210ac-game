@@ -228,7 +228,7 @@ class KingdomModel {
      */
     async GetMilitaryLvl2Building(client, culture_id) {
         const result = await client.query(
-            `SELECT id, name FROM buildings
+            `SELECT id, name, gold_cost, required_building_id FROM buildings
              WHERE type_id = (SELECT building_type_id FROM building_types WHERE LOWER(name) = 'military' LIMIT 1)
                AND required_building_id IS NOT NULL
                AND culture_id = $1
@@ -330,6 +330,7 @@ class KingdomModel {
                 fb.conservation           AS fief_building_conservation,
                 bld.gold_cost             AS fief_building_gold_cost,
                 bt.name                   AS fief_building_type_name,
+                (bld.type_id = 1 AND bld.required_building_id IS NOT NULL) AS fief_building_is_fortress,
                 upgrade_bld.id            AS upgrade_building_id,
                 upgrade_bld.name          AS upgrade_building_name,
                 upgrade_bld.gold_cost     AS upgrade_gold_cost,

@@ -39,9 +39,10 @@ class DivisionModel {
             JOIN buildings b ON fb.building_id = b.id
             WHERE fb.h3_index = $1
               AND fb.is_under_construction = FALSE
-              AND (b.name = 'Fortaleza' OR b.required_building_id IN (
-                  SELECT id FROM buildings WHERE name = 'Fortaleza'
-              ))
+              -- Fortress = upgraded military building (Castellum, Ciudadela Púnica, Oppida, Castro):
+              -- military type with a required base building. No building is named 'Fortaleza'.
+              AND b.type_id = 1
+              AND b.required_building_id IS NOT NULL
         `, [h3_index]);
         return result.rows.length > 0;
     }

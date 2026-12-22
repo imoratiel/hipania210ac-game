@@ -8,6 +8,7 @@ const ArmyModel = require('../models/ArmyModel.js');
 const CharacterModel = require('../models/CharacterModel.js');
 const GAME_CONFIG = require('../config/constants.js');
 const { buyWorker, GameActionError } = require('./gameActions.js');
+const { executeWorkerDestination, statusFor } = require('./territoryActions.js');
 const { Logger } = require('../utils/logger.js');
 
 class WorkerService {
@@ -167,43 +168,19 @@ class WorkerService {
      */
     async SetHexDestination(req, res) {
         const client = await pool.connect();
+        const player_id = req.user.player_id;
         try {
-            const player_id = req.user.player_id;
             const { worker_id, destination_h3 } = req.body;
-
-            if (!worker_id || !destination_h3) {
-                return res.status(400).json({ success: false, message: 'worker_id y destination_h3 son requeridos' });
-            }
-
             await client.query('BEGIN');
-
-            // Verify ownership and get current position for same-hex check
-            const worker = await WorkerModel.GetWorkerById(client, player_id, worker_id);
-            if (!worker) {
-                await client.query('ROLLBACK');
-                return res.status(404).json({ success: false, message: 'Trabajador no encontrado o no te pertenece' });
-            }
-            if (worker.h3_index === destination_h3) {
-                await client.query('ROLLBACK');
-                return res.status(400).json({ success: false, message: 'El destino debe ser diferente al origen' });
-            }
-
-            const result = await WorkerModel.SetHexDestination(client, player_id, worker_id, destination_h3);
+            const r = await executeWorkerDestination(client, player_id, { worker_id, destination_h3 });
             await client.query('COMMIT');
-
-            if (result.rowCount === 0) {
-                return res.json({ success: false, message: 'No se pudo establecer el destino' });
-            }
-
-            Logger.action(
-                `[ACTION][Jugador ${player_id}]: Trabajador #${worker_id} (${worker.h3_index}) → destino ${destination_h3}`,
-                { player_id, worker_id, from_h3: worker.h3_index, destination_h3 }
-            );
-
-            res.json({ success: true, message: `Trabajador en ruta hacia ${destination_h3}` });
+            res.json({ success: true, message: `Trabajador en ruta hacia ${r.to}` });
         } catch (error) {
-            await client.query('ROLLBACK');
-            Logger.error(error, { endpoint: '/workers/set-hex-destination', method: 'POST', userId: req.user?.player_id });
+            await client.query('ROLLBACK').catch(() => {});
+            if (error instanceof GameActionError) {
+                return res.status(statusFor(error)).json({ success: false, message: error.message });
+            }
+            Logger.error(error, { endpoint: '/workers/set-hex-destination', method: 'POST', userId: player_id });
             res.status(500).json({ success: false, message: 'Error al establecer destino' });
         } finally {
             client.release();

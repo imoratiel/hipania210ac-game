@@ -1,0 +1,603 @@
+'use strict';
+
+/**
+ * territoryActions.js
+ *
+ * Shared action layer for territory and army orders. Human routes AND bots
+ * (AIManagerService) MUST go through these functions, so every rule applies
+ * equally to everyone and no game logic is duplicated for bots.
+ *
+ *   executeClaim(client, playerId, { h3_index }, meta?)
+ *   executeFiefConquest(client, playerId, { army_id, h3_index }, meta?)
+ *   executeMoveOrder(client, playerId, { army_id, target_h3 }, meta?)
+ *   executeWorkerDestination(client, playerId, { worker_id, destination_h3 }, meta?)
+ *   executeFarmUpgrade(client, playerId, { h3_index }, meta?)
+ *   executeProclaimDivision(client, playerId, { capital_h3, fiefs, name? }, meta?)
+ *
+ * Every function takes an open transaction client; the caller owns BEGIN / COMMIT /
+ * ROLLBACK. Validation failures throw GameActionError (Spanish, player-facing).
+ * Lives apart from gameActions.js to avoid the require cycle
+ * gameActions → resistance_system → CombatService → gameActions.
+ */
+
+const h3                    = require('h3-js');
+const KingdomModel          = require('../models/KingdomModel');
+const ArmyModel             = require('../models/ArmyModel');
+const CombatModel           = require('../models/CombatModel');
+const DivisionModel         = require('../models/DivisionModel');
+const WorkerModel           = require('../models/WorkerModel');
+const ArmySimulationService = require('./ArmySimulationService');
+const NotificationService   = require('./NotificationService');
+const infrastructure        = require('../logic/infrastructure');
+const { calcMilitiaPower, processCapitalCollapse, GRACE_TURNS_DEFAULT } = require('../logic/conquest_system');
+const { findContiguousFiefs, senorioMaxFiefs } = require('../logic/contiguitySearch');
+const { generateDivisionName }  = require('../logic/CulturalNameGenerator');
+const { getUniqueDivisionName } = require('../logic/NamingService');
+const { CONFIG }            = require('../config.js');
+const GAME_CONFIG           = require('../config/constants');
+const { Logger }            = require('../utils/logger');
+const { GameActionError, canPerformAction, applyCooldown, processConquestLoot } = require('./gameActions');
+
+// Gold cost of colonizing a free hex (the first fief and the exile refoundation are free)
+const CLAIM_COST_GOLD = 100;
+
+const fmt = (n) => Number(n || 0).toLocaleString('es-ES', { useGrouping: 'always' });
+const actor = (meta, playerId) => (meta?.actorName ? `[${meta.actorName}]` : `[Jugador ${playerId}]`);
+
+// ─── Claim (colonize a free hex) ──────────────────────────────────────────────
+
+/**
+ * Colonize a free hex. First territory (or exile refoundation) is free, becomes the
+ * capital and also claims the colonizable ring-2 around it.
+ *
+ * @returns {Promise<{ isCapital: boolean, bonusHexes: string[], territoryNumber: number, cost: number, newGold: number }>}
+ */
+async function executeClaim(client, playerId, { h3_index }, meta = {}) {
+    if (!h3_index) throw new GameActionError('Falta el territorio a colonizar.');
+
+    const territoryCount   = await KingdomModel.GetTerritoryCount(client, playerId);
+    const isFirstTerritory = territoryCount === 0;
+    const isExiled         = await KingdomModel.GetPlayerExileStatus(client, playerId);
+    const isFoundation     = isFirstTerritory || isExiled;
+
+    const hex = await KingdomModel.GetHexForClaim(client, h3_index);
+    if (!hex)                   throw new GameActionError('Hexágono no encontrado en el mapa.', 'NOT_FOUND');
+    if (!hex.is_colonizable)    throw new GameActionError('No puedes colonizar este tipo de terreno.');
+    if (hex.player_id !== null) throw new GameActionError('Este territorio ya está ocupado.');
+
+    const playerRow = await KingdomModel.GetPlayerGoldForUpdate(client, playerId);
+    if (!playerRow) throw new GameActionError('Jugador no encontrado.', 'NOT_FOUND');
+
+    const cost = isFoundation ? 0 : CLAIM_COST_GOLD;
+    if (Number(playerRow.gold) < cost) {
+        throw new GameActionError(`Oro insuficiente: necesitas ${fmt(cost)} y tienes ${fmt(playerRow.gold)}.`);
+    }
+
+    if (!isFoundation) {
+        const neighbors = h3.gridDisk(h3_index, 1).filter(n => n !== h3_index);
+        const adj = await client.query(
+            'SELECT COUNT(*)::int AS count FROM h3_map WHERE player_id = $1 AND h3_index = ANY($2::text[])',
+            [playerId, neighbors]
+        );
+        if (adj.rows[0].count === 0) {
+            throw new GameActionError('Debes colonizar territorios contiguos a los tuyos.');
+        }
+    }
+
+    await KingdomModel.ClaimHex(client, h3_index, playerId);
+    if (isFoundation) {
+        await KingdomModel.SetCapital(client, h3_index, playerId);
+        if (isExiled) await KingdomModel.ClearExileStatus(client, playerId);
+    }
+    await KingdomModel.InsertTerritoryDetails(client, h3_index);
+    await KingdomModel.DeductGold(client, playerId, cost);
+
+    const bonusHexes = [];
+    if (isFoundation) {
+        const ring = h3.gridDisk(h3_index, 2).filter(n => n !== h3_index);
+        const neighbors = await KingdomModel.GetColonizableNeighbors(client, ring);
+        for (const neighbor of neighbors) {
+            await KingdomModel.ClaimHex(client, neighbor.h3_index, playerId);
+            await KingdomModel.InsertTerritoryDetails(client, neighbor.h3_index);
+            bonusHexes.push(neighbor.h3_index);
+        }
+    }
+
+    // New fiefs join the player's nearest division (so they pay taxes)
+    const allNewHexes = [h3_index, ...bonusHexes];
+    const divisions = await DivisionModel.GetPlayerDivisions(client, playerId);
+    if (divisions.length > 0) {
+        let bestDiv = divisions[0];
+        let bestDist = Infinity;
+        for (const div of divisions) {
+            try {
+                const dist = h3.gridDistance(h3_index, div.capital_h3);
+                if (dist < bestDist) { bestDist = dist; bestDiv = div; }
+            } catch (_) { /* incompatible cells */ }
+        }
+        await DivisionModel.AssignFiefsToDivision(client, bestDiv.id, allNewHexes);
+    }
+
+    Logger.action(`${actor(meta, playerId)} colonizó ${h3_index}${isFoundation ? ` (capital) + ${bonusHexes.length} adyacentes` : ''}`, playerId);
+
+    return {
+        isCapital:       isFoundation,
+        bonusHexes,
+        territoryNumber: territoryCount + 1,
+        cost,
+        newGold:         Number(playerRow.gold) - cost,
+    };
+}
+
+// ─── Characters on a conquered hex ────────────────────────────────────────────
+
+/**
+ * Enemy characters on a conquered hex: adults become captives of the conquering army,
+ * minors flee to their capital (or vanish if they have none / it was this hex).
+ */
+async function captureCharactersOnConquest(client, h3_index, capturingArmyId, capturingPlayerId) {
+    const charsRes = await client.query(
+        `SELECT c.id, c.age, c.level, c.player_id
+         FROM characters c
+         WHERE c.h3_index = $1
+           AND c.player_id != $2
+           AND c.is_captive = FALSE
+           AND c.health > 0`,
+        [h3_index, capturingPlayerId]
+    );
+    for (const char of charsRes.rows) {
+        if (char.age >= 16) {
+            const ransom = 1000 * (char.level || 1);
+            await client.query(
+                `UPDATE characters
+                 SET army_id                = $1,
+                     is_captive             = TRUE,
+                     captured_by_army_id    = $1,
+                     destination            = NULL,
+                     ransom_amount          = $2,
+                     ransom_turns_remaining = 10,
+                     personal_guard         = 0
+                 WHERE id = $3`,
+                [capturingArmyId, ransom, char.id]
+            );
+        } else {
+            const capRes = await client.query('SELECT capital_h3 FROM players WHERE player_id = $1', [char.player_id]);
+            const capital = capRes.rows[0]?.capital_h3;
+            if (capital && capital !== h3_index) {
+                await client.query('UPDATE characters SET h3_index = $1 WHERE id = $2', [capital, char.id]);
+            } else {
+                await client.query('DELETE FROM characters WHERE id = $1', [char.id]);
+            }
+        }
+    }
+}
+
+// ─── Conquest of a fief (army vs. local militia) ──────────────────────────────
+
+/**
+ * An army standing on a foreign or free hex fights the local militia for it.
+ * Victory or draw transfers the hex; a capital triggers the collapse cascade and a
+ * division capital transfers its division. Cooldown applies whatever the outcome.
+ *
+ * @returns {Promise<Object>} result payload (result, losses, desglose, loot, …)
+ */
+async function executeFiefConquest(client, playerId, { army_id, h3_index }, meta = {}) {
+    if (!army_id || !h3_index) throw new GameActionError('Faltan el ejército y el territorio.');
+
+    const armyResult = await client.query(
+        'SELECT army_id, name FROM armies WHERE army_id = $1 AND player_id = $2 AND h3_index = $3',
+        [army_id, playerId, h3_index]
+    );
+    if (armyResult.rows.length === 0) {
+        throw new GameActionError('No tienes ningún ejército en ese hexágono.', 'NOT_FOUND');
+    }
+    const armyName = armyResult.rows[0].name;
+
+    if (!(await canPerformAction(client, army_id, 'conquer'))) {
+        throw new GameActionError(
+            'Este ejército no puede conquistar todavía. Debe esperar a que pase el período de enfriamiento.',
+            'COOLDOWN_ACTIVE'
+        );
+    }
+
+    const hexResult = await client.query(`
+        SELECT m.player_id,
+               m.terrain_type_id,
+               COALESCE(td.custom_name, m.h3_index) AS fief_name,
+               COALESCE(td.population, 200)         AS population,
+               COALESCE(td.defense_level, 0)        AS defense_level,
+               p.capital_h3
+        FROM h3_map m
+        LEFT JOIN territory_details td ON td.h3_index = m.h3_index
+        LEFT JOIN players p ON p.player_id = m.player_id
+        WHERE m.h3_index = $1
+    `, [h3_index]);
+    if (hexResult.rows.length === 0) throw new GameActionError('Hexágono no encontrado.', 'NOT_FOUND');
+    const hex = hexResult.rows[0];
+    if (hex.player_id === playerId) throw new GameActionError('Este territorio ya es tuyo.');
+    if (hex.terrain_type_id === GAME_CONFIG.MAP.RIVER_TERRAIN_TYPE_ID) {
+        throw new GameActionError('No se puede conquistar un río. Construye un puente primero.');
+    }
+
+    // Adjacency: at least one neighbour is the attacker's or free land (rivers don't count)
+    const neighbors = h3.gridDisk(h3_index, 1).filter(n => n !== h3_index);
+    const adj = await client.query(`
+        SELECT COUNT(*)::int AS count FROM h3_map
+        WHERE h3_index = ANY($1::text[])
+          AND (player_id = $2 OR (player_id IS NULL AND terrain_type_id != $3))
+    `, [neighbors, playerId, GAME_CONFIG.MAP.RIVER_TERRAIN_TYPE_ID]);
+    if (adj.rows[0].count === 0) {
+        throw new GameActionError('Solo puedes conquistar territorios adyacentes a los tuyos o a tierra libre.');
+    }
+
+    const enemyCheck = await client.query(
+        'SELECT COUNT(*)::int AS count FROM armies WHERE h3_index = $1 AND (player_id != $2 OR player_id IS NULL)',
+        [h3_index, playerId]
+    );
+    if (enemyCheck.rows[0].count > 0) {
+        throw new GameActionError('Hay ejércitos enemigos en este hexágono. Atácalos primero.');
+    }
+
+    const troopsBefore = await client.query(
+        `SELECT t.troop_id, t.quantity, t.morale, t.stamina, t.force_rest,
+                ut.unit_type_id, ut.name AS unit_name, ut.attack
+         FROM troops t JOIN unit_types ut ON ut.unit_type_id = t.unit_type_id
+         WHERE t.army_id = $1`,
+        [army_id]
+    );
+    const troops = troopsBefore.rows;
+    if (troops.length === 0) throw new GameActionError('El ejército no tiene tropas.');
+    const snapshotBefore = new Map(troops.map(t => [t.troop_id, t.quantity]));
+
+    // Attacker power
+    let attackerPower = 0;
+    let attackerTotal = 0;
+    for (const t of troops) {
+        const moraleFactor  = Math.max(0.5, parseFloat(t.morale) / 100);
+        const staminaFactor = t.force_rest ? 0.5 : Math.max(0.1, parseFloat(t.stamina) / 100);
+        attackerPower += t.quantity * t.attack * moraleFactor * staminaFactor;
+        attackerTotal += t.quantity;
+    }
+    attackerPower *= (0.85 + Math.random() * 0.30);
+
+    // Militia (single shared formula)
+    const { militiaCount, defenderPower } = calcMilitiaPower(parseInt(hex.population) || 200, parseInt(hex.defense_level) || 0);
+
+    const ratio  = attackerPower / (defenderPower || 1);
+    const result = ratio >= 1.1 ? 'victory' : ratio <= 0.9 ? 'defeat' : 'draw';
+
+    // Losses
+    const { MILITIA_ROUT_RATIO, MILITIA_MAX_LOSS } = GAME_CONFIG.MILITARY;
+    const attackerLossFraction = result !== 'victory'
+        ? 0.20 + Math.random() * 0.15
+        : ratio >= MILITIA_ROUT_RATIO ? 0
+        : MILITIA_MAX_LOSS * Math.pow(1.1 / ratio, 2);
+    const defenderLossFraction = result === 'defeat' ? 0.30 + Math.random() * 0.20 : 0.70 + Math.random() * 0.30;
+    const attacker_losses = Math.min(attackerTotal, Math.floor(attackerTotal * attackerLossFraction));
+    const defender_losses = Math.min(militiaCount, Math.floor(militiaCount * defenderLossFraction));
+
+    if (attacker_losses > 0) {
+        for (const t of troops) {
+            const deduct = Math.min(t.quantity, Math.floor(attacker_losses * (t.quantity / attackerTotal)));
+            if (deduct > 0) {
+                await client.query('UPDATE troops SET quantity = quantity - $1 WHERE troop_id = $2', [deduct, t.troop_id]);
+            }
+        }
+        await client.query('DELETE FROM troops WHERE army_id = $1 AND quantity <= 0', [army_id]);
+        await ArmyModel.refreshDetectionRange(client, army_id);
+    }
+    const armyDestroyed = await CombatModel.deleteArmyIfEmpty(client, army_id);
+
+    // Real per-unit losses (before − after)
+    const troopsAfter = await client.query('SELECT troop_id, quantity FROM troops WHERE army_id = $1', [army_id]);
+    const snapshotAfter = new Map(troopsAfter.rows.map(t => [t.troop_id, t.quantity]));
+    const desgloseAtacante = troops.map(t => ({
+        nombre:   t.unit_name,
+        perdidos: snapshotBefore.get(t.troop_id) - (snapshotAfter.get(t.troop_id) ?? 0),
+    }));
+    const desglose = {
+        Atacante: desgloseAtacante,
+        Milicia:  [{ nombre: 'Milicia del Feudo', perdidos: defender_losses }],
+    };
+
+    // Troop experience: (militia killed × 1 + own dead × 2) shared among survivors
+    const expTotal = defender_losses + attacker_losses * 2;
+    const totalSurvivors = troopsAfter.rows.reduce((s, r) => s + parseInt(r.quantity), 0);
+    const experience_gained = (expTotal > 0 && totalSurvivors > 0)
+        ? Math.round(expTotal / totalSurvivors * 100) / 100
+        : 0;
+    if (experience_gained > 0) {
+        await client.query(
+            'UPDATE troops SET experience = LEAST(100.00, experience + $1) WHERE army_id = $2',
+            [experience_gained, army_id]
+        );
+    }
+
+    // Territorial outcome
+    const previousOwner = hex.player_id;
+    const conquered = result === 'victory' || result === 'draw';
+    let cascadedFiefs = [];
+    let isCapital = false;
+    if (conquered) {
+        // Lazy require: resistance_system → CombatService → gameActions (cycle at load time)
+        const { addConquestResistance } = require('../logic/resistance_system');
+
+        await client.query('UPDATE h3_map SET player_id = $1 WHERE h3_index = $2', [playerId, h3_index]);
+        await addConquestResistance(client, h3_index, playerId, previousOwner);
+        const td = await client.query('SELECT 1 FROM territory_details WHERE h3_index = $1', [h3_index]);
+        if (td.rows.length === 0) await KingdomModel.InsertTerritoryDetails(client, h3_index);
+        await client.query('UPDATE territory_details SET grace_turns = $1 WHERE h3_index = $2', [GRACE_TURNS_DEFAULT, h3_index]);
+        await captureCharactersOnConquest(client, h3_index, army_id, playerId);
+
+        const worldRow = await client.query('SELECT current_turn FROM world_state LIMIT 1');
+        const turn = worldRow.rows[0]?.current_turn ?? 0;
+
+        if (previousOwner !== null) {
+            const attackerNameRes = await client.query('SELECT display_name FROM players WHERE player_id = $1', [playerId]);
+            const attackerName = attackerNameRes.rows[0]?.display_name ?? 'Un enemigo';
+            const desgloseLines = desgloseAtacante
+                .filter(u => u.perdidos > 0)
+                .map(u => `  • ${u.nombre}: ${fmt(u.perdidos)} bajas`)
+                .join('\n');
+            const combatBody = [
+                `**Bajas del atacante:** ${fmt(attacker_losses)} de ${fmt(attackerTotal)} tropas`,
+                desgloseLines || null,
+                `**Milicia local:** ${fmt(defender_losses)} de ${fmt(militiaCount)} milicianos abatidos`,
+            ].filter(Boolean).join('\n');
+            const [lat, lng] = h3.cellToLatLng(h3_index);
+            await NotificationService.createSystemNotification(
+                previousOwner, 'Militar',
+                `**Feudo perdido: ${hex.fief_name}**\n\n` +
+                `Los ejércitos de **${attackerName}** (${armyName}) han asaltado y tomado **${hex.fief_name}**.\n\n` +
+                combatBody + '\n\n' +
+                `El territorio ha caído. Reagrupad vuestras huestes y recuperad lo que es vuestro.\n${lat.toFixed(3)}, ${lng.toFixed(3)} (${h3_index})`,
+                turn
+            );
+        }
+
+        isCapital = previousOwner !== null && hex.capital_h3 === h3_index;
+        if (isCapital) {
+            cascadedFiefs = await processCapitalCollapse(client, h3_index, playerId, previousOwner, turn);
+        } else if (previousOwner !== null) {
+            // Capital of a division (not of the realm): the division and its fiefs change hands
+            const divRes = await client.query(
+                'SELECT id FROM political_divisions WHERE player_id = $1 AND capital_h3 = $2',
+                [previousOwner, h3_index]
+            );
+            if (divRes.rows.length > 0) {
+                const divId = divRes.rows[0].id;
+                await client.query('UPDATE political_divisions SET player_id = $1 WHERE id = $2', [playerId, divId]);
+                await client.query(`
+                    UPDATE h3_map SET player_id = $1
+                    WHERE h3_index IN (SELECT h3_index FROM territory_details WHERE division_id = $2)
+                      AND player_id = $3
+                `, [playerId, divId, previousOwner]);
+            }
+        }
+    }
+
+    // Cooldown applies whatever the outcome (if the army still exists)
+    if (!armyDestroyed) await applyCooldown(client, army_id, 'conquer');
+
+    let loot = null;
+    if (conquered && !armyDestroyed) {
+        loot = await processConquestLoot(client, army_id, h3_index);
+    }
+
+    Logger.action(
+        `${actor(meta, playerId)} conquista de ${h3_index}: ${result}${isCapital ? ` [CAPITAL, cascada: ${cascadedFiefs.length}]` : ''}`,
+        playerId,
+        { h3_index, result, attacker_losses, defender_losses, previous_owner: previousOwner }
+    );
+
+    return {
+        result,
+        fief_name:           hex.fief_name,
+        previous_owner:      previousOwner,
+        attacker_total:      attackerTotal,
+        attacker_losses,
+        defender_losses,
+        militia_count:       militiaCount,
+        desglose,
+        experience_gained,
+        territory_claimed:   conquered,
+        is_capital_conquest: isCapital,
+        cascaded_fiefs:      cascadedFiefs.length,
+        army_destroyed:      armyDestroyed,
+        loot,
+    };
+}
+
+// ─── Move order ───────────────────────────────────────────────────────────────
+
+/**
+ * Give an army a destination. The A* route is saved and the turn engine walks it,
+ * spending stamina per hex like any other army.
+ */
+async function executeMoveOrder(client, playerId, { army_id, target_h3 }, meta = {}) {
+    if (!army_id || !target_h3) throw new GameActionError('Faltan el ejército y el destino.');
+
+    const armyRes = await client.query(
+        'SELECT army_id, name, h3_index, player_id, is_garrison FROM armies WHERE army_id = $1',
+        [army_id]
+    );
+    const army = armyRes.rows[0];
+    if (!army) throw new GameActionError('Ejército no encontrado.', 'NOT_FOUND');
+    if (army.player_id !== playerId) throw new GameActionError('No tienes permiso para mover este ejército.', 'FORBIDDEN');
+    if (army.is_garrison) {
+        throw new GameActionError('Las tropas acuarteladas no pueden moverse. Forman parte de la guarnición del territorio.');
+    }
+
+    const distance = h3.gridDistance(army.h3_index, target_h3);
+    const MAX_DISTANCE = GAME_CONFIG.MAP.MAX_MOVEMENT_DISTANCE;
+    if (distance > MAX_DISTANCE) {
+        throw new GameActionError(`Destino demasiado lejano (${distance} hexágonos, máximo ${MAX_DISTANCE}).`);
+    }
+
+    const route = await ArmySimulationService.calculateAndSaveRoute(army_id, target_h3, client);
+    if (!route.success) {
+        throw new GameActionError(route.message || 'No se pudo calcular la ruta hacia ese destino.');
+    }
+
+    Logger.action(
+        `${actor(meta, playerId)} destino fijado para "${army.name}": ${army.h3_index} → ${target_h3} (${route.steps} pasos)`,
+        playerId,
+        { army_id, from: army.h3_index, to: target_h3, distance, steps: route.steps }
+    );
+
+    return { army_name: army.name, from: army.h3_index, to: target_h3, distance, steps: route.steps, path: route.path };
+}
+
+// ─── Worker destination ───────────────────────────────────────────────────────
+
+/** Send a worker walking (straight line, its speed per turn) to a hex. */
+async function executeWorkerDestination(client, playerId, { worker_id, destination_h3 }, meta = {}) {
+    if (!worker_id || !destination_h3) throw new GameActionError('Faltan el trabajador y el destino.');
+
+    const worker = await WorkerModel.GetWorkerById(client, playerId, worker_id);
+    if (!worker) throw new GameActionError('Trabajador no encontrado o no te pertenece.', 'NOT_FOUND');
+    if (worker.h3_index === destination_h3) throw new GameActionError('El destino debe ser distinto del origen.');
+
+    const result = await WorkerModel.SetHexDestination(client, playerId, worker_id, destination_h3);
+    if (result.rowCount === 0) throw new GameActionError('No se pudo establecer el destino.');
+
+    Logger.action(`${actor(meta, playerId)} trabajador #${worker_id} (${worker.h3_index}) → ${destination_h3}`, playerId,
+        { worker_id, from_h3: worker.h3_index, destination_h3 });
+    return { from: worker.h3_index, to: destination_h3 };
+}
+
+// ─── Farm upgrade ─────────────────────────────────────────────────────────────
+
+async function executeFarmUpgrade(client, playerId, { h3_index }, meta = {}) {
+    const owner = await KingdomModel.CheckTerritoryOwnership(client, h3_index);
+    if (owner?.player_id !== playerId) throw new GameActionError('No posees este territorio.', 'FORBIDDEN');
+
+    const territory = await KingdomModel.GetTerritoryForUpgrade(client, h3_index);
+    if (!territory) throw new GameActionError('Territorio no encontrado.', 'NOT_FOUND');
+
+    const validationError = infrastructure.validateUpgrade('farm', territory);
+    if (validationError) throw new GameActionError(validationError);
+
+    const currentLevel = territory.farm_level || 0;
+    const cost = infrastructure.calculateFarmUpgradeCost(currentLevel, CONFIG);
+
+    const player = await KingdomModel.GetPlayerGoldForUpdate(client, playerId);
+    if (Number(player.gold) < cost) {
+        throw new GameActionError(`Oro insuficiente: la mejora cuesta ${fmt(cost)} y tienes ${fmt(player.gold)}.`);
+    }
+
+    await KingdomModel.ApplyUpgrade(client, h3_index, playerId, 'farm', currentLevel + 1, cost);
+    Logger.action(`${actor(meta, playerId)} mejoró la granja de ${h3_index} al nivel ${currentLevel + 1}`, playerId);
+
+    return { new_level: currentLevel + 1, gold_spent: cost, new_gold: Number(player.gold) - cost };
+}
+
+// ─── Proclaim a division (Señorío) ────────────────────────────────────────────
+
+/**
+ * Proclaim a division from contiguous free fiefs around a capital with a fortress.
+ * If `fiefs` is omitted, the contiguous block around the capital is used (BFS up to the
+ * rank's maximum), which is what the proclamation form proposes to a player.
+ * The caller regenerates the boundary (MapService.generateDivisionBoundary) after COMMIT.
+ */
+async function executeProclaimDivision(client, playerId, { capital_h3, fiefs = null, name = null }, meta = {}) {
+    if (!capital_h3) throw new GameActionError('Falta la capital de la comarca.');
+
+    const owner = await client.query('SELECT player_id FROM h3_map WHERE h3_index = $1', [capital_h3]);
+    if (!owner.rows[0] || owner.rows[0].player_id !== playerId) {
+        throw new GameActionError('No posees el feudo capital.', 'FORBIDDEN');
+    }
+    if (!(await DivisionModel.HasFortress(client, capital_h3))) {
+        throw new GameActionError('La capital debe tener una fortaleza terminada.');
+    }
+
+    const playerCulture = await KingdomModel.GetPlayerCulture(client, playerId);
+    const senorioRank = await DivisionModel.GetSenorioRank(client, playerCulture);
+    if (!senorioRank) throw new Error('Configuración de rangos no encontrada');
+
+    const minRequired = senorioRank.min_fiefs_required ?? 1;
+    const maxLimit    = senorioMaxFiefs(senorioRank);
+
+    let fiefList = fiefs;
+    if (!Array.isArray(fiefList) || fiefList.length === 0) {
+        const free = await DivisionModel.GetPlayerFreeFiefs(client, playerId);
+        fiefList = findContiguousFiefs(new Set(free.map(f => f.h3_index)), capital_h3, maxLimit);
+    }
+    if (!fiefList.includes(capital_h3)) {
+        throw new GameActionError('La capital debe estar incluida en la lista de feudos.');
+    }
+    if (fiefList.length < minRequired) {
+        throw new GameActionError(`Una comarca requiere al menos ${minRequired} territorios (hay ${fiefList.length}).`);
+    }
+    if (fiefList.length > maxLimit) {
+        throw new GameActionError(`Una comarca no puede tener más de ${maxLimit} territorios.`);
+    }
+
+    // All fiefs still free and owned (throws with a readable message otherwise)
+    try {
+        await DivisionModel.LockAndVerifyFiefs(client, fiefList, playerId);
+    } catch (err) {
+        throw new GameActionError(err.message);
+    }
+
+    // Contiguity: no islands
+    const reachable = findContiguousFiefs(new Set(fiefList), capital_h3, fiefList.length);
+    if (reachable.length !== fiefList.length) {
+        throw new GameActionError('Los feudos seleccionados no forman un territorio continuo (hay islas).');
+    }
+
+    let baseName;
+    if (name && name.trim().length > 0) {
+        baseName = name.trim().slice(0, 100);
+    } else {
+        const terrainRows = await client.query(`
+            SELECT t.name AS terrain_name, COUNT(*) AS cnt
+            FROM h3_map m
+            JOIN terrain_types t ON m.terrain_type_id = t.terrain_type_id
+            WHERE m.h3_index = ANY($1::text[])
+            GROUP BY t.name
+            ORDER BY cnt DESC
+            LIMIT 1
+        `, [fiefList]);
+        baseName = generateDivisionName(playerCulture, capital_h3, terrainRows.rows[0]?.terrain_name ?? null);
+    }
+    const divisionName = await getUniqueDivisionName(client, baseName, playerId);
+
+    const division = await DivisionModel.CreateDivision(client, {
+        player_id:     playerId,
+        name:          divisionName,
+        noble_rank_id: senorioRank.id,
+        capital_h3,
+    });
+    if (!division) throw new GameActionError(`No se pudo crear la comarca "${divisionName}".`, 'CONFLICT');
+
+    await DivisionModel.AssignFiefsToDivision(client, division.id, fiefList);
+
+    Logger.action(`${actor(meta, playerId)} proclamó la comarca "${divisionName}" (capital ${capital_h3}, ${fiefList.length} feudos)`, playerId);
+
+    return { division, fiefCount: fiefList.length, baseName, nameChanged: divisionName !== baseName, senorioRank };
+}
+
+// ─── HTTP helper ──────────────────────────────────────────────────────────────
+
+/** HTTP status for a GameActionError code. */
+function statusFor(error) {
+    switch (error?.code) {
+        case 'NOT_FOUND': return 404;
+        case 'FORBIDDEN': return 403;
+        case 'CONFLICT':  return 409;
+        default:          return 400;
+    }
+}
+
+module.exports = {
+    CLAIM_COST_GOLD,
+    executeClaim,
+    executeFiefConquest,
+    executeMoveOrder,
+    executeWorkerDestination,
+    executeFarmUpgrade,
+    executeProclaimDivision,
+    captureCharactersOnConquest,
+    statusFor,
+};

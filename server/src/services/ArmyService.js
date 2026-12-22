@@ -11,6 +11,7 @@ const { getArmyLimit, getPopulationCap } = require('../config/gameFunctions.js')
 const NameGenerator = require('../logic/NameGenerator.js');
 const recruitmentNetwork = require('../logic/recruitmentNetwork.js');
 const { executeRecruitment, GameActionError } = require('./gameActions.js');
+const { executeMoveOrder, statusFor } = require('./territoryActions.js');
 const NotificationService = require('./NotificationService.js');
 
 class ArmyService {
@@ -178,65 +179,29 @@ class ArmyService {
     }
 
     async MoveArmy(req, res) {
+        const player_id = req.user.player_id;
+        const client = await pool.connect();
         try {
-            const player_id = req.user.player_id;
             const { army_id, target_h3 } = req.body;
-
-            if (!army_id || !target_h3) {
-                return res.status(400).json({ success: false, message: 'Faltan parámetros requeridos (army_id, target_h3)' });
-            }
-
-            const armyResult = await ArmyModel.GetArmyWithPlayer(army_id);
-            if (armyResult.rows.length === 0) {
-                return res.status(404).json({ success: false, message: 'Ejército no encontrado' });
-            }
-
-            const army = armyResult.rows[0];
-            if (army.player_id !== player_id) {
-                return res.status(403).json({ success: false, message: 'No tienes permiso para mover este ejército' });
-            }
-
-            if (army.is_garrison) {
-                return res.status(400).json({ success: false, message: 'Las tropas acuarteladas no pueden moverse. Forman parte de la guarnición del territorio.' });
-            }
-
-            const distance = h3.gridDistance(army.h3_index, target_h3);
-            const MAX_DISTANCE = GAME_CONFIG.MAP.MAX_MOVEMENT_DISTANCE;
-            if (distance > MAX_DISTANCE) {
-                Logger.army(army_id, 'MOVE_ERROR',
-                    `Distancia excedida: ${distance} hexágonos (Máx: ${MAX_DISTANCE})`,
-                    { army_id, from: army.h3_index, to: target_h3, distance, max_distance: MAX_DISTANCE }
-                );
-                return res.status(400).json({ success: false, message: `Destino demasiado lejano (${distance} hexágonos, máximo ${MAX_DISTANCE})` });
-            }
-
-            const routeResult = await ArmySimulationService.calculateAndSaveRoute(army_id, target_h3);
-            if (!routeResult.success) {
-                return res.status(400).json({ success: false, message: routeResult.message || 'No se pudo calcular la ruta hacia ese destino' });
-            }
-
-            Logger.action(
-                `Destino fijado para "${army.name}": ${army.h3_index} → ${target_h3} (ruta: ${routeResult.steps} pasos)`,
-                player_id,
-                { army_id, from: army.h3_index, to: target_h3, distance, steps: routeResult.steps }
-            );
+            await client.query('BEGIN');
+            const r = await executeMoveOrder(client, player_id, { army_id, target_h3 });
+            await client.query('COMMIT');
 
             cache.delete(cache.constructor.playerKey('armies', player_id));
             res.json({
                 success: true,
-                message: `${army.name} en marcha hacia ${target_h3} (${routeResult.steps} pasos en ruta)`,
-                data: {
-                    army_name: army.name,
-                    from: army.h3_index,
-                    to: target_h3,
-                    distance,
-                    steps: routeResult.steps,
-                    path: routeResult.path
-                }
+                message: `${r.army_name} en marcha hacia ${r.to} (${r.steps} pasos en ruta)`,
+                data: r
             });
         } catch (error) {
-            Logger.error(error, { endpoint: '/military/move-army', method: 'POST', userId: req.user?.player_id, payload: req.body });
-            res.status(500).json({ success: false, message: 'Error al mover ejército', error: error.message });
+            await client.query('ROLLBACK').catch(() => {});
+            if (error instanceof GameActionError) {
+                return res.status(statusFor(error)).json({ success: false, message: error.message });
+            }
+            Logger.error(error, { endpoint: '/military/move-army', method: 'POST', userId: player_id, payload: req.body });
+            res.status(500).json({ success: false, message: 'Error al mover ejército' });
+        } finally {
+            client.release();
         }
     }
     async GetMyRoutes(req, res) {

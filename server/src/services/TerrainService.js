@@ -221,6 +221,7 @@ class TerrainService {
                     id:               cell.fief_building_id,
                     name:             cell.fief_building_name,
                     type_name:        cell.fief_building_type_name,
+                    is_fortress:      cell.fief_building_is_fortress === true,
                     is_under_construction: cell.fief_building_constructing,
                     turns_left:       cell.fief_building_constructing ? cell.fief_building_turns_left : null,
                     conservation:     cell.fief_building_conservation ?? 100,

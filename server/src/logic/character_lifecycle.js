@@ -90,12 +90,13 @@ async function processCharacterLifecycle(client, currentTurn, currentMonth, curr
 
     Logger.action(`[CharacterLifecycle] Procesando mes ${idempotencyKey}`);
 
-    // Solo jugadores humanos no exiliados
+    // Todos los jugadores activos, humanos y bots (mismas reglas), salvo borrados o exiliados
     const playersResult = await client.query(`
         SELECT p.player_id, p.culture_id, p.capital_h3,
                COALESCE(p.display_name, p.username) AS linaje
         FROM players p
-        WHERE p.is_ai = FALSE AND (p.is_exiled = FALSE OR p.is_exiled IS NULL)
+        WHERE COALESCE(p.deleted, FALSE) = FALSE
+          AND (p.is_exiled = FALSE OR p.is_exiled IS NULL)
     `);
 
     for (const player of playersResult.rows) {

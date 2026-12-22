@@ -14,6 +14,8 @@ const DivisionModel = require('../models/DivisionModel.js');
 const KingdomModel  = require('../models/KingdomModel.js');
 const MapService = require('./MapService.js');
 const { findContiguousFiefs, senorioMaxFiefs } = require('../logic/contiguitySearch.js');
+const { executeProclaimDivision, statusFor } = require('./territoryActions.js');
+const { GameActionError } = require('./gameActions.js');
 const { getUniqueDivisionName } = require('../logic/NamingService.js');
 const { generateDivisionName }  = require('../logic/CulturalNameGenerator.js');
 
@@ -162,165 +164,40 @@ class DivisionService {
         const { capital_h3, fiefs, name: requestedName } = req.body;
 
         if (!capital_h3 || !Array.isArray(fiefs) || fiefs.length === 0) {
-            return res.status(400).json({
-                success: false,
-                message: 'Se requiere capital_h3 y un array de feudos no vacio'
-            });
-        }
-
-        if (!fiefs.includes(capital_h3)) {
-            return res.status(400).json({
-                success: false,
-                message: 'La capital debe estar incluida en la lista de feudos'
-            });
+            return res.status(400).json({ success: false, message: 'Se requiere la capital y la lista de feudos' });
         }
 
         const client = await pool.connect();
         try {
             await client.query('BEGIN');
-
-            // 1. Verificar propiedad y Fortaleza en la capital
-            const ownerResult = await client.query(
-                'SELECT player_id FROM h3_map WHERE h3_index = $1',
-                [capital_h3]
-            );
-            if (!ownerResult.rows[0] || ownerResult.rows[0].player_id !== player_id) {
-                await client.query('ROLLBACK');
-                return res.status(403).json({ success: false, message: 'No posees el feudo capital' });
-            }
-
-            const hasFortress = await DivisionModel.HasFortress(client, capital_h3);
-            if (!hasFortress) {
-                await client.query('ROLLBACK');
-                return res.status(400).json({
-                    success: false,
-                    message: 'La capital debe tener una Fortaleza activa'
-                });
-            }
-
-            // 2. Obtener rango Senorio y validar limite de feudos
-            const playerCulture = await KingdomModel.GetPlayerCulture(client, player_id);
-            const senorioRank = await DivisionModel.GetSenorioRank(client, playerCulture);
-            if (!senorioRank) {
-                await client.query('ROLLBACK');
-                return res.status(500).json({ success: false, message: 'Configuracion de rangos no encontrada' });
-            }
-
-            const minRequired = senorioRank.min_fiefs_required ?? 1;
-            const maxLimit    = senorioMaxFiefs(senorioRank);
-
-            if (fiefs.length < minRequired) {
-                await client.query('ROLLBACK');
-                return res.status(400).json({
-                    success: false,
-                    message: `Una Comarca requiere al menos ${minRequired} territorios (enviados: ${fiefs.length})`
-                });
-            }
-
-            if (fiefs.length > maxLimit) {
-                await client.query('ROLLBACK');
-                return res.status(400).json({
-                    success: false,
-                    message: `Una Comarca no puede tener más de ${maxLimit} territorios`
-                });
-            }
-
-            // 3. Bloquear y verificar que todos los feudos siguen libres y son del jugador
-            await DivisionModel.LockAndVerifyFiefs(client, fiefs, player_id);
-
-            // 4. Validar contigüidad: re-ejecutar BFS con el conjunto enviado
-            //    para asegurarse de que no hay islas
-            const { findContiguousFiefs: bfs } = require('../logic/contiguitySearch.js');
-            const fiefsSet   = new Set(fiefs);
-            const reachable  = bfs(fiefsSet, capital_h3, fiefs.length);
-
-            if (reachable.length !== fiefs.length) {
-                await client.query('ROLLBACK');
-                return res.status(400).json({
-                    success: false,
-                    message: 'Los feudos seleccionados no forman un territorio continuo (se detectaron islas)'
-                });
-            }
-
-            // 5. Determinar nombre: usar el del body si existe, si no generar por cultura
-            let baseName;
-            if (requestedName && requestedName.trim().length > 0) {
-                baseName = requestedName.trim().slice(0, 100);
-            } else {
-                const terrainRows = await client.query(`
-                    SELECT t.name AS terrain_name, COUNT(*) AS cnt
-                    FROM h3_map m
-                    JOIN terrain_types t ON m.terrain_type_id = t.terrain_type_id
-                    WHERE m.h3_index = ANY($1::text[])
-                    GROUP BY t.name
-                    ORDER BY cnt DESC
-                    LIMIT 1
-                `, [fiefs]);
-                const dominantTerrain = terrainRows.rows[0]?.terrain_name ?? null;
-                baseName = generateDivisionName(playerCulture, capital_h3, dominantTerrain);
-            }
-
-            // Garantizar unicidad (resuelve conflictos automaticamente)
-            const divisionName = await getUniqueDivisionName(client, baseName, player_id);
-            const nameChanged  = divisionName !== baseName;
-
-            // 6. Crear division
-            const division = await DivisionModel.CreateDivision(client, {
-                player_id,
-                name:          divisionName,
-                noble_rank_id: senorioRank.id,
-                capital_h3
-            });
-
-            if (!division) {
-                await client.query('ROLLBACK');
-                return res.status(409).json({
-                    success: false,
-                    message: `Error al crear la division "${divisionName}"`
-                });
-            }
-
-            // 7. Asignar feudos a la division
-            await DivisionModel.AssignFiefsToDivision(client, division.id, fiefs);
-
+            const r = await executeProclaimDivision(client, player_id, { capital_h3, fiefs, name: requestedName });
             await client.query('COMMIT');
 
             // Pre-calculate boundary GeoJSON (fast: pure h3 computation + 1 UPDATE)
-            await MapService.generateDivisionBoundary(division.id);
-
-            Logger.action(
-                `Division "${divisionName}" proclamada por jugador ${player_id}. Capital: ${capital_h3}, feudos: ${fiefs.length}`,
-                player_id
-            );
+            await MapService.generateDivisionBoundary(r.division.id);
 
             res.json({
                 success: true,
-                name_changed: nameChanged,
-                original_name: nameChanged ? baseName : undefined,
+                name_changed: r.nameChanged,
+                original_name: r.nameChanged ? r.baseName : undefined,
                 division: {
-                    id:         division.id,
-                    name:       division.name,
-                    capital_h3: division.capital_h3,
-                    fief_count: fiefs.length,
+                    id:         r.division.id,
+                    name:       r.division.name,
+                    capital_h3: r.division.capital_h3,
+                    fief_count: r.fiefCount,
                     rank: {
-                        title_male:     senorioRank.title_male,
-                        territory_name: senorioRank.territory_name,
+                        title_male:     r.senorioRank.title_male,
+                        territory_name: r.senorioRank.territory_name,
                     }
                 }
             });
-
         } catch (error) {
             await client.query('ROLLBACK').catch(() => {});
-            Logger.error(error, {
-                endpoint: '/divisions/proclaim',
-                method:   'POST',
-                userId:   player_id,
-                payload:  req.body
-            });
-            res.status(500).json({
-                success: false,
-                message: error.message || 'Error al proclamar la division'
-            });
+            if (error instanceof GameActionError) {
+                return res.status(statusFor(error)).json({ success: false, message: error.message });
+            }
+            Logger.error(error, { endpoint: '/divisions/proclaim', method: 'POST', userId: player_id, payload: req.body });
+            res.status(500).json({ success: false, message: 'Error al proclamar la comarca' });
         } finally {
             client.release();
         }

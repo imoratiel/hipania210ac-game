@@ -425,10 +425,13 @@ class ArmySimulationService {
    *
    * @param {number} armyId  - ID del ejército
    * @param {string} targetH3 - Índice H3 del destino
+   * @param {import('pg').PoolClient} [externalClient] - caller's transaction; when given,
+   *        the route is saved inside a SAVEPOINT of that transaction and the client is not released
    * @returns {Promise<Object>} - { success, path, steps, message }
    */
-  static async calculateAndSaveRoute(armyId, targetH3) {
-    const client = await pool.connect();
+  static async calculateAndSaveRoute(armyId, targetH3, externalClient = null) {
+    const ownsClient = !externalClient;
+    const client = externalClient || await pool.connect();
     let inTransaction = false;
     try {
       // 1. Obtener posición actual del ejército
@@ -549,7 +552,7 @@ class ArmySimulationService {
       }
 
       // 4. Guardar en DB (sobreescribe ruta anterior si existe)
-      await client.query('BEGIN');
+      await client.query(ownsClient ? 'BEGIN' : 'SAVEPOINT route_save');
       inTransaction = true;
       await client.query(
         `INSERT INTO army_routes (army_id, path, updated_at)
@@ -561,7 +564,7 @@ class ArmySimulationService {
         'UPDATE armies SET destination = $1 WHERE army_id = $2',
         [targetH3, armyId]
       );
-      await client.query('COMMIT');
+      await client.query(ownsClient ? 'COMMIT' : 'RELEASE SAVEPOINT route_save');
       inTransaction = false;
 
       Logger.army(armyId, 'ROUTE_CALC',
@@ -572,12 +575,12 @@ class ArmySimulationService {
       return { success: true, path, steps: path.length, message: `Ruta calculada: ${path.length} pasos` };
 
     } catch (error) {
-      if (inTransaction) await client.query('ROLLBACK').catch(() => {});
+      if (inTransaction) await client.query(ownsClient ? 'ROLLBACK' : 'ROLLBACK TO SAVEPOINT route_save').catch(() => {});
       Logger.army(armyId, 'ERROR', `Error calculando ruta: ${error.message}`, { error: error.stack });
       Logger.error(error, { context: 'ArmySimulationService.calculateAndSaveRoute', armyId });
       return { success: false, message: error.message };
     } finally {
-      client.release();
+      if (ownsClient) client.release();
     }
   }
 

@@ -15,7 +15,7 @@ const GAME_CONFIG = {
     // 🌍 Configuración del Mapa y Navegación
     MAP: {
         MAX_MOVEMENT_DISTANCE: 100,       // Máximo de hexágonos para seleccionar destino (radio)
-        H3_RESOLUTION: 8,                 // Resolución de celdas H3 usada en el sistema
+        H3_RESOLUTION: 7,                 // Resolución de celdas H3 del mapa (h3_map)
         BRIDGE_TERRAIN_TYPE_ID: 15,       // ID de tipo de terreno que representa un puente (paso entre islas)
         RIVER_TERRAIN_TYPE_ID:  4,        // ID de tipo de terreno Río (no conquistable sin puente)
     },

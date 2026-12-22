@@ -5345,9 +5345,9 @@ const showCellDetailsPopup = async (h3_index, latLng) => {
       }, 100);
     }
 
-    // Add event listener to Edictos button (own fief with completed Fortaleza)
+    // Add event listener to Edictos button (own fief with a completed fortress)
     if (cell.player_id === playerId.value && cell.fief_building &&
-        !cell.fief_building.is_under_construction && cell.fief_building.name === 'Fortaleza') {
+        !cell.fief_building.is_under_construction && cell.fief_building.is_fortress) {
       setTimeout(() => {
         const fueroBtn = document.getElementById(`fueros-btn-${h3_index}`);
         if (fueroBtn) {

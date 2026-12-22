@@ -342,21 +342,19 @@ async function executeConstruction(client, playerId, { h3_index, building_id }, 
         throw new GameActionError(`Oro insuficiente. Necesitas ${building.gold_cost} 💰`);
     }
 
-    // ── 7. Worker check — se requiere un constructor en el feudo (salvo bots) ─
-    if (!meta.skipWorkerCheck) {
-        const workerCheck = await client.query(
-            'SELECT id FROM workers WHERE player_id = $1 AND h3_index = $2 LIMIT 1',
-            [playerId, h3_index]
-        );
-        if (workerCheck.rows.length === 0) {
-            throw new GameActionError('Necesitas un constructor en este feudo para iniciar la obra');
-        }
-        // Consumir un constructor del jugador en ese feudo
-        await client.query(
-            'DELETE FROM workers WHERE id = (SELECT id FROM workers WHERE player_id = $1 AND h3_index = $2 LIMIT 1)',
-            [playerId, h3_index]
-        );
+    // ── 7. Worker check — a builder must stand on the fief (players and bots alike) ─
+    const workerCheck = await client.query(
+        'SELECT id FROM workers WHERE player_id = $1 AND h3_index = $2 LIMIT 1',
+        [playerId, h3_index]
+    );
+    if (workerCheck.rows.length === 0) {
+        throw new GameActionError('Necesitas un constructor en este feudo para iniciar la obra');
     }
+    // Consume one builder on that fief
+    await client.query(
+        'DELETE FROM workers WHERE id = (SELECT id FROM workers WHERE player_id = $1 AND h3_index = $2 LIMIT 1)',
+        [playerId, h3_index]
+    );
 
     // ── 8. Execute ────────────────────────────────────────────────────────────
     await KingdomModel.DeductGold(client, playerId, building.gold_cost);
@@ -556,10 +554,62 @@ async function processConquestLoot(client, armyId, h3_index) {
     return { loot, armyGains, destroyed };
 }
 
+// ─── executeBuildingUpgrade ───────────────────────────────────────────────────
+
+/**
+ * Upgrade the finished building on a fief to its next tier (e.g. base military
+ * building → fortress). Needs a builder on the fief, which is consumed.
+ *
+ * @returns {{ building_name: string, turns: number, gold_cost: number, message: string }}
+ * @throws {GameActionError}
+ */
+async function executeBuildingUpgrade(client, playerId, { h3_index }, meta = {}) {
+    if (!h3_index) throw new GameActionError('h3_index es requerido');
+
+    const owner = await KingdomModel.CheckTerritoryOwnership(client, h3_index);
+    if (owner?.player_id !== playerId) throw new GameActionError('No posees este territorio', 'FORBIDDEN');
+
+    const current = await KingdomModel.GetExistingFiefBuilding(client, h3_index);
+    if (!current) throw new GameActionError('Este feudo no tiene ningún edificio');
+    if (current.is_under_construction) throw new GameActionError('El edificio actual aún está en construcción');
+
+    const nextRes = await client.query('SELECT * FROM buildings WHERE required_building_id = $1 LIMIT 1', [current.building_id]);
+    const next = nextRes.rows[0];
+    if (!next) throw new GameActionError('Este edificio no tiene mejora disponible');
+
+    const player = await KingdomModel.GetPlayerGoldForUpdate(client, playerId);
+    if (Number(player?.gold ?? 0) < Number(next.gold_cost)) {
+        throw new GameActionError(`Oro insuficiente: la ampliación cuesta ${Number(next.gold_cost).toLocaleString('es-ES', { useGrouping: 'always' })} de oro`);
+    }
+
+    const worker = await client.query(
+        'SELECT id FROM workers WHERE player_id = $1 AND h3_index = $2 LIMIT 1 FOR UPDATE',
+        [playerId, h3_index]
+    );
+    if (worker.rows.length === 0) {
+        throw new GameActionError('Necesitas un constructor en este feudo para ampliar el edificio');
+    }
+
+    await client.query('DELETE FROM workers WHERE id = $1', [worker.rows[0].id]);
+    await KingdomModel.DeductGold(client, playerId, next.gold_cost);
+    await KingdomModel.UpgradeFiefBuilding(client, h3_index, next.id, next.construction_time_turns);
+
+    Logger.action(
+        `[ACTION]${_actorLabel(meta, playerId)}: Inició ampliación a "${next.name}" en ${h3_index} (${next.construction_time_turns} turnos)`,
+        { player_id: playerId, h3_index, next_building_id: next.id, building_name: next.name }
+    );
+    return {
+        building_name: next.name,
+        turns:         next.construction_time_turns,
+        gold_cost:     Number(next.gold_cost),
+        message:       `Ampliación a ${next.name} iniciada. Turnos restantes: ${next.construction_time_turns}`,
+    };
+}
+
 // ─── Exports ──────────────────────────────────────────────────────────────────
 
 module.exports = {
-    executeRecruitment, executeConstruction, buyWorker,
+    executeRecruitment, executeConstruction, executeBuildingUpgrade, buyWorker,
     canPerformAction, applyCooldown,
     processConquestLoot,
     GameActionError, COOLDOWN_TURNS,

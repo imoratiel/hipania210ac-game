@@ -183,7 +183,7 @@ async function bfsExpandTerritory(client, capitalHex, targetCount) {
  * Returns { alreadyInitialized: true } if the player was already initialized,
  * or { success: true, capitalHex, allHexes, senorio } on first-time initialization.
  */
-async function initializePlayer(player_id, { forceCultureId = null, randomBonus = false, linaje = 'Desconocido', gender = 'M' } = {}) {
+async function initializePlayer(player_id, { forceCultureId = null, randomBonus = false, linaje = 'Desconocido', gender = 'M', forceCapitalHex = null } = {}) {
     const client = await pool.connect();
     let divisionId = null;
     try {
@@ -205,7 +205,21 @@ async function initializePlayer(player_id, { forceCultureId = null, randomBonus 
         const targetFiefCount = senorioRankMeta?.min_fiefs_required ?? 40;
 
         // ── 1. Find capital hex ──────────────────────────────────────────────
-        let capitalHex = await findIsolatedFreeHex(client, forceCultureId, ISOLATION_RADIUS);
+        // forceCapitalHex: the caller chose the spot (bots spawn near a player); it must be
+        // free and colonizable. Everything else in the initialization is identical.
+        let capitalHex = null;
+        if (forceCapitalHex) {
+            const forced = await client.query(
+                `SELECT m.h3_index FROM h3_map m
+                 JOIN terrain_types tt ON tt.terrain_type_id = m.terrain_type_id
+                 WHERE m.h3_index = $1 AND m.player_id IS NULL AND COALESCE(tt.is_colonizable, TRUE) = TRUE
+                 FOR UPDATE OF m`,
+                [forceCapitalHex]
+            );
+            if (forced.rows.length === 0) throw new Error(`El hex ${forceCapitalHex} no está disponible`);
+            capitalHex = forceCapitalHex;
+        }
+        if (!capitalHex) capitalHex = await findIsolatedFreeHex(client, forceCultureId, ISOLATION_RADIUS);
         if (!capitalHex) {
             for (const fallbackRadius of ISOLATION_RADIUS_FALLBACK) {
                 Logger.action(`[Init] Mapa denso — reintentando spawn con radio ${fallbackRadius}`, null);

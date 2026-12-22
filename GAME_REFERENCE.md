@@ -177,7 +177,7 @@ Los feudos sin ejército se defienden con una milicia (`calcMilitiaPower`, ±15 
   - Conquistar la capital de un reino transfiere todas sus comarcas y feudos.
   - Conquistar la capital de una comarca transfiere la comarca entera.
 - **Comarcas (señoríos):**
-  - Para proclamar hace falta una fortaleza en la capital y entre 50 y 100 feudos contiguos libres (`min_fiefs_required` y `max_fiefs_limit` del rango 2; migración 113). Si el máximo falta, se usa el doble del mínimo.
+  - Para proclamar hace falta una fortaleza terminada en la capital (el edificio militar de nivel 2 de la cultura: Castellum, Ciudadela Púnica, Oppida o Castro) y entre 50 y 100 feudos contiguos libres (`min_fiefs_required` y `max_fiefs_limit` del rango 2; migración 113). Si el máximo falta, se usa el doble del mínimo.
   - La comarca fija su tasa de impuestos (1–15 %).
   - Los feudos fuera de una comarca no pagan impuestos.
 - **Rangos nobiliarios:** se recalculan el día 25 según el número de comarcas (0/3/6/9/14/20). Se sube como mucho un nivel al mes; la degradación es inmediata. Solo afectan a `army_limit` y `fleet_limit` (2/2/2/3/3/4).
@@ -327,10 +327,15 @@ Tratados en `sql/062`. Los pagos se hacen el día 10, de `from` a `to`.
 
 Archivo: `services/AIManagerService.js`. Actúan cada 5 turnos, una acción por ciclo. Usan un proxy LLM o un perfil fijo (agricultor, expansionista o equilibrado).
 
-- Para conquistar, teletransportan su mayor ejército al objetivo y lo devuelven si pierden. Un empate cuenta como victoria.
-- No pagan el coste de reclamar ni respetan cooldowns, la ventana de campaña ni el periodo de gracia.
-- No combaten contra ejércitos.
-- Los expansionistas atacan a humanos sin estar en guerra.
+**Los bots siguen exactamente las mismas reglas que el jugador.** Todas sus acciones pasan por las mismas funciones que usan las rutas HTTP (`services/gameActions.js` y `services/territoryActions.js`); no hay lógica de juego exclusiva de los bots.
+
+- **Nacen** con `initializePlayer`, igual que un jugador (territorio, comarca, ejército, guarnición, personajes y oro inicial). Solo eligen la casilla de la capital, cerca de un jugador (17–33 hexágonos, unos 40–80 km).
+- **Tierra libre:** la colonizan pagando oro (`executeClaim`).
+- **Tierra ajena:** envían su mayor ejército libre con una orden de marcha normal (`executeMoveOrder`). El motor lo mueve turno a turno, gastando estamina, y cuando llega conquistan contra la milicia (`executeFiefConquest`, con cooldown).
+- **Construir:** necesitan un constructor en el feudo. Lo contratan en la capital y lo envían andando (`buyWorker`, `executeWorkerDestination`).
+- **Granjas, fortaleza y comarcas:** `executeFarmUpgrade`, `executeBuildingUpgrade` y `executeProclaimDivision`. El rango lo decide el cálculo mensual, como a todos.
+- **Sus personajes** envejecen, tienen hijos y mueren como los de cualquier jugador.
+- No atacan ejércitos enemigos. Como el jugador, pueden conquistar feudos de humanos sin estar en guerra (la regla de guerra está pendiente para todos).
 
 ---
 
