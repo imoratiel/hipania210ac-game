@@ -1,119 +1,86 @@
 <template>
-  <div class="troops-panel">
-    <div v-if="loading" class="loading-text">Cargando ejércitos...</div>
+  <div class="trp">
+    <div v-if="loading" class="trp-state">Pasando revista a tus ejércitos…</div>
 
-    <div v-else-if="armies.length === 0" class="empty-state">
-      <p>No tienes ejércitos activos.</p>
-      <p class="empty-hint">Ve a la lista de territorios para reclutar tu primera unidad.</p>
+    <div v-else-if="armies.length === 0" class="trp-state">
+      No tienes ejércitos. Recluta tu primera unidad desde un territorio con edificio militar o desde tu capital.
     </div>
 
-    <div v-else class="troops-content">
-      <!-- Summary Row -->
-      <div class="troops-summary" style="grid-template-columns: repeat(6, 1fr)">
-        <div class="summary-card">
-          <div class="card-icon">⚔️</div>
-          <div class="card-content">
-            <span class="card-label">Ejércitos</span>
-            <span class="card-value">{{ fieldArmiesCount }}</span>
-          </div>
+    <template v-else>
+      <!-- ── Ledger ─────────────────────────────────────────── -->
+      <dl class="trp-ledger">
+        <div class="ledger-item">
+          <dt>Ejércitos en campaña</dt>
+          <dd class="ledger-value">{{ fmt(fieldArmiesCount) }}</dd>
+          <dd class="ledger-note">{{ fmt(garrisonCount) }} {{ garrisonCount === 1 ? 'guarnición' : 'guarniciones' }}</dd>
         </div>
-        <div class="summary-card">
-          <div class="card-icon">🏰</div>
-          <div class="card-content">
-            <span class="card-label">Guarniciones</span>
-            <span class="card-value">{{ garrisonCount }}</span>
-          </div>
+        <div class="ledger-item">
+          <dt>Tropas</dt>
+          <dd class="ledger-value">{{ fmt(totalUnits) }}</dd>
         </div>
-        <div class="summary-card">
-          <div class="card-icon">⚔️</div>
-          <div class="card-content">
-            <span class="card-label">Tropas Totales</span>
-            <span class="card-value">{{ totalUnits }}</span>
-          </div>
+        <div class="ledger-item">
+          <dt>Fuerza</dt>
+          <dd class="ledger-value">{{ fmt(totalCombatPower) }}</dd>
+          <dd class="ledger-note">suma del ataque de todas las tropas</dd>
         </div>
-        <div class="summary-card">
-          <div class="card-icon">💪</div>
-          <div class="card-content">
-            <span class="card-label">Poder de Combate</span>
-            <span class="card-value">{{ totalCombatPower }}</span>
-          </div>
+        <div class="ledger-item">
+          <dt>Moral media</dt>
+          <dd class="ledger-value" :class="`lvl-${level(averageMorale, 70, 40)}`">{{ averageMorale }}%</dd>
         </div>
-        <div class="summary-card">
-          <div class="card-icon">😊</div>
-          <div class="card-content">
-            <span class="card-label">Moral Promedio</span>
-            <span class="card-value">{{ averageMorale }}%</span>
-          </div>
+        <div class="ledger-item">
+          <dt>Estamina media</dt>
+          <dd class="ledger-value" :class="`lvl-${level(averageMinStamina, 60, 25)}`">{{ averageMinStamina }}%</dd>
+          <dd class="ledger-note">de la unidad más cansada de cada ejército</dd>
         </div>
-        <div class="summary-card">
-          <div class="card-icon">⚡</div>
-          <div class="card-content">
-            <span class="card-label">Estamina Promedio Global</span>
-            <span class="card-value">{{ averageMinStamina }}%</span>
-          </div>
-        </div>
-      </div>
+      </dl>
 
-      <!-- Armies Table (desktop) -->
-      <div class="troops-table-container">
-        <table class="troops-table">
+      <!-- ── Armies ─────────────────────────────────────────── -->
+      <div class="trp-table-wrap">
+        <table class="trp-table">
           <thead>
             <tr>
-              <th class="th-unit">Nombre</th>
-              <th class="th-quantity">Tropas</th>
-              <th class="th-quantity">Fuerza</th>
-              <th class="th-status">Estado</th>
-              <th class="th-location">Ubicación</th>
-              <th class="th-actions">Acciones</th>
+              <th scope="col">Ejército</th>
+              <th scope="col" class="num">Tropas</th>
+              <th scope="col" class="num">Fuerza</th>
+              <th scope="col">Moral y estamina</th>
+              <th scope="col">Situación</th>
+              <th scope="col"><span class="sr-only">Acciones</span></th>
             </tr>
           </thead>
           <tbody>
-            <tr v-for="army in armies" :key="army.army_id" class="troop-row">
-              <td class="unit-cell">
-                <div class="unit-name">
-                  <span v-if="army.is_garrison" class="garrison-badge" title="Tropas acuarteladas — no pueden moverse">🏰</span>
-                  {{ army.name }}
-                </div>
+            <tr v-for="army in armies" :key="army.army_id" :class="{ 'trp-row-alert': army.enemy_count > 0 }">
+              <td>
+                <button type="button" class="trp-name" @click="openInspect(army)" :title="`Ver detalles de ${army.name}`">{{ army.name }}</button>
+                <span v-if="army.is_garrison" class="trp-kind">Guarnición</span>
               </td>
-              <td class="quantity-cell">
-                <span class="quantity-badge">{{ army.total_troops }}</span>
-              </td>
-              <td class="quantity-cell">
-                <span class="quantity-badge">{{ army.total_combat_power }}</span>
-              </td>
-              <td class="status-cell">
-                <div style="display: flex; flex-direction: column; gap: 5px;">
-                  <div style="display: flex; align-items: center; gap: 6px;">
-                    <span style="display: inline-block; width: 80px; font-size: 10px; color: #9b8f7d; font-weight: 600; text-transform: uppercase;">Moral</span>
-                    <div style="position: relative; flex: 1; height: 14px; background: #1a1a1a; border: 1px solid #444; border-radius: 3px; overflow: hidden;">
-                      <div :style="{ width: army.average_moral + '%', height: '100%', background: getMoraleColor(army.average_moral) }"></div>
-                      <span style="position: absolute; width: 100%; text-align: center; font-size: 9px; top: 1px; color: #fff; font-weight: bold; text-shadow: 1px 1px 2px #000; line-height: 14px;">{{ army.average_moral }}%</span>
-                    </div>
+              <td class="num">{{ fmt(army.total_troops) }}</td>
+              <td class="num">{{ fmt(army.total_combat_power) }}</td>
+              <td>
+                <div class="trp-meters">
+                  <div class="trp-meter" :class="`lvl-${level(army.average_moral, 70, 40)}`">
+                    <span class="trp-meter-label">Moral</span>
+                    <span class="trp-meter-bar"><span :style="{ width: clamp(army.average_moral) + '%' }"></span></span>
+                    <span class="trp-meter-value">{{ army.average_moral }}%</span>
                   </div>
-                  <div style="display: flex; align-items: center; gap: 6px;">
-                    <span style="display: inline-block; width: 80px; font-size: 10px; color: #9b8f7d; font-weight: 600; text-transform: uppercase;">Estamina</span>
-                    <div style="position: relative; flex: 1; height: 14px; background: #1a1a1a; border: 1px solid #444; border-radius: 3px; overflow: hidden;">
-                      <div :style="{ width: (army.min_stamina || 0) + '%', height: '100%', background: getStaminaColor(army.min_stamina || 0) }"></div>
-                      <span style="position: absolute; width: 100%; text-align: center; font-size: 9px; top: 1px; color: #fff; font-weight: bold; text-shadow: 1px 1px 2px #000; line-height: 14px;">{{ army.min_stamina || 0 }}%</span>
-                    </div>
+                  <div class="trp-meter" :class="`lvl-${level(army.min_stamina, 60, 25)}`">
+                    <span class="trp-meter-label">Estamina</span>
+                    <span class="trp-meter-bar"><span :style="{ width: clamp(army.min_stamina) + '%' }"></span></span>
+                    <span class="trp-meter-value">{{ army.min_stamina || 0 }}%</span>
                   </div>
                 </div>
               </td>
-              <td class="location-cell">
-                <div class="location-info">
-                  <div v-if="army.location_name" class="army-name">{{ army.location_name }}</div>
-                  <div class="h3-index">{{ cellToLatLng(army.h3_index).map(v => v.toFixed(3)).join(', ') }} ({{ army.h3_index }})</div>
-                </div>
+              <td>
+                <span class="trp-status" :class="`trp-status-${status(army).key}`">{{ status(army).text }}</span>
+                <span class="trp-place">{{ placeOf(army) }}</span>
               </td>
-              <td class="actions-cell">
-                <div class="action-buttons">
-                  <button class="btn-icon btn-icon-inspect" @click="openInspect(army)" title="Detalles">👁</button>
-                  <button class="btn-icon btn-icon-locate" @click="handleLocate(army)" title="Localizar">🔍</button>
-                  <button v-if="army.destination" class="btn-icon btn-icon-stop" @click="handleStop(army)" :disabled="stoppingArmies.has(army.army_id)" title="Detener movimiento">{{ stoppingArmies.has(army.army_id) ? '⏳' : '⏹' }}</button>
-                  <button v-if="army.enemy_count > 0" class="btn-icon btn-icon-attack" @click="handleAttack(army)" :disabled="attackingArmies.has(army.army_id)" :title="`Atacar (${army.enemy_count} ejército(s) enemigo(s))`">{{ attackingArmies.has(army.army_id) ? '⏳' : '⚔️' }}</button>
-                  <button v-if="army.is_own_fief && (army.h3_index === army.capital_h3 || army.fief_has_military)" class="btn-icon btn-icon-reinforce" :disabled="army.fief_grace_turns > 0" :title="getReinforceTooltip(army)" @click="openReinforce(army)">➕</button>
-                  <button v-if="coLocatedCount(army) > 0 && !army.destination" class="btn-icon btn-icon-transfer" :title="`Unir con ${coLocatedCount(army)} ejército(s) co-ubicado(s)`" @click="openTransfer(army)">🔗</button>
-                  <button v-if="army.is_own_fief" class="btn-icon btn-icon-discharge" title="Licenciar tropas" @click="openDischarge(army)">🏳️</button>
+              <td>
+                <div class="trp-actions">
+                  <button v-for="act in actionsFor(army)" :key="act.key" type="button"
+                    class="trp-act" :class="`trp-act-${act.key}`"
+                    :disabled="act.disabled" :title="act.title" :aria-label="act.title"
+                    @click="act.run()">
+                    <span v-html="iconSvg(act.icon, 18)"></span>
+                  </button>
                 </div>
               </td>
             </tr>
@@ -121,44 +88,32 @@
         </table>
       </div>
 
-      <!-- Army Cards (mobile) -->
-      <div class="army-cards-mobile">
-        <div v-for="army in armies" :key="'card-' + army.army_id" class="army-card">
-          <div class="ac-name">
-            <span v-if="army.is_garrison">🏰</span>
-            {{ army.name }}
+      <!-- ── Mobile cards ───────────────────────────────────── -->
+      <ul class="trp-cards">
+        <li v-for="army in armies" :key="'card-' + army.army_id" class="trp-card" :class="{ 'trp-row-alert': army.enemy_count > 0 }">
+          <div class="trp-card-head">
+            <button type="button" class="trp-name" @click="openInspect(army)">{{ army.name }}</button>
+            <span v-if="army.is_garrison" class="trp-kind">Guarnición</span>
           </div>
-          <div class="ac-stats">
-            <div class="ac-stat">
-              <span class="ac-stat-label">⚔️ Tropas</span>
-              <span class="ac-stat-value">{{ army.total_troops }}</span>
-            </div>
-            <div class="ac-stat">
-              <span class="ac-stat-label">💪 Fuerza</span>
-              <span class="ac-stat-value">{{ army.total_combat_power }}</span>
-            </div>
-            <div class="ac-stat">
-              <span class="ac-stat-label">😊 Moral</span>
-              <span class="ac-stat-value" :style="{ color: getMoraleColor(army.average_moral) }">{{ army.average_moral }}%</span>
-            </div>
-            <div class="ac-stat">
-              <span class="ac-stat-label">⚡ Estamina</span>
-              <span class="ac-stat-value" :style="{ color: getStaminaColor(army.min_stamina || 0) }">{{ army.min_stamina || 0 }}%</span>
-            </div>
+          <span class="trp-status" :class="`trp-status-${status(army).key}`">{{ status(army).text }}</span>
+          <span class="trp-place">{{ placeOf(army) }}</span>
+          <dl class="trp-card-stats">
+            <div><dt>Tropas</dt><dd>{{ fmt(army.total_troops) }}</dd></div>
+            <div><dt>Fuerza</dt><dd>{{ fmt(army.total_combat_power) }}</dd></div>
+            <div><dt>Moral</dt><dd :class="`lvl-${level(army.average_moral, 70, 40)}`">{{ army.average_moral }}%</dd></div>
+            <div><dt>Estamina</dt><dd :class="`lvl-${level(army.min_stamina, 60, 25)}`">{{ army.min_stamina || 0 }}%</dd></div>
+          </dl>
+          <div class="trp-card-actions">
+            <button v-for="act in actionsFor(army)" :key="act.key" type="button"
+              class="trp-act" :class="`trp-act-${act.key}`"
+              :disabled="act.disabled" :title="act.title" :aria-label="act.title"
+              @click="act.run()">
+              <span v-html="iconSvg(act.icon, 18)"></span>
+            </button>
           </div>
-          <div v-if="army.location_name" class="ac-location">📍 {{ army.location_name }}</div>
-          <div class="ac-actions">
-            <button class="btn-icon btn-icon-inspect" @click="openInspect(army)" title="Detalles">👁</button>
-            <button class="btn-icon btn-icon-locate" @click="handleLocate(army)" title="Localizar">🔍</button>
-            <button v-if="army.destination" class="btn-icon btn-icon-stop" @click="handleStop(army)" :disabled="stoppingArmies.has(army.army_id)" title="Detener">{{ stoppingArmies.has(army.army_id) ? '⏳' : '⏹' }}</button>
-            <button v-if="army.enemy_count > 0" class="btn-icon btn-icon-attack" @click="handleAttack(army)" :disabled="attackingArmies.has(army.army_id)" title="Atacar">{{ attackingArmies.has(army.army_id) ? '⏳' : '⚔️' }}</button>
-            <button v-if="army.is_own_fief && (army.h3_index === army.capital_h3 || army.fief_has_military)" class="btn-icon btn-icon-reinforce" :disabled="army.fief_grace_turns > 0" :title="getReinforceTooltip(army)" @click="openReinforce(army)">➕</button>
-            <button v-if="coLocatedCount(army) > 0 && !army.destination" class="btn-icon btn-icon-transfer" :title="`Unir`" @click="openTransfer(army)">🔗</button>
-            <button v-if="army.is_own_fief" class="btn-icon btn-icon-discharge" title="Licenciar" @click="openDischarge(army)">🏳️</button>
-          </div>
-        </div>
-      </div>
-    </div>
+        </li>
+      </ul>
+    </template>
   </div>
 
   <!-- Army Detail Modal (inspect + optional auto-reinforce) -->
@@ -208,6 +163,7 @@ import ArmyDetailModal from './ArmyDetailModal.vue';
 import ArmyTransferPanel from './ArmyTransferPanel.vue';
 import ArmyDischargePanel from './ArmyDischargePanel.vue';
 import CharacterProfileModal from './CharacterProfileModal.vue';
+import { iconSvg } from '../utils/icons.js';
 
 const props = defineProps({
   armies: {
@@ -303,16 +259,63 @@ const averageMinStamina = computed(() => {
   return Math.round(total / props.armies.length);
 });
 
-const getMoraleColor = (morale) => {
-  if (morale >= 70) return '#4f8f7f';
-  if (morale >= 40) return '#ff9800';
-  return '#f44336';
+const fmt = (n) => Number(n ?? 0).toLocaleString('es-ES', { useGrouping: 'always' });
+const clamp = (v) => Math.max(0, Math.min(100, Number(v) || 0));
+
+/** 'good' | 'fair' | 'poor' for a 0–100 value with two thresholds */
+const level = (value, good, fair) => {
+  const v = Number(value) || 0;
+  if (v >= good) return 'good';
+  if (v >= fair) return 'fair';
+  return 'poor';
 };
 
-const getStaminaColor = (stamina) => {
-  if (stamina > 60) return '#4f8f7f';
-  if (stamina >= 25) return '#ff9800';
-  return '#f44336';
+const formatCell = (cell) => {
+  try {
+    const [lat, lng] = cellToLatLng(cell);
+    return `${Math.abs(lat).toFixed(2)}° ${lat >= 0 ? 'N' : 'S'}, ${Math.abs(lng).toFixed(2)}° ${lng >= 0 ? 'E' : 'O'}`;
+  } catch { return ''; }
+};
+const placeOf = (army) => army.location_name || formatCell(army.h3_index);
+
+/** Most relevant situation of an army, in priority order */
+const status = (army) => {
+  if (army.enemy_count > 0) {
+    return { key: 'enemy', text: army.enemy_count === 1 ? 'Enemigo en la casilla' : `${army.enemy_count} enemigos en la casilla` };
+  }
+  if (army.destination)            return { key: 'moving', text: 'En marcha' };
+  if ((army.min_stamina || 0) < 25) return { key: 'tired', text: 'Agotado, descansando' };
+  if (army.is_garrison)            return { key: 'idle', text: 'Acuartelado' };
+  return { key: 'idle', text: 'Acampado' };
+};
+
+/** Actions available for an army, in a stable order */
+const actionsFor = (army) => {
+  const acts = [
+    { key: 'inspect', icon: 'scout',  title: 'Ver detalles', run: () => openInspect(army) },
+    { key: 'locate',  icon: 'locate', title: 'Localizar en el mapa', run: () => handleLocate(army) },
+  ];
+  if (army.destination) {
+    acts.push({ key: 'stop', icon: 'stop', title: stoppingArmies.value.has(army.army_id) ? 'Deteniendo…' : 'Detener la marcha',
+      disabled: stoppingArmies.value.has(army.army_id), run: () => handleStop(army) });
+  }
+  if (army.enemy_count > 0) {
+    acts.push({ key: 'attack', icon: 'attack', title: attackingArmies.value.has(army.army_id) ? 'Atacando…' : 'Atacar al enemigo',
+      disabled: attackingArmies.value.has(army.army_id), run: () => handleAttack(army) });
+  }
+  if (army.is_own_fief && (army.h3_index === army.capital_h3 || army.fief_has_military)) {
+    acts.push({ key: 'reinforce', icon: 'upgrade', title: getReinforceTooltip(army),
+      disabled: army.fief_grace_turns > 0, run: () => openReinforce(army) });
+  }
+  if (coLocatedCount(army) > 0 && !army.destination) {
+    const n = coLocatedCount(army);
+    acts.push({ key: 'merge', icon: 'merge', title: n === 1 ? 'Unir con el ejército de esta casilla' : `Unir con ${n} ejércitos de esta casilla`,
+      run: () => openTransfer(army) });
+  }
+  if (army.is_own_fief) {
+    acts.push({ key: 'discharge', icon: 'leave', title: 'Licenciar tropas', run: () => openDischarge(army) });
+  }
+  return acts;
 };
 
 const handleLocate = (army) => {
@@ -359,581 +362,182 @@ const handleAttack = async (army) => {
 </script>
 
 <style scoped>
-.troops-panel {
+.trp {
   display: flex;
   flex-direction: column;
+  gap: 24px;
   height: 100%;
-  color: #e9dcc4;
-  gap: 25px;
-  padding: 0;
-}
-
-.loading-text {
-  text-align: center;
-  padding: 60px;
-  font-size: 1.5rem;
-  color: #9b8f7d;
-}
-
-.empty-state {
-  text-align: center;
-  padding: 80px 40px;
-  background: rgba(0, 0, 0, 0.3);
-  border: 2px solid rgba(184, 134, 59, 0.3);
-  border-radius: 12px;
-  margin: 40px;
-}
-
-.empty-state p {
-  font-size: 1.3rem;
-  color: #9b8f7d;
-  margin: 15px 0;
-}
-
-.empty-hint {
-  font-size: 1.1rem;
-  font-style: italic;
-  opacity: 0.7;
-}
-
-.troops-content {
-  display: flex;
-  flex-direction: column;
-  height: 100%;
-  gap: 25px;
-}
-
-/* Summary Grid */
-.troops-summary {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
-  gap: 20px;
-  padding: 0 25px;
-}
-
-.summary-card {
-  display: flex;
-  align-items: center;
-  gap: 20px;
-  background: rgba(0, 0, 0, 0.4);
-  border: 2px solid rgba(226, 181, 74, 0.3);
-  border-radius: 12px;
-  padding: 25px;
-  transition: all 0.3s;
-}
-
-.summary-card:hover {
-  border-color: rgba(226, 181, 74, 0.6);
-  background: rgba(0, 0, 0, 0.5);
-  transform: translateY(-2px);
-  box-shadow: 0 6px 12px rgba(0, 0, 0, 0.3);
-}
-
-.card-icon {
-  font-size: 3rem;
-  line-height: 1;
-  opacity: 0.8;
-}
-
-.card-content {
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-  flex: 1;
-}
-
-.card-label {
-  font-size: 0.9rem;
-  color: #9b8f7d;
-  text-transform: uppercase;
-  letter-spacing: 1.2px;
-  font-weight: 500;
-}
-
-.card-value {
-  font-size: 2.5rem;
-  font-weight: bold;
-  color: #e2b54a;
-  font-family: 'Cinzel', serif;
-  line-height: 1;
-}
-
-/* Table Container */
-.troops-table-container {
-  flex: 1;
-  background: rgba(0, 0, 0, 0.3);
-  border: 2px solid rgba(184, 134, 59, 0.3);
-  border-radius: 12px;
-  margin: 0 25px 25px 25px;
-  padding: 20px;
-  overflow: auto;
   min-height: 0;
+  overflow-y: auto;
+  color: var(--bone);
+  font-family: var(--font-text);
 }
 
-.troops-table {
-  width: 100%;
-  border-collapse: collapse;
+.trp-state {
+  padding: 22px 24px;
+  border: 1px dashed var(--umbra-line);
+  border-radius: 4px;
+  color: var(--stone);
+  line-height: 1.5;
+  max-width: 70ch;
 }
 
-.troops-table thead th {
-  position: sticky;
-  top: 0;
-  background: rgba(0, 0, 0, 0.8);
-  color: #e2b54a;
-  padding: 18px 15px;
+.sr-only {
+  position: absolute; width: 1px; height: 1px; overflow: hidden;
+  clip: rect(0 0 0 0); white-space: nowrap;
+}
+
+/* Value levels */
+.lvl-good { --lvl: var(--verdigris-text); color: var(--lvl); }
+.lvl-fair { --lvl: var(--bronze-light); color: var(--lvl); }
+.lvl-poor { --lvl: var(--minium-text); color: var(--lvl); }
+
+/* ── Ledger ───────────────────────────────────────────────── */
+.trp-ledger {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  margin: 0;
+  background: var(--umbra);
+  border: 1px solid var(--umbra-line);
+  border-radius: 4px;
+}
+.ledger-item { display: flex; flex-direction: column; gap: 2px; padding: 16px 20px; min-width: 0; }
+.ledger-item + .ledger-item { border-left: 1px solid var(--umbra-line); }
+.ledger-item dt { font-size: 0.9rem; color: var(--stone); }
+.ledger-item dd { margin: 0; }
+.ledger-value { font-size: 1.5rem; font-weight: 700; line-height: 1.2; font-variant-numeric: tabular-nums; }
+.ledger-note { font-size: 0.85rem; color: var(--stone); }
+
+/* ── Table ────────────────────────────────────────────────── */
+.trp-table-wrap {
+  background: var(--umbra);
+  border: 1px solid var(--umbra-line);
+  border-radius: 4px;
+  overflow-x: auto;
+}
+.trp-table { width: 100%; border-collapse: collapse; }
+.trp-table th {
+  padding: 12px 16px;
   text-align: left;
-  font-size: 1rem;
-  text-transform: uppercase;
-  letter-spacing: 1.5px;
-  border-bottom: 3px solid #b8863b;
-  font-family: 'Cinzel', serif;
-  font-weight: 600;
-  z-index: 10;
-}
-
-.troop-row {
-  background: rgba(0, 0, 0, 0.3);
-  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
-  transition: background 0.2s;
-}
-
-.troop-row:hover {
-  background: rgba(184, 134, 59, 0.15);
-}
-
-.troops-table td {
-  padding: 18px 15px;
-  font-size: 1rem;
-  vertical-align: middle;
-}
-
-/* Unit Column */
-.unit-cell {
-  font-weight: 600;
-  color: #e2b54a;
-}
-
-.unit-name {
-  font-size: 1.2rem;
-  font-family: 'Cinzel', serif;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-.garrison-badge {
-  font-size: 1rem;
-  line-height: 1;
-}
-
-/* Quantity Column */
-.quantity-cell {
-  text-align: center;
-}
-
-.quantity-badge {
-  background: rgba(226, 181, 74, 0.2);
-  border: 2px solid #e2b54a;
-  padding: 8px 20px;
-  border-radius: 16px;
-  font-weight: bold;
-  color: #e2b54a;
-  font-size: 1.1rem;
-  display: inline-block;
-}
-
-/* Stats Column */
-.stats-cell {
+  font-size: 0.88rem;
+  font-weight: 500;
+  color: var(--stone);
+  border-bottom: 1px solid var(--umbra-line);
   white-space: nowrap;
 }
-
-.stats-grid {
-  display: flex;
-  gap: 12px;
+.trp-table td {
+  padding: 12px 16px;
+  vertical-align: middle;
+  border-bottom: 1px solid rgba(90, 72, 56, 0.45);
 }
+.trp-table tbody tr:last-child td { border-bottom: 0; }
+.trp-table tbody tr:hover { background: rgba(58, 46, 36, 0.45); }
+.trp-table .num { text-align: right; font-variant-numeric: tabular-nums; font-weight: 700; }
 
-.stat-item {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  background: rgba(0, 0, 0, 0.4);
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  border-radius: 6px;
-  padding: 8px 12px;
-}
+/* Enemy on the same cell: left edge in minium */
+.trp-table tr.trp-row-alert td:first-child { box-shadow: inset 3px 0 0 var(--minium); }
 
-.stat-icon {
-  font-size: 1.1rem;
-}
-
-.stat-value {
+.trp-name {
+  display: block;
+  padding: 0;
+  background: none;
+  border: 0;
+  font-family: var(--font-display);
   font-size: 1rem;
   font-weight: 600;
-  color: #e9dcc4;
+  color: var(--bone);
+  text-align: left;
+  cursor: pointer;
 }
+.trp-name:hover { color: var(--bronze-light); }
+.trp-kind { font-size: 0.85rem; color: var(--stone); }
 
-/* Status Column */
-.status-cell {
-  min-width: 250px;
-}
-
-.status-bars {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-
-.status-item {
-  display: flex;
+/* Meters */
+.trp-meters { display: flex; flex-direction: column; gap: 6px; min-width: 200px; }
+.trp-meter {
+  display: grid;
+  grid-template-columns: 64px 1fr 40px;
   align-items: center;
-  gap: 10px;
-}
-
-.status-label {
+  gap: 8px;
   font-size: 0.85rem;
-  color: #9b8f7d;
-  min-width: 62px;
-  font-weight: 600;
-  text-transform: uppercase;
 }
-
-.progress-bar {
-  position: relative;
-  flex: 1;
-  height: 24px;
-  background: rgba(0, 0, 0, 0.6);
-  border-radius: 6px;
-  border: 1px solid rgba(255, 255, 255, 0.15);
+.trp-meter-label { color: var(--stone); }
+.trp-meter-bar {
+  height: 6px;
+  border-radius: 3px;
+  background: var(--umbra-deep);
   overflow: hidden;
 }
+.trp-meter-bar > span { display: block; height: 100%; border-radius: 3px; background: var(--lvl, var(--stone)); }
+.trp-meter-value { color: var(--lvl); text-align: right; font-weight: 700; font-variant-numeric: tabular-nums; }
 
-.progress-fill {
-  position: absolute;
-  left: 0;
-  top: 0;
-  height: 100%;
-  transition: width 0.3s;
-}
+/* Situation */
+.trp-status { display: block; font-size: 0.92rem; color: var(--bone); }
+.trp-status-enemy  { color: var(--minium-text); font-weight: 700; }
+.trp-status-moving { color: var(--bronze-light); }
+.trp-status-tired  { color: var(--minium-text); }
+.trp-place { display: block; font-size: 0.85rem; color: var(--stone); }
 
-.progress-fill.morale {
-  background: linear-gradient(90deg, #4f8f7f, #8bc34a);
-}
-
-.progress-fill.morale.low {
-  background: linear-gradient(90deg, #f44336, #ff5722);
-}
-
-.progress-fill.morale.medium {
-  background: linear-gradient(90deg, #ff9800, #ffc107);
-}
-
-.progress-fill.morale.high {
-  background: linear-gradient(90deg, #4f8f7f, #8bc34a);
-}
-
-.progress-fill.stamina {
-  background: linear-gradient(90deg, #4f8f7f, #8bc34a);
-}
-
-.progress-fill.stamina.low {
-  background: linear-gradient(90deg, #f44336, #ff5722);
-}
-
-.progress-fill.stamina.medium {
-  background: linear-gradient(90deg, #ff9800, #ffc107);
-}
-
-.progress-fill.stamina.high {
-  background: linear-gradient(90deg, #4f8f7f, #8bc34a);
-}
-
-.progress-text {
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  transform: translate(-50%, -50%);
-  font-size: 0.8rem;
-  font-weight: bold;
-  color: white;
-  text-shadow: 1px 1px 3px rgba(0, 0, 0, 0.9);
-}
-
-/* Location Column */
-.location-cell {
-  min-width: 220px;
-}
-
-.location-info {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.army-name {
-  font-weight: 600;
-  color: #e2b54a;
-  font-size: 1.1rem;
-  font-family: 'Cinzel', serif;
-}
-
-.h3-index {
-  font-size: 0.85rem;
-  color: #9b8f7d;
-  font-family: monospace;
-  opacity: 0.8;
-}
-
-.rest-level {
-  font-size: 0.85rem;
-  padding: 4px 10px;
-  border-radius: 4px;
-  display: inline-block;
-  font-weight: 600;
-}
-
-.rest-level.rested {
-  color: #4f8f7f;
-  background: rgba(79, 143, 127, 0.2);
-  border: 1px solid rgba(79, 143, 127, 0.4);
-}
-
-.rest-level.tired {
-  color: #ff9800;
-  background: rgba(255, 152, 0, 0.2);
-  border: 1px solid rgba(255, 152, 0, 0.4);
-}
-
-.rest-level.exhausted {
-  color: #f44336;
-  background: rgba(244, 67, 54, 0.2);
-  border: 1px solid rgba(244, 67, 54, 0.4);
-}
-
-/* Actions Column */
-.actions-cell {
-  text-align: center;
-  white-space: nowrap;
-}
-
-.action-buttons {
-  display: flex;
-  gap: 5px;
-  justify-content: center;
-  align-items: center;
-}
-
-.btn-icon {
-  width: 32px;
-  height: 32px;
-  border-radius: 6px;
-  cursor: pointer;
-  font-size: 0.95rem;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  transition: all 0.2s;
+/* Actions */
+.trp-actions, .trp-card-actions { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; }
+.trp-act {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
   padding: 0;
   background: transparent;
-  flex-shrink: 0;
+  border: 1px solid var(--umbra-line);
+  border-radius: 3px;
+  color: var(--bronze-light);
+  cursor: pointer;
+  transition: border-color 0.15s, background 0.15s;
+}
+.trp-act > span { display: inline-flex; color: var(--act, var(--bronze-light)); }
+.trp-act:disabled > span { color: var(--stone); }
+.trp-act:hover:not(:disabled) { border-color: var(--bronze); background: var(--umbra-light); }
+.trp-act:disabled { color: var(--stone); opacity: 0.5; cursor: not-allowed; }
+.trp-act-attack { --act: var(--minium-text); color: var(--minium-text); border-color: var(--minium); }
+.trp-act-attack:hover:not(:disabled) { background: rgba(179, 57, 43, 0.15); border-color: var(--minium-text); }
+.trp-act-discharge { --act: var(--stone); }
+
+/* ── Mobile cards ─────────────────────────────────────────── */
+.trp-cards { display: none; list-style: none; margin: 0; padding: 0; }
+
+@media (max-width: 980px) {
+  .trp-ledger { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .ledger-item + .ledger-item { border-left: 0; }
+  .ledger-item { border-bottom: 1px solid var(--umbra-line); }
+  .ledger-item:last-child { border-bottom: 0; }
 }
 
-.btn-icon-inspect {
-  border: 1px solid #4b7bbf;
-  color: #7eb3f5;
-}
-.btn-icon-inspect:hover {
-  background: rgba(75, 123, 191, 0.25);
-  border-color: #7eb3f5;
-}
-
-.btn-icon-locate {
-  border: 1px solid #b8863b;
-  color: #b8863b;
-}
-.btn-icon-locate:hover {
-  background: rgba(184, 134, 59, 0.2);
-  border-color: #e2b54a;
-  color: #e2b54a;
-}
-
-.btn-icon-stop {
-  border: 1px solid #e53935;
-  color: #e53935;
-}
-.btn-icon-stop:hover:not(:disabled) {
-  background: #e53935;
-  color: #fff;
-}
-.btn-icon-stop:disabled {
-  opacity: 0.4;
-  cursor: not-allowed;
-}
-
-.btn-icon-attack {
-  border: 1px solid #e53935;
-  color: #e53935;
-  animation: pulse-border 1.5s infinite;
-}
-.btn-icon-attack:hover:not(:disabled) {
-  background: #e53935;
-  color: #fff;
-  animation: none;
-}
-.btn-icon-attack:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
-  animation: none;
-}
-
-@keyframes pulse-border {
-  0%, 100% { border-color: #e53935; box-shadow: none; }
-  50%       { border-color: #e07a63; box-shadow: 0 0 6px rgba(229, 57, 53, 0.5); }
-}
-
-.btn-icon-reinforce {
-  border: 1px solid #2d6a2d;
-  color: #7cc0ac;
-}
-.btn-icon-reinforce:hover:not(:disabled) {
-  background: rgba(74, 222, 128, 0.2);
-  border-color: #7cc0ac;
-}
-.btn-icon-reinforce:disabled {
-  opacity: 0.35;
-  cursor: not-allowed;
-  border-color: #444;
-  color: #555;
-}
-.btn-icon-transfer {
-  border: 1px solid #4a3f6b;
-  color: #c8b8f0;
-}
-.btn-icon-transfer:hover {
-  background: rgba(200, 184, 240, 0.2);
-  border-color: #c8b8f0;
-}
-.btn-icon-discharge {
-  border: 1px solid #6b4a2a;
-  color: #d4a870;
-}
-.btn-icon-discharge:hover {
-  background: rgba(212, 168, 112, 0.2);
-  border-color: #d4b870;
-}
-
-/* ── Mobile army cards ────────────────────────────────────────────── */
-.army-cards-mobile {
-  display: none;
-}
-
-@media (max-width: 600px) {
-  .troops-panel {
-    gap: 12px;
-  }
-
-  .troops-content {
-    gap: 12px;
-  }
-
-  .troops-table-container {
-    display: none;
-  }
-
-  .troops-summary {
-    grid-template-columns: repeat(2, 1fr) !important;
-    padding: 0 8px;
-    gap: 6px;
-  }
-
-  .summary-card {
-    padding: 8px;
-    gap: 6px;
-    border-radius: 8px;
-  }
-
-  .card-icon {
-    font-size: 1.3rem;
-  }
-
-  .card-label {
-    font-size: 0.6rem;
-    letter-spacing: 0.5px;
-  }
-
-  .card-value {
-    font-size: 1.2rem;
-  }
-
-  .army-cards-mobile {
+@media (max-width: 768px) {
+  .trp { overflow-y: visible; height: auto; gap: 16px; }
+  .trp-ledger { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .ledger-item { padding: 12px 14px; }
+  .ledger-value { font-size: 1.2rem; }
+  .trp-table-wrap { display: none; }
+  .trp-cards { display: flex; flex-direction: column; gap: 10px; }
+  .trp-card {
     display: flex;
     flex-direction: column;
-    gap: 8px;
-    padding: 0 8px 16px;
+    gap: 4px;
+    padding: 14px;
+    background: var(--umbra);
+    border: 1px solid var(--umbra-line);
+    border-radius: 4px;
   }
-
-  .army-card {
-    background: rgba(0, 0, 0, 0.45);
-    border: 1px solid rgba(184, 134, 59, 0.4);
-    border-radius: 10px;
-    padding: 10px 12px;
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-  }
-
-  .ac-name {
-    font-family: 'Cinzel', serif;
-    font-size: 0.95rem;
-    font-weight: 700;
-    color: #e2b54a;
-    display: flex;
-    align-items: center;
-    gap: 6px;
-  }
-
-  .ac-stats {
+  .trp-card.trp-row-alert { border-left: 3px solid var(--minium); }
+  .trp-card-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+  .trp-card-stats {
     display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 5px;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 8px;
+    margin: 10px 0;
   }
-
-  .ac-stat {
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-    background: rgba(255, 255, 255, 0.04);
-    border-radius: 6px;
-    padding: 5px 8px;
-  }
-
-  .ac-stat-label {
-    font-size: 0.62rem;
-    color: #9b8f7d;
-    text-transform: uppercase;
-    letter-spacing: 0.5px;
-  }
-
-  .ac-stat-value {
-    font-size: 0.95rem;
-    font-weight: 700;
-    color: #e9dcc4;
-  }
-
-  .ac-location {
-    font-size: 0.75rem;
-    color: #9b8f7d;
-  }
-
-  .ac-actions {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 5px;
-  }
-
-  .ac-actions .btn-icon {
-    width: 36px;
-    height: 36px;
-    font-size: 1rem;
-    border-radius: 7px;
-  }
+  .trp-card-stats dt { font-size: 0.8rem; color: var(--stone); }
+  .trp-card-stats dd { margin: 0; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .trp-card-actions { justify-content: flex-start; }
+  .trp-act { width: 40px; height: 40px; }
 }
 </style>

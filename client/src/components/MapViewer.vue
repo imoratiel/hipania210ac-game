@@ -383,168 +383,124 @@
         <!-- Troops Panel - MOVED TO FULLSCREEN OVERLAY -->
 
         <!-- Market Panel -->
-        <div v-if="activePanel === 'market'" class="mkt-panel">
+        <div v-if="activePanel === 'market'" class="mkt">
 
-          <!-- ── Barra de recursos ──────────────────────────────────────── -->
-          <div class="mkt-resource-bar">
-            <div class="mkt-resource">
-              <span class="mkt-res-icon">💰</span>
-              <span class="mkt-res-value">{{ Number(playerGold).toLocaleString('es-ES') }}</span>
-              <span class="mkt-res-label">Oro</span>
+          <dl class="mkt-ledger">
+            <div class="mkt-ledger-item">
+              <dt>Tesoro</dt>
+              <dd class="mkt-gold">{{ fmtNum(playerGold) }}</dd>
             </div>
-            <div class="mkt-res-divider"></div>
-            <div class="mkt-resource">
-              <span class="mkt-res-icon">🌾</span>
-              <span class="mkt-res-value">{{ marketFood ? Number(marketFood.current_reserve).toLocaleString('es-ES') : '—' }}</span>
-              <span class="mkt-res-label">Reserva</span>
+            <div class="mkt-ledger-item">
+              <dt>Comida a la venta</dt>
+              <dd>{{ marketFood ? fmtNum(marketFood.current_reserve) : '—' }}</dd>
             </div>
-          </div>
+          </dl>
 
-          <!-- ── Pestañas ───────────────────────────────────────────────── -->
-          <div class="mkt-tabs">
-            <button :class="['mkt-tab', { active: marketTab === 'trade' }]" @click="marketTab = 'trade'">
-              🛒 Comercio
-            </button>
-            <button :class="['mkt-tab', { active: marketTab === 'workers' }]" @click="marketTab = 'workers'">
-              👷 Trabajadores
+          <div class="mkt-tabs" role="tablist" aria-label="Secciones del mercado">
+            <button type="button" role="tab" :aria-selected="marketTab === 'trade'"
+              :class="['mkt-tab', { active: marketTab === 'trade' }]" @click="marketTab = 'trade'">Comercio</button>
+            <button type="button" role="tab" :aria-selected="marketTab === 'workers'"
+              :class="['mkt-tab', { active: marketTab === 'workers' }]" @click="marketTab = 'workers'">
+              Trabajadores <span class="mkt-count">{{ myWorkers.length }}</span>
             </button>
           </div>
 
-          <!-- ══════════════ PESTAÑA COMERCIO ══════════════ -->
-          <div v-if="marketTab === 'trade'" class="mkt-content">
+          <!-- ══════════════ COMERCIO ══════════════ -->
+          <div v-if="marketTab === 'trade'" class="mkt-body" role="tabpanel">
 
-            <!-- Precios de referencia + reserva -->
-            <div class="mkt-section-header" style="margin-bottom:2px">
-              <div class="mkt-section-label" style="margin:0">Precios actuales</div>
-              <button class="mkt-icon-btn" @click="loadMarketPrices" :disabled="marketLoading">{{ marketLoading ? '⏳' : '🔄' }}</button>
-            </div>
-            <div v-if="marketFood" class="mkt-price-bar">
-              <div class="mkt-price-pill mkt-price-pill-buy">
-                <span class="mkt-price-pill-label">Compra</span>
-                <span class="mkt-price-pill-value">{{ marketFood.buy_price }} 💰/u</span>
-              </div>
-              <div class="mkt-price-pill mkt-price-pill-sell">
-                <span class="mkt-price-pill-label">Venta</span>
-                <span class="mkt-price-pill-value">{{ marketFood.sell_price }} 💰/u</span>
-              </div>
-              <div class="mkt-reserve-chip">
-                🌾 {{ Number(marketFood.current_reserve).toLocaleString('es-ES') }} u
-              </div>
-            </div>
+            <section class="mkt-block">
+              <header class="mkt-block-head">
+                <h4>Precio de la comida</h4>
+                <button type="button" class="mkt-icon-btn" @click="loadMarketPrices" :disabled="marketLoading"
+                  :title="marketLoading ? 'Actualizando…' : 'Actualizar precios'" aria-label="Actualizar precios">
+                  <span v-html="uiIcon('refresh', 16)" :class="{ 'mkt-spin': marketLoading }"></span>
+                </button>
+              </header>
+              <dl v-if="marketFood" class="mkt-prices">
+                <div>
+                  <dt>Compras a</dt>
+                  <dd><span class="mkt-gold">{{ fmtNum(marketFood.buy_price) }}</span> <small>de oro por unidad</small></dd>
+                </div>
+                <div>
+                  <dt>Vendes a</dt>
+                  <dd><span class="mkt-gold">{{ fmtNum(marketFood.sell_price) }}</span> <small>de oro por unidad</small></dd>
+                </div>
+              </dl>
+              <p v-else class="mkt-empty">{{ marketLoading ? 'Consultando precios…' : 'No hay precios disponibles.' }}</p>
+            </section>
 
-            <!-- Pastillas de mercados/capital -->
-            <div class="mkt-section-label" style="margin-top:14px">Mis mercados</div>
-            <div v-if="marketLocations.length === 0" class="mkt-empty">
-              Construye un Mercado para comerciar.
-            </div>
-            <div v-else class="mkt-location-grid">
-              <button
-                v-for="loc in marketLocations"
-                :key="loc.h3_index"
-                :class="['mkt-loc-pill', {
-                  'mkt-loc-pill--capital': loc.is_capital,
-                  'mkt-loc-pill--ruined':  !loc.is_capital && (loc.conservation ?? 100) === 0,
-                  'mkt-loc-pill--damaged': !loc.is_capital && (loc.conservation ?? 100) > 0 && (loc.conservation ?? 100) <= 20,
-                }]"
-                :disabled="!loc.is_capital && (loc.conservation ?? 100) <= 20"
-                @click="openTradePanel(loc)"
-              >
-                <span class="mkt-loc-icon">{{ loc.is_capital ? '👑' : ((loc.conservation ?? 100) === 0 ? '🏚️' : '🏪') }}</span>
-                <div class="mkt-loc-info">
-                  <span class="mkt-loc-name">{{ loc.location_name }}</span>
-                  <span v-if="!loc.is_capital" class="mkt-loc-cons" :class="{ 'mkt-loc-cons--low': (loc.conservation ?? 100) <= 20 }">
-                    {{ (loc.conservation ?? 100) === 0 ? '🏚️ En Ruinas' : (loc.conservation ?? 100) <= 20 ? '⚠️ Inactivo' : `🔧 ${loc.conservation ?? 100}%` }}
+            <section class="mkt-block">
+              <header class="mkt-block-head"><h4>Tus mercados</h4></header>
+              <p v-if="marketLocations.length === 0" class="mkt-empty">
+                Construye un mercado en uno de tus territorios para comerciar desde allí.
+              </p>
+              <ul v-else class="mkt-places">
+                <li v-for="loc in marketLocations" :key="loc.h3_index">
+                  <button type="button"
+                    :class="['mkt-place', {
+                      'mkt-place--capital': loc.is_capital,
+                      'mkt-place--off': !loc.is_capital && (loc.conservation ?? 100) <= 20,
+                    }]"
+                    :disabled="!loc.is_capital && (loc.conservation ?? 100) <= 20"
+                    @click="openTradePanel(loc)"
+                  >
+                    <span class="mkt-place-icon" v-html="uiIcon(loc.is_capital ? 'realm' : 'market', 20)"></span>
+                    <span class="mkt-place-text">
+                      <span class="mkt-place-name">{{ loc.location_name }}</span>
+                      <span class="mkt-place-state">{{ marketPlaceState(loc) }}</span>
+                    </span>
+                    <span class="mkt-place-go" v-html="uiIcon('chevron', 16)"></span>
+                  </button>
+                </li>
+              </ul>
+            </section>
+
+          </div>
+
+          <!-- ══════════════ TRABAJADORES ══════════════ -->
+          <div v-if="marketTab === 'workers'" class="mkt-body" role="tabpanel">
+            <section class="mkt-block">
+              <header class="mkt-block-head">
+                <h4>Tus trabajadores</h4>
+                <button type="button" class="mkt-icon-btn" @click="fetchMyWorkers" :disabled="loadingWorkers"
+                  :title="loadingWorkers ? 'Actualizando…' : 'Actualizar lista'" aria-label="Actualizar lista de trabajadores">
+                  <span v-html="uiIcon('refresh', 16)" :class="{ 'mkt-spin': loadingWorkers }"></span>
+                </button>
+              </header>
+
+              <p v-if="loadingWorkers" class="mkt-empty">Buscando a tus trabajadores…</p>
+              <p v-else-if="myWorkers.length === 0" class="mkt-empty">
+                No tienes trabajadores. Contrátalos en cualquiera de tus mercados.
+              </p>
+              <ul v-else class="mkt-workers">
+                <li v-for="worker in myWorkers" :key="worker.id"
+                  :class="['mkt-worker', { 'mkt-worker--moving': !!worker.destination_h3 }]">
+                  <span class="mkt-worker-icon" v-html="uiIcon('worker', 20)"></span>
+                  <span class="mkt-worker-text">
+                    <span class="mkt-worker-name">{{ capFirst(worker.type_name) }}</span>
+                    <span class="mkt-worker-place">{{ worker.location_name || worker.terrain_type || 'Territorio sin nombre' }}</span>
+                    <span v-if="worker.destination_h3" class="mkt-worker-route">
+                      En camino a {{ worker.destination_name || 'su destino' }}
+                    </span>
                   </span>
-                  <span v-else class="mkt-loc-cons">Capital</span>
-                </div>
-                <span class="mkt-loc-arrow">›</span>
-              </button>
-            </div>
-
-            <!-- Acceso a recursos — DESHABILITADO: piedra ya no disponible en el mercado -->
-            <!-- <div class="mkt-section-label" style="margin-top:18px">Acceso a Recursos</div>
-            <div v-if="marketAccessResources.length === 0" class="mkt-empty">Cargando…</div>
-            <div v-for="res in marketAccessResources" :key="res.id" class="mkt-access-card">
-              <div class="mkt-access-icon-wrap">⛏️</div>
-              <div class="mkt-access-body">
-                <span class="mkt-access-name">{{ res.display_name }}</span>
-                <span class="mkt-access-desc">{{ res.description }}</span>
-                <span v-if="myAccessMap[res.id]" class="mkt-access-active-badge">
-                  ✅ Próximo pago: {{ formatAccessExpiry() }}
-                </span>
-              </div>
-              <div class="mkt-access-action">
-                <span class="mkt-access-cost">{{ Number(res.access_cost_monthly).toLocaleString('es-ES') }} 💰/mes</span>
-                <button
-                  v-if="!myAccessMap[res.id]"
-                  class="mkt-unlock-btn"
-                  :disabled="marketTxLoading"
-                  @click="marketBuyAccess(res)"
-                >Adquirir</button>
-                <template v-else>
-                  <button class="mkt-unlock-btn mkt-unlock-active" disabled>Activo</button>
-                  <button class="mkt-cancel-btn" :disabled="marketTxLoading" @click="marketCancelAccess(res)">Cancelar</button>
-                </template>
-              </div>
-            </div> -->
-
-          </div>
-
-          <!-- ══════════════ PESTAÑA TRABAJADORES ══════════════ -->
-          <div v-if="marketTab === 'workers'" class="mkt-content">
-
-            <div class="mkt-section-header">
-              <div class="mkt-section-label" style="margin:0">
-                Tus Trabajadores
-                <span class="mkt-worker-badge">{{ myWorkers.length }}</span>
-              </div>
-              <button class="mkt-icon-btn" @click="fetchMyWorkers" :disabled="loadingWorkers">
-                {{ loadingWorkers ? '⏳' : '🔄' }}
-              </button>
-            </div>
-
-            <div v-if="loadingWorkers" class="mkt-empty">Cargando…</div>
-            <div v-else-if="myWorkers.length === 0" class="mkt-empty">No tienes trabajadores contratados.</div>
-            <div v-else class="mkt-worker-list">
-              <div
-                v-for="worker in myWorkers"
-                :key="worker.id"
-                :class="['mkt-worker-card', { 'mkt-worker-card--moving': !!worker.destination_h3 }]"
-              >
-                <!-- Banner "En ruta" visible cuando el trabajador se está moviendo -->
-                <div v-if="worker.destination_h3" class="mkt-enroute-banner">
-                  <span class="mkt-enroute-dot"></span>
-                  En ruta → {{ worker.destination_name || worker.destination_h3.slice(-6) }}
-                </div>
-
-                <div class="mkt-wc-row">
-                <div class="mkt-wc-left">
-                  <span class="mkt-wc-icon">{{ workerTypeIcon(worker.type_name) }}</span>
-                  <div class="mkt-wc-info">
-                    <span class="mkt-wc-name">{{ worker.type_name }}</span>
-                    <span class="mkt-wc-loc">📍 {{ worker.location_name || worker.terrain_type || worker.h3_index.slice(-6) }}</span>
-                  </div>
-                </div>
-                <div class="mkt-wc-actions">
-                  <button
-                    v-if="['Río','Agua'].includes(worker.terrain_type)"
-                    class="mkt-wc-btn mkt-wc-btn-build"
-                    @click="buildBridgeFromPanel(worker.h3_index)"
-                  ><img src="/icons/bridge.png" style="width:16px;height:16px;display:block;" draggable="false"></button>
-                  <button
-                    v-else
-                    class="mkt-wc-btn mkt-wc-btn-build"
-                    @click="buildModalOpenedFromWorker = true; activePanel = null; openBuildModal(worker.h3_index)"
-                  >🏛️</button>
-                  <button
-                    class="mkt-wc-btn mkt-wc-btn-move"
-                    @click="startWorkerMoveFromPanel(worker.id, worker.h3_index)"
-                  >➡️</button>
-                </div>
-                </div>
-              </div>
-            </div>
-
+                  <span class="mkt-worker-actions">
+                    <button v-if="['Río','Agua'].includes(worker.terrain_type)" type="button" class="mkt-act"
+                      title="Construir un puente aquí" aria-label="Construir un puente aquí"
+                      @click="buildBridgeFromPanel(worker.h3_index)">
+                      <img src="/icons/bridge.png" alt="" width="18" height="18" draggable="false">
+                    </button>
+                    <button v-else type="button" class="mkt-act" title="Construir aquí" aria-label="Construir aquí"
+                      @click="buildModalOpenedFromWorker = true; activePanel = null; openBuildModal(worker.h3_index)">
+                      <span v-html="uiIcon('build', 18)"></span>
+                    </button>
+                    <button type="button" class="mkt-act" title="Mover a otra casilla" aria-label="Mover a otra casilla"
+                      @click="startWorkerMoveFromPanel(worker.id, worker.h3_index)">
+                      <span v-html="uiIcon('move', 18)"></span>
+                    </button>
+                  </span>
+                </li>
+              </ul>
+            </section>
           </div>
 
         </div>
@@ -1056,7 +1012,7 @@
       <div class="overlay-container">
         <!-- Header -->
         <div class="overlay-header">
-          <h1 class="overlay-title">⚔️ Panel de Tropas</h1>
+          <h1 class="overlay-title">Tropas</h1>
           <button class="overlay-close" @click="closeOverlay" title="Cerrar">✕</button>
         </div>
 
@@ -1368,119 +1324,92 @@
   </div>
 
   <!-- ── Panel flotante de compra/venta ─────────────────────────────────── -->
-  <transition name="tp-slide">
-    <div v-if="showTradePanel" class="trade-panel-overlay" @click.self="showTradePanel = false">
-      <div class="trade-panel">
+  <transition name="trd-fade">
+    <div v-if="showTradePanel" class="trd-overlay" @click.self="showTradePanel = false" @keydown.esc="showTradePanel = false">
+      <div class="trd" role="dialog" aria-modal="true" aria-labelledby="trd-title">
 
-        <!-- Header -->
-        <div class="tp-header">
-          <span class="tp-header-icon">{{ tradePanel?.is_capital ? '👑' : '🏪' }}</span>
-          <div class="tp-header-info">
-            <span class="tp-title">{{ tradePanel?.location_name }}</span>
-            <span class="tp-subtitle">{{ tradePanel?.is_capital ? 'Capital' : `Mercado · ${tradePanel?.conservation ?? 100}%` }}</span>
+        <header class="trd-head">
+          <span class="trd-seal" v-html="uiIcon(tradePanel?.is_capital ? 'realm' : 'market', 22)"></span>
+          <div class="trd-head-text">
+            <h2 id="trd-title" class="trd-title">{{ tradePanel?.location_name }}</h2>
+            <span class="trd-sub">{{ tradePanel?.is_capital ? 'Mercado de la capital' : `Mercado, conservación ${tradePanel?.conservation ?? 100}%` }}</span>
           </div>
-          <button class="tp-close" @click="showTradePanel = false">✕</button>
-        </div>
+          <button type="button" class="trd-close" @click="showTradePanel = false" aria-label="Cerrar" v-html="uiIcon('close', 18)"></button>
+        </header>
 
-        <!-- Prices -->
-        <div v-if="marketFood" class="tp-price-row">
-          <div class="tp-price-pill tp-price-pill--buy">
-            <span class="tp-price-label">Compra</span>
-            <span class="tp-price-value">{{ marketFood.buy_price }} 💰/u</span>
-          </div>
-          <div class="tp-price-pill tp-price-pill--sell">
-            <span class="tp-price-label">Venta</span>
-            <span class="tp-price-value">{{ marketFood.sell_price }} 💰/u</span>
-          </div>
-          <div class="tp-reserve-chip">🌾 {{ Number(marketFood.current_reserve).toLocaleString('es-ES') }}</div>
-        </div>
-        <div v-else class="tp-loading">{{ marketLoading ? 'Cargando precios…' : 'Sin datos de precios' }}</div>
+        <div class="trd-body">
+          <section class="trd-deal">
+            <dl v-if="marketFood" class="trd-prices">
+              <div><dt>Compra</dt><dd><span class="mkt-gold">{{ fmtNum(marketFood.buy_price) }}</span> oro/u</dd></div>
+              <div><dt>Venta</dt><dd><span class="mkt-gold">{{ fmtNum(marketFood.sell_price) }}</span> oro/u</dd></div>
+              <div><dt>A la venta</dt><dd>{{ fmtNum(marketFood.current_reserve) }}</dd></div>
+            </dl>
+            <p v-else class="mkt-empty">{{ marketLoading ? 'Consultando precios…' : 'No hay precios disponibles.' }}</p>
 
-        <!-- Quantity -->
-        <div class="tp-qty-row">
-          <button class="tp-qty-btn" @click="marketFoodAmount = Math.max(1, (marketFoodAmount || 0) - 100)">−</button>
-          <input type="number" v-model.number="marketFoodAmount" min="1" class="tp-qty-input" />
-          <button class="tp-qty-btn" @click="marketFoodAmount = (marketFoodAmount || 0) + 100">+</button>
-        </div>
-
-        <!-- Total preview -->
-        <div v-if="marketFood && marketFoodAmount" class="tp-totals">
-          <span>Compra: <strong>{{ Math.ceil(marketFood.buy_price * marketFoodAmount).toLocaleString('es-ES') }} 💰</strong></span>
-          <span>Venta: <strong>{{ Math.floor(marketFood.sell_price * marketFoodAmount).toLocaleString('es-ES') }} 💰</strong></span>
-        </div>
-
-        <!-- Actions -->
-        <div class="tp-action-row">
-          <button
-            class="tp-action-btn tp-btn-buy"
-            :disabled="!marketFood || !marketFoodAmount || marketTxLoading"
-            @click="marketBuyFood"
-          >🛒 Comprar</button>
-          <button
-            class="tp-action-btn tp-btn-sell"
-            :disabled="!marketFood || !marketFoodAmount || marketTxLoading"
-            @click="marketSellFood"
-          >💰 Vender</button>
-        </div>
-
-        <!-- Nota oferta/demanda -->
-        <p class="tp-market-note">Los precios fluctúan según la reserva global: suben cuando la comida escasea y bajan cuando abunda. Para comprar es necesario que otros jugadores hayan vendido previamente.</p>
-
-        <!-- Bonificaciones del mercado -->
-        <div class="tp-market-bonuses">
-          <div class="tp-bonus-title">⚖️ Bonificaciones del Mercado</div>
-          <template v-if="tradePanel?.gives_tax_bonus">
-            <div class="tp-bonus-row">
-              <span class="tp-bonus-icon">💰</span>
-              <span><strong>+15% recaudación fiscal</strong> — la comarca genera un 15% extra en la recaudación mensual (no sale de las reservas del feudo).</span>
+            <label class="trd-qty-label" for="trd-qty">Cantidad de comida</label>
+            <div class="trd-qty">
+              <button type="button" class="trd-step" aria-label="Quitar 100"
+                @click="marketFoodAmount = Math.max(1, (marketFoodAmount || 0) - 100)">−100</button>
+              <input id="trd-qty" type="number" v-model.number="marketFoodAmount" min="1" class="trd-qty-input" />
+              <button type="button" class="trd-step" aria-label="Añadir 100"
+                @click="marketFoodAmount = (marketFoodAmount || 0) + 100">+100</button>
             </div>
-            <div class="tp-bonus-row">
-              <span class="tp-bonus-icon">🌾</span>
-              <span><strong>+3% producción en cosecha</strong> (+15% en comarcas hambrunas) — incentiva la producción local en cada cosecha.</span>
-            </div>
-          </template>
-          <template v-else>
-            <div class="tp-bonus-row tp-bonus-row--foreign">
-              <span class="tp-bonus-icon">🏛️</span>
-              <span>Este mercado es de <strong>cultura extranjera</strong>: permite comprar y vender recursos y contratar trabajadores, pero <strong>no aplica el bono del 15%</strong> a la recaudación ni a las cosechas.</span>
-            </div>
-          </template>
-        </div>
 
-        <!-- Workers at this location -->
-        <div class="tp-workers-section">
-          <div class="tp-section-label">Trabajadores aquí ({{ (tradePanel?.workers || []).length }})</div>
-          <div v-if="(tradePanel?.workers || []).length === 0" class="tp-workers-empty">Ningún trabajador en esta ubicación.</div>
-          <div v-else class="tp-workers-list">
-            <div v-for="w in (tradePanel?.workers || [])" :key="w.id" class="tp-worker-row">
-              <span class="tp-worker-icon">{{ workerTypeIcon(w.type_name) }}</span>
-              <span class="tp-worker-name">{{ w.type_name }}</span>
-              <span v-if="w.destination_h3" class="tp-worker-enroute">→ {{ w.destination_name || w.destination_h3.slice(-6) }}</span>
-              <span v-else class="tp-worker-idle">En espera</span>
+            <div class="trd-actions">
+              <button type="button" class="trd-btn trd-btn-primary"
+                :disabled="!marketFood || !marketFoodAmount || marketTxLoading" @click="marketBuyFood">
+                <span>Comprar</span>
+                <small v-if="marketFood && marketFoodAmount">pagas <span class="mkt-gold">{{ fmtNum(Math.ceil(marketFood.buy_price * marketFoodAmount)) }}</span> de oro</small>
+              </button>
+              <button type="button" class="trd-btn"
+                :disabled="!marketFood || !marketFoodAmount || marketTxLoading" @click="marketSellFood">
+                <span>Vender</span>
+                <small v-if="marketFood && marketFoodAmount">recibes <span class="mkt-gold">{{ fmtNum(Math.floor(marketFood.sell_price * marketFoodAmount)) }}</span> de oro</small>
+              </button>
             </div>
-          </div>
-        </div>
 
-        <!-- Hire worker -->
-        <div class="tp-hire-section">
-          <div class="tp-section-label">Contratar Trabajador</div>
-          <div class="tp-wt-grid">
-            <button
-              v-for="t in workerTypes"
-              :key="t.id"
-              :class="['tp-wt-btn', { active: marketHireTypeId === t.id }]"
-              @click="marketHireTypeId = t.id"
-            >
-              <span class="tp-wt-icon">{{ workerTypeIcon(t.name) }}</span>
-              <span class="tp-wt-name">{{ t.name }}</span>
-              <span class="tp-wt-cost">{{ Number(t.cost).toLocaleString('es-ES') }} 💰</span>
+            <p class="trd-note">El precio depende de la comida a la venta: sube cuando escasea y baja cuando abunda. Solo puedes comprar lo que otros jugadores hayan vendido antes.</p>
+          </section>
+
+          <section class="trd-section">
+            <h3>Ventajas de este mercado</h3>
+            <ul v-if="tradePanel?.gives_tax_bonus" class="trd-bonuses">
+              <li><strong>+15% de recaudación</strong> en la comarca cada mes, sin tocar las reservas del territorio.</li>
+              <li><strong>+3% de cosecha</strong>, o +15% si la comarca pasa hambre.</li>
+            </ul>
+            <p v-else class="trd-foreign">
+              Es un mercado de cultura extranjera: puedes comerciar y contratar trabajadores, pero no da los bonos de recaudación ni de cosecha.
+            </p>
+          </section>
+
+          <section class="trd-section">
+            <h3>Trabajadores aquí <span class="mkt-count">{{ (tradePanel?.workers || []).length }}</span></h3>
+            <p v-if="(tradePanel?.workers || []).length === 0" class="mkt-empty mkt-empty--left">Ninguno en este territorio.</p>
+            <ul v-else class="trd-workers">
+              <li v-for="w in (tradePanel?.workers || [])" :key="w.id">
+                <span>{{ capFirst(w.type_name) }}</span>
+                <span v-if="w.destination_h3" class="trd-worker-route">En camino a {{ w.destination_name || 'su destino' }}</span>
+                <span v-else class="trd-worker-idle">Esperando órdenes</span>
+              </li>
+            </ul>
+          </section>
+
+          <section class="trd-section">
+            <h3>Contratar un trabajador</h3>
+            <div class="trd-hire" role="radiogroup" aria-label="Tipo de trabajador">
+              <button v-for="t in workerTypes" :key="t.id" type="button" role="radio"
+                :aria-checked="marketHireTypeId === t.id"
+                :class="['trd-hire-opt', { active: marketHireTypeId === t.id }]"
+                @click="marketHireTypeId = t.id">
+                <span class="trd-hire-name">{{ capFirst(t.name) }}</span>
+                <span class="trd-hire-cost"><span class="mkt-gold">{{ fmtNum(t.cost) }}</span> de oro</span>
+              </button>
+            </div>
+            <button type="button" class="trd-btn trd-btn-primary trd-btn-wide" :disabled="!marketHireTypeId"
+              @click="buyWorkerFromMarketPanel(tradePanel.h3_index, marketHireTypeId)">
+              {{ marketHireTypeId ? `Contratar ${capFirst(workerTypes.find(t => t.id === marketHireTypeId)?.name || 'trabajador').toLowerCase()}` : 'Elige un tipo de trabajador' }}
             </button>
-          </div>
-          <button
-            class="tp-action-btn tp-btn-hire"
-            :disabled="!marketHireTypeId"
-            @click="buyWorkerFromMarketPanel(tradePanel.h3_index, marketHireTypeId)"
-          >⛏️ Contratar</button>
+          </section>
         </div>
 
       </div>
@@ -1786,9 +1715,14 @@ const marketHireTypeId = ref(null);
 const marketHireH3 = ref(null);
 const workerHireLocations = ref([]);
 
-const workerTypeIcon = (name) => {
-  const icons = { constructor: '⛏️', farmer: '🌾', miner: '⛰️', lumberjack: '🪵', merchant: '🛒' };
-  return icons[name?.toLowerCase()] ?? '👷';
+const fmtNum = (n) => Number(n ?? 0).toLocaleString('es-ES', { useGrouping: 'always' });
+const capFirst = (s) => (s ? s.charAt(0).toUpperCase() + s.slice(1) : '');
+const marketPlaceState = (loc) => {
+  if (loc.is_capital) return 'Capital';
+  const c = loc.conservation ?? 100;
+  if (c === 0) return 'En ruinas';
+  if (c <= 20) return `Cerrado: conservación ${c}%`;
+  return `Conservación ${c}%`;
 };
 const marketFoodAmount = ref(100);
 const marketFoodH3      = ref('');
@@ -2107,8 +2041,8 @@ const panelTitle = computed(() => {
   const titles = {
     economy: '💰 Economía',
     layers: '🗺️ Capas del Mapa',
-    troops: '⚔️ Tropas',
-    market: '⚖️ Mercado',
+    troops: 'Tropas',
+    market: 'Mercado',
     kingdom: '🏰 Imperium',
     messages: '📜 Mensajes',
     notifications: '🔔 Notificaciones',
@@ -8735,534 +8669,158 @@ onBeforeUnmount(() => {
   padding: 40px 20px;
 }
 
-/* ── Market Panel ── */
-/* ═══════════════════════════════════════════════════════
-   PANEL MERCADO — Rediseño con estilo medieval cálido
-   ═══════════════════════════════════════════════════════ */
-
-.mkt-panel {
+/* ── Market Panel (side panel, Tabula aenea) ── */
+.mkt {
   display: flex;
   flex-direction: column;
-  gap: 0;
-  padding: 0;
-  overflow-y: auto;
-  height: 100%;
-  background: linear-gradient(180deg, #1c1208 0%, #160e05 100%);
+  gap: 18px;
+  font-family: var(--font-text);
+  color: var(--bone);
 }
+.mkt-gold { color: var(--gold); font-weight: 700; font-variant-numeric: tabular-nums; }
 
-/* ── Barra de recursos ── */
-.mkt-resource-bar {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0;
-  padding: 10px 16px;
-  background: rgba(0,0,0,0.35);
-  border-bottom: 1px solid rgba(184, 134, 59,0.2);
+.mkt-ledger {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  margin: 0;
+  background: var(--umbra);
+  border: 1px solid var(--umbra-line);
+  border-radius: 4px;
 }
-.mkt-resource {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  flex: 1;
-  justify-content: center;
-}
-.mkt-res-icon  { font-size: 18px; }
-.mkt-res-value { font-size: 14px; font-weight: 700; color: #e2b54a; }
-.mkt-res-label { font-size: 10px; color: #a89060; text-transform: uppercase; letter-spacing: 0.5px; }
-.mkt-res-divider {
-  width: 1px;
-  height: 28px;
-  background: rgba(184, 134, 59,0.25);
-  margin: 0 4px;
-}
+.mkt-ledger-item { padding: 12px 16px; }
+.mkt-ledger-item + .mkt-ledger-item { border-left: 1px solid var(--umbra-line); }
+.mkt-ledger-item dt { font-size: 0.88rem; color: var(--stone); }
+.mkt-ledger-item dd { margin: 2px 0 0; font-size: 1.35rem; font-weight: 700; font-variant-numeric: tabular-nums; }
 
-/* ── Tabs ── */
-.mkt-tabs {
-  display: flex;
-  gap: 0;
-  padding: 10px 12px 0;
-  border-bottom: 1px solid rgba(184, 134, 59,0.15);
-}
+.mkt-tabs { display: flex; border-bottom: 1px solid var(--umbra-line); }
 .mkt-tab {
-  flex: 1;
-  padding: 7px 4px;
-  background: transparent;
-  border: none;
-  border-bottom: 2px solid transparent;
-  color: #7a6040;
-  font-size: 12px;
-  font-weight: 600;
-  cursor: pointer;
-  transition: color 0.15s, border-color 0.15s;
-  letter-spacing: 0.3px;
-}
-.mkt-tab:hover { color: #b8863b; }
-.mkt-tab.active {
-  color: #e2b54a;
-  border-bottom-color: #b8863b;
-}
-
-/* ── Content area ── */
-.mkt-content {
-  display: flex;
-  flex-direction: column;
+  display: inline-flex;
+  align-items: center;
   gap: 8px;
-  padding: 14px 12px;
-  overflow-y: auto;
+  padding: 10px 14px;
+  margin-bottom: -1px;
+  background: none;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  font-family: var(--font-text);
+  font-size: 1rem;
+  color: var(--stone);
+  cursor: pointer;
 }
-
-/* ── Section label ── */
-.mkt-section-label {
-  font-size: 10px;
-  font-weight: 700;
-  letter-spacing: 0.8px;
-  text-transform: uppercase;
-  color: #b8863b;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin-bottom: 2px;
-}
-.mkt-section-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-}
-.mkt-worker-badge {
-  background: rgba(184, 134, 59,0.2);
-  color: #b8863b;
-  font-size: 10px;
-  padding: 1px 6px;
+.mkt-tab:hover { color: var(--bone); }
+.mkt-tab.active { color: var(--bone); border-bottom-color: var(--bronze); font-weight: 700; }
+.mkt-count {
+  display: inline-block;
+  min-width: 22px;
+  padding: 0 6px;
   border-radius: 10px;
-  margin-left: 4px;
+  background: var(--umbra-light);
+  font-size: 0.8rem;
+  font-weight: 700;
+  line-height: 20px;
+  text-align: center;
+  color: var(--stone);
 }
 
-/* ── Commodity card ── */
-.mkt-commodity-card {
-  background: rgba(255,255,255,0.04);
-  border: 1px solid rgba(184, 134, 59,0.25);
-  border-radius: 8px;
-  padding: 12px;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-.mkt-commodity-header {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-.mkt-commodity-icon-wrap {
-  font-size: 26px;
-  width: 40px;
-  height: 40px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: rgba(184, 134, 59,0.12);
-  border-radius: 8px;
-  border: 1px solid rgba(184, 134, 59,0.25);
-  flex-shrink: 0;
-}
-.mkt-commodity-meta {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-.mkt-commodity-name  { font-size: 14px; font-weight: 700; color: #e9dcc4; }
-.mkt-commodity-stock { font-size: 11px; color: #7a6040; }
+.mkt-body { display: flex; flex-direction: column; gap: 22px; }
+.mkt-block { display: flex; flex-direction: column; gap: 10px; }
+.mkt-block-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.mkt-block-head h4 { margin: 0; font-family: var(--font-text); font-size: 1rem; font-weight: 700; color: var(--bone); }
 
 .mkt-icon-btn {
-  background: none;
-  border: none;
-  cursor: pointer;
-  font-size: 14px;
-  padding: 4px;
-  opacity: 0.6;
-  border-radius: 4px;
-  transition: opacity 0.15s;
-}
-.mkt-icon-btn:hover { opacity: 1; }
-.mkt-icon-btn:disabled { opacity: 0.3; cursor: not-allowed; }
-
-/* ── Price pills ── */
-.mkt-price-row {
-  display: flex;
-  gap: 8px;
-}
-.mkt-price-pill {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  padding: 6px 8px;
-  border-radius: 6px;
-  gap: 2px;
-}
-.mkt-price-pill-buy  { background: rgba(224, 122, 99,0.1); border: 1px solid rgba(224, 122, 99,0.3); }
-.mkt-price-pill-sell { background: rgba(134,239,172,0.1); border: 1px solid rgba(134,239,172,0.3); }
-.mkt-price-pill-label { font-size: 10px; color: #7a6040; text-transform: uppercase; letter-spacing: 0.4px; }
-.mkt-price-pill-buy  .mkt-price-pill-value { color: #e07a63; font-size: 13px; font-weight: 700; }
-.mkt-price-pill-sell .mkt-price-pill-value { color: #7cc0ac; font-size: 13px; font-weight: 700; }
-
-/* ── Quantity row ── */
-.mkt-qty-row {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-.mkt-qty-btn {
+  display: grid;
+  place-items: center;
   width: 32px;
   height: 32px;
-  border: 1px solid rgba(184, 134, 59,0.4);
-  background: rgba(184, 134, 59,0.1);
-  color: #e2b54a;
-  border-radius: 6px;
-  font-size: 18px;
-  line-height: 1;
+  padding: 0;
+  background: none;
+  border: 1px solid transparent;
+  border-radius: 3px;
+  color: var(--bronze-light);
   cursor: pointer;
-  transition: background 0.15s;
-  flex-shrink: 0;
+}
+.mkt-icon-btn:hover:not(:disabled) { border-color: var(--umbra-line); background: var(--umbra-light); }
+.mkt-icon-btn:disabled { color: var(--stone); cursor: progress; }
+.mkt-icon-btn > span, .mkt-act > span, .trd-btn > span { display: inline-flex; color: inherit; }
+.mkt-spin { display: inline-flex; animation: mkt-spin 1s linear infinite; }
+@keyframes mkt-spin { to { transform: rotate(360deg); } }
+
+.mkt-prices { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 0; }
+.mkt-prices > div {
+  padding: 10px 14px;
+  background: var(--umbra);
+  border: 1px solid var(--umbra-line);
+  border-radius: 4px;
+}
+.mkt-prices dt { font-size: 0.88rem; color: var(--stone); }
+.mkt-prices dd { margin: 2px 0 0; }
+.mkt-prices .mkt-gold { font-size: 1.3rem; }
+.mkt-prices small { display: block; font-size: 0.8rem; color: var(--stone); }
+
+.mkt-empty { margin: 0; padding: 14px 16px; border: 1px dashed var(--umbra-line); border-radius: 4px; color: var(--stone); line-height: 1.45; }
+.mkt-empty--left { padding: 8px 12px; }
+
+/* Market places */
+.mkt-places, .mkt-workers { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.mkt-place {
   display: flex;
   align-items: center;
-  justify-content: center;
-}
-.mkt-qty-btn:hover { background: rgba(184, 134, 59,0.22); }
-.mkt-qty-input {
-  flex: 1;
-  padding: 6px 10px;
-  background: rgba(0,0,0,0.4);
-  border: 1px solid rgba(184, 134, 59,0.35);
-  border-radius: 6px;
-  color: #e2b54a;
-  font-size: 14px;
-  font-weight: 700;
-  text-align: center;
-  min-width: 0;
-}
-.mkt-qty-input:focus { outline: none; border-color: #b8863b; }
-.mkt-qty-input::-webkit-inner-spin-button,
-.mkt-qty-input::-webkit-outer-spin-button { opacity: 0.4; }
-
-/* ── Totals preview ── */
-.mkt-totals {
-  display: flex;
-  justify-content: space-between;
-  font-size: 11px;
-  color: #7a6040;
-  padding: 0 2px;
-}
-.mkt-totals strong { color: #e2b54a; }
-
-/* ── Select ── */
-.mkt-select {
+  gap: 12px;
   width: 100%;
-  padding: 7px 10px;
-  background: rgba(0,0,0,0.4);
-  border: 1px solid rgba(184, 134, 59,0.3);
-  border-radius: 6px;
-  color: #e9dcc4;
-  font-size: 12px;
+  padding: 10px 12px;
+  background: var(--umbra);
+  border: 1px solid var(--umbra-line);
+  border-left: 3px solid var(--verdigris);
+  border-radius: 4px;
+  font-family: var(--font-text);
+  color: var(--bone);
+  text-align: left;
   cursor: pointer;
+  transition: border-color 0.15s, background 0.15s;
 }
-.mkt-select:focus { outline: none; border-color: #b8863b; }
+.mkt-place:hover:not(:disabled) { background: var(--umbra-light); border-color: var(--bronze); border-left-color: var(--verdigris); }
+.mkt-place:disabled { cursor: not-allowed; border-left-color: var(--umbra-line); }
+.mkt-place-icon { display: inline-flex; color: var(--verdigris-text); flex-shrink: 0; }
+.mkt-place--off .mkt-place-icon { color: var(--stone); }
+.mkt-place-text { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+.mkt-place-name { font-family: var(--font-display); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mkt-place-state { font-size: 0.85rem; color: var(--stone); }
+.mkt-place--off .mkt-place-name { color: var(--stone); }
+.mkt-place--off .mkt-place-state { color: var(--minium-text); }
+.mkt-place-go { display: inline-flex; color: var(--bronze-light); flex-shrink: 0; }
+.mkt-place:disabled .mkt-place-go { visibility: hidden; }
 
-/* ── Action buttons ── */
-.mkt-action-row {
+/* Workers */
+.mkt-worker {
   display: flex;
-  gap: 8px;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  background: var(--umbra);
+  border: 1px solid var(--umbra-line);
+  border-radius: 4px;
 }
-.mkt-action-btn {
-  flex: 1;
-  padding: 8px 10px;
-  border: none;
-  border-radius: 6px;
-  font-size: 12px;
-  font-weight: 700;
-  cursor: pointer;
-  transition: opacity 0.15s, transform 0.1s;
-  letter-spacing: 0.2px;
-}
-.mkt-action-btn:disabled { opacity: 0.35; cursor: not-allowed; }
-.mkt-action-btn:not(:disabled):hover { opacity: 0.88; transform: translateY(-1px); }
-.mkt-action-btn:not(:disabled):active { transform: translateY(0); }
-
-.mkt-btn-buy  { background: linear-gradient(135deg, #15803d, #166534); color: #dcfce7; }
-.mkt-btn-sell { background: linear-gradient(135deg, #b45309, #92400e); color: #fef3c7; }
-.mkt-btn-hire { background: linear-gradient(135deg, #7c3aed, #5b21b6); color: #ede9fe; margin-top: 4px; }
-
-/* ── Acceso a recursos ── */
-.mkt-access-card {
-  display: flex;
-  align-items: flex-start;
-  gap: 10px;
-  padding: 10px;
-  background: rgba(255,255,255,0.04);
-  border: 1px solid rgba(184, 134, 59,0.2);
-  border-radius: 8px;
-}
-.mkt-access-icon-wrap {
-  font-size: 22px;
+.mkt-worker-icon { display: inline-flex; color: var(--stone); flex-shrink: 0; }
+.mkt-worker--moving .mkt-worker-icon { color: var(--bronze-light); }
+.mkt-worker-text { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+.mkt-worker-name { font-weight: 700; }
+.mkt-worker-place { font-size: 0.85rem; color: var(--stone); }
+.mkt-worker-route { font-size: 0.85rem; color: var(--bronze-light); }
+.mkt-worker-actions { display: flex; gap: 6px; flex-shrink: 0; }
+.mkt-act {
+  display: grid;
+  place-items: center;
   width: 36px;
   height: 36px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: rgba(184, 134, 59,0.1);
-  border-radius: 6px;
-  flex-shrink: 0;
-}
-.mkt-access-body {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-}
-.mkt-access-name  { font-size: 13px; font-weight: 700; color: #e9dcc4; }
-.mkt-access-desc  { font-size: 11px; color: #7a6040; line-height: 1.35; }
-.mkt-access-active-badge { font-size: 11px; color: #7cc0ac; margin-top: 2px; }
-
-.mkt-access-action {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 6px;
-  flex-shrink: 0;
-}
-.mkt-access-cost { font-size: 11px; color: #e2b54a; font-weight: 600; white-space: nowrap; }
-.mkt-unlock-btn {
-  padding: 5px 10px;
-  background: linear-gradient(135deg, #d97706, #b45309);
-  border: none;
-  border-radius: 5px;
-  color: #fef3c7;
-  font-size: 11px;
-  font-weight: 700;
-  cursor: pointer;
-  transition: opacity 0.15s;
-  white-space: nowrap;
-}
-.mkt-unlock-btn:disabled { opacity: 0.4; cursor: not-allowed; }
-.mkt-unlock-btn:not(:disabled):hover { opacity: 0.85; }
-.mkt-unlock-active {
-  background: linear-gradient(135deg, #15803d, #166534);
-  color: #dcfce7;
-}
-.mkt-cancel-btn {
-  padding: 5px 10px;
+  padding: 0;
   background: transparent;
-  border: 1px solid rgba(224, 122, 99,0.5);
-  border-radius: 5px;
-  color: #e07a63;
-  font-size: 11px;
-  font-weight: 700;
+  border: 1px solid var(--umbra-line);
+  border-radius: 3px;
+  color: var(--bronze-light);
   cursor: pointer;
-  transition: background 0.15s;
-  white-space: nowrap;
 }
-.mkt-cancel-btn:hover:not(:disabled) { background: rgba(224, 122, 99,0.1); }
-.mkt-cancel-btn:disabled { opacity: 0.4; cursor: not-allowed; }
-
-/* ── Tipo trabajador grid ── */
-.mkt-worker-type-grid {
-  display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  gap: 6px;
-}
-.mkt-wt-btn {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 3px;
-  padding: 8px 6px;
-  background: rgba(0,0,0,0.3);
-  border: 1px solid rgba(184, 134, 59,0.25);
-  border-radius: 7px;
-  color: #e9dcc4;
-  cursor: pointer;
-  transition: background 0.15s, border-color 0.15s;
-}
-.mkt-wt-btn:hover { background: rgba(184, 134, 59,0.12); border-color: rgba(184, 134, 59,0.5); }
-.mkt-wt-btn.active {
-  background: rgba(184, 134, 59,0.2);
-  border-color: #b8863b;
-  box-shadow: 0 0 0 1px rgba(184, 134, 59,0.3);
-}
-.mkt-wt-icon { font-size: 20px; }
-.mkt-wt-name { font-size: 11px; font-weight: 600; text-transform: capitalize; }
-.mkt-wt-cost { font-size: 10px; color: #7a6040; }
-
-/* ── Mis Trabajadores ── */
-.mkt-worker-list {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-.mkt-worker-card {
-  display: flex;
-  flex-direction: column;
-  gap: 0;
-  padding: 8px 10px;
-  background: rgba(255,255,255,0.04);
-  border: 1px solid rgba(184, 134, 59,0.18);
-  border-radius: 7px;
-  transition: border-color 0.2s, background 0.2s;
-}
-.mkt-wc-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-}
-.mkt-wc-row .mkt-wc-left {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  flex: 1;
-  min-width: 0;
-}
-.mkt-wc-left {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex: 1;
-  min-width: 0;
-}
-.mkt-wc-icon { font-size: 20px; flex-shrink: 0; }
-.mkt-wc-info {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-}
-.mkt-wc-name   { font-size: 12px; font-weight: 600; color: #e9dcc4; }
-.mkt-wc-loc    { font-size: 10px; color: #7a6040; }
-.mkt-wc-enroute { font-size: 10px; color: #34d399; }
-
-.mkt-wc-actions { display: flex; gap: 4px; flex-shrink: 0; }
-.mkt-wc-btn {
-  width: 30px;
-  height: 30px;
-  border: none;
-  border-radius: 5px;
-  font-size: 14px;
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  transition: opacity 0.15s;
-}
-.mkt-wc-btn:hover { opacity: 0.8; }
-.mkt-wc-btn-build { background: #22c55e; }
-.mkt-wc-btn-move  { background: #f59e0b; }
-
-.mkt-worker-card--moving {
-  border-color: rgba(52, 211, 153, 0.45);
-  background: rgba(52, 211, 153, 0.05);
-}
-
-.mkt-enroute-banner {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  padding: 4px 8px;
-  background: rgba(52, 211, 153, 0.12);
-  border: 1px solid rgba(52, 211, 153, 0.3);
-  border-radius: 5px;
-  font-size: 11px;
-  font-weight: 700;
-  color: #34d399;
-  letter-spacing: 0.2px;
-  margin-bottom: 6px;
-}
-
-@keyframes mkt-pulse {
-  0%, 100% { opacity: 1; transform: scale(1); }
-  50%       { opacity: 0.4; transform: scale(0.7); }
-}
-.mkt-enroute-dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: #34d399;
-  flex-shrink: 0;
-  animation: mkt-pulse 1.4s ease-in-out infinite;
-}
-
-/* ── Location pills grid ── */
-.mkt-location-grid {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-.mkt-loc-pill {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 8px 12px;
-  background: rgba(255,255,255,0.04);
-  border: 1px solid rgba(184, 134, 59,0.25);
-  border-radius: 8px;
-  cursor: pointer;
-  transition: background 0.15s, border-color 0.15s;
-  text-align: left;
-  width: 100%;
-}
-.mkt-loc-pill:hover:not(:disabled) { background: rgba(184, 134, 59,0.1); border-color: rgba(184, 134, 59,0.5); }
-.mkt-loc-pill:disabled { opacity: 0.5; cursor: not-allowed; }
-.mkt-loc-pill--capital { border-color: rgba(226, 181, 74,0.4); }
-.mkt-loc-pill--capital:hover:not(:disabled) { background: rgba(226, 181, 74,0.08); border-color: rgba(226, 181, 74,0.6); }
-.mkt-loc-pill--damaged { border-color: rgba(224, 122, 99,0.3); }
-.mkt-loc-pill--ruined  { border-color: rgba(107,114,128,0.4); opacity: 0.6; }
-.mkt-loc-icon { font-size: 18px; flex-shrink: 0; }
-.mkt-loc-info { flex: 1; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.mkt-loc-name { font-size: 13px; font-weight: 600; color: #e9dcc4; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.mkt-loc-cons { font-size: 10px; color: #7a6040; }
-.mkt-loc-cons--low { color: #e07a63; }
-.mkt-loc-arrow { font-size: 16px; color: #7a6040; flex-shrink: 0; }
-
-/* ── Price bar (in sidebar Commerce tab) ── */
-.mkt-price-bar {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-.mkt-reserve-chip {
-  padding: 4px 8px;
-  background: rgba(226, 181, 74,0.1);
-  border: 1px solid rgba(226, 181, 74,0.25);
-  border-radius: 6px;
-  font-size: 11px;
-  color: #e2b54a;
-  white-space: nowrap;
-  flex-shrink: 0;
-}
-
-/* ── Misc ── */
-.mkt-empty {
-  text-align: center;
-  color: #7a6040;
-  font-size: 12px;
-  padding: 16px 8px;
-}
-.mkt-hint {
-  font-size: 10px;
-  color: #7a6040;
-  margin: 0;
-  padding: 0 2px;
-}
-.mkt-market-note {
-  font-size: 10px;
-  color: #7a6040;
-  line-height: 1.45;
-  margin: 6px 0 0;
-  padding: 6px 8px;
-  background: rgba(184, 134, 59,0.06);
-  border-left: 2px solid rgba(184, 134, 59,0.3);
-  border-radius: 0 4px 4px 0;
-}
+.mkt-act:hover { border-color: var(--bronze); background: var(--umbra-light); }
+.mkt-act img { display: block; }
 
 .btn-refresh-workers {
   background: none;
@@ -9275,206 +8833,174 @@ onBeforeUnmount(() => {
 }
 .btn-refresh-workers:hover { opacity: 1; }
 
-/* ═══════════════════════════════════════════════════════════
-   PANEL FLOTANTE DE COMPRA/VENTA (trade-panel)
-   ═══════════════════════════════════════════════════════════ */
-.trade-panel-overlay {
+/* ── Trade dialog (buy / sell / hire) ── */
+.trd-overlay {
   position: fixed;
   inset: 0;
-  background: rgba(0,0,0,0.6);
   z-index: 3000;
   display: flex;
   align-items: center;
   justify-content: center;
   padding: 16px;
+  background: rgba(20, 15, 11, 0.7);
 }
-.trade-panel {
-  background: linear-gradient(180deg, #1c1208 0%, #160e05 100%);
-  border: 1px solid rgba(184, 134, 59,0.45);
-  border-radius: 12px;
-  width: 100%;
-  max-width: 380px;
-  box-shadow: 0 24px 64px rgba(0,0,0,0.75);
-  overflow: hidden;
+.trd {
   display: flex;
   flex-direction: column;
+  width: 100%;
+  max-width: 440px;
+  max-height: calc(100vh - 32px);
+  background: var(--umbra);
+  border: 1px solid var(--umbra-line);
+  border-top: 3px solid var(--verdigris);
+  border-radius: 4px;
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.6);
+  font-family: var(--font-text);
+  color: var(--bone);
+  overflow: hidden;
 }
-
-/* Header */
-.tp-header {
+.trd-head {
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 14px 16px;
-  background: rgba(0,0,0,0.35);
-  border-bottom: 1px solid rgba(184, 134, 59,0.2);
+  gap: 12px;
+  padding: 16px 18px;
+  border-bottom: 1px solid var(--umbra-line);
 }
-.tp-header-icon { font-size: 22px; flex-shrink: 0; }
-.tp-header-info { flex: 1; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.tp-title  { font-size: 15px; font-weight: 700; color: #e9dcc4; }
-.tp-subtitle { font-size: 11px; color: #7a6040; }
-.tp-close {
-  background: none; border: none; color: #7a6040; font-size: 16px;
-  cursor: pointer; padding: 4px; border-radius: 4px; transition: color 0.15s; flex-shrink: 0;
-}
-.tp-close:hover { color: #e2b54a; }
-
-/* Price row */
-.tp-price-row {
-  display: flex; align-items: center; gap: 6px;
-  padding: 12px 16px;
-}
-.tp-price-pill {
-  flex: 1; display: flex; flex-direction: column; align-items: center;
-  padding: 6px 8px; border-radius: 6px; gap: 2px;
-}
-.tp-price-pill--buy  { background: rgba(224, 122, 99,0.1); border: 1px solid rgba(224, 122, 99,0.3); }
-.tp-price-pill--sell { background: rgba(134,239,172,0.1); border: 1px solid rgba(134,239,172,0.3); }
-.tp-price-label { font-size: 10px; color: #7a6040; text-transform: uppercase; letter-spacing: 0.4px; }
-.tp-price-pill--buy  .tp-price-value { color: #e07a63; font-size: 13px; font-weight: 700; }
-.tp-price-pill--sell .tp-price-value { color: #7cc0ac; font-size: 13px; font-weight: 700; }
-.tp-reserve-chip {
-  padding: 4px 8px; background: rgba(226, 181, 74,0.1);
-  border: 1px solid rgba(226, 181, 74,0.25); border-radius: 6px;
-  font-size: 11px; color: #e2b54a; white-space: nowrap; flex-shrink: 0;
-}
-.tp-loading { padding: 12px 16px; font-size: 12px; color: #7a6040; }
-
-/* Quantity */
-.tp-qty-row {
-  display: flex; align-items: center; gap: 6px; padding: 0 16px;
-}
-.tp-qty-btn {
-  width: 34px; height: 34px; border: 1px solid rgba(184, 134, 59,0.4);
-  background: rgba(184, 134, 59,0.1); color: #e2b54a; border-radius: 6px;
-  font-size: 20px; cursor: pointer; transition: background 0.15s;
-  display: flex; align-items: center; justify-content: center; flex-shrink: 0;
-}
-.tp-qty-btn:hover { background: rgba(184, 134, 59,0.22); }
-.tp-qty-input {
-  flex: 1; padding: 7px 10px; background: rgba(0,0,0,0.4);
-  border: 1px solid rgba(184, 134, 59,0.35); border-radius: 6px;
-  color: #e2b54a; font-size: 15px; font-weight: 700; text-align: center; min-width: 0;
-}
-.tp-qty-input:focus { outline: none; border-color: #b8863b; }
-
-/* Totals */
-.tp-totals {
-  display: flex; justify-content: space-between;
-  font-size: 11px; color: #7a6040; padding: 6px 18px 0;
-}
-.tp-totals strong { color: #e2b54a; }
-
-/* Action row */
-.tp-action-row {
-  display: flex; gap: 8px; padding: 12px 16px;
-}
-.tp-action-btn {
-  flex: 1; padding: 9px 10px; border: none; border-radius: 7px;
-  font-size: 13px; font-weight: 700; cursor: pointer;
-  transition: opacity 0.15s, transform 0.1s;
-}
-.tp-action-btn:disabled { opacity: 0.35; cursor: not-allowed; }
-.tp-action-btn:not(:disabled):hover { opacity: 0.88; transform: translateY(-1px); }
-.tp-action-btn:not(:disabled):active { transform: translateY(0); }
-.tp-btn-buy  { background: linear-gradient(135deg, #15803d, #166534); color: #dcfce7; }
-.tp-btn-sell { background: linear-gradient(135deg, #b45309, #92400e); color: #fef3c7; }
-
-/* Workers section */
-.tp-workers-section {
-  padding: 12px 16px;
-  border-top: 1px solid rgba(184, 134, 59,0.15);
-}
-.tp-section-label {
-  font-size: 10px; font-weight: 700; letter-spacing: 0.8px;
-  text-transform: uppercase; color: #b8863b; margin-bottom: 8px;
-}
-.tp-workers-empty { font-size: 11px; color: #7a6040; text-align: center; padding: 6px 0; }
-.tp-workers-list  { display: flex; flex-direction: column; gap: 4px; }
-.tp-worker-row {
-  display: flex; align-items: center; gap: 8px;
-  padding: 5px 8px; background: rgba(255,255,255,0.04);
-  border-radius: 6px; font-size: 12px;
-}
-.tp-worker-icon   { font-size: 16px; flex-shrink: 0; }
-.tp-worker-name   { flex: 1; color: #e9dcc4; font-weight: 600; }
-.tp-worker-enroute { font-size: 10px; color: #34d399; }
-.tp-worker-idle   { font-size: 10px; color: #7a6040; }
-
-.tp-market-note {
-  font-size: 10px;
-  color: #7a6040;
-  line-height: 1.45;
-  margin: 0;
-  padding: 6px 16px 8px;
-  border-left: 2px solid rgba(184, 134, 59,0.3);
-  margin: 0 16px 4px;
-  background: rgba(184, 134, 59,0.05);
-  border-radius: 0 4px 4px 0;
-}
-.tp-market-bonuses {
-  margin: 8px 16px 4px;
-  padding: 8px 10px;
-  background: rgba(80,180,100,0.07);
-  border-left: 2px solid rgba(80,180,100,0.4);
-  border-radius: 0 4px 4px 0;
-}
-.tp-bonus-title {
-  font-size: 10px;
-  font-weight: 600;
-  color: #3a7a50;
-  margin-bottom: 5px;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-}
-.tp-bonus-row {
-  display: flex;
-  gap: 6px;
-  font-size: 10px;
-  color: #4a6050;
-  line-height: 1.4;
-  margin-bottom: 3px;
-}
-.tp-bonus-row:last-child { margin-bottom: 0; }
-.tp-bonus-icon { flex-shrink: 0; }
-.tp-bonus-row--foreign { color: #7a6858; font-style: italic; }
-
-/* Hire section */
-.tp-hire-section {
-  padding: 12px 16px;
-  border-top: 1px solid rgba(184, 134, 59,0.15);
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-.tp-wt-grid {
+.trd-seal {
   display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  gap: 6px;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border: 1px solid var(--verdigris);
+  border-radius: 50%;
+  color: var(--verdigris-text);
+  flex-shrink: 0;
 }
-.tp-wt-btn {
+.trd-head-text { flex: 1; min-width: 0; }
+.trd-title { margin: 0; font-family: var(--font-display); font-size: 1.2rem; font-weight: 600; color: var(--bone); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.trd-sub { font-size: 0.88rem; color: var(--stone); }
+.trd-close {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  background: none;
+  border: 1px solid var(--umbra-line);
+  border-radius: 3px;
+  color: var(--stone);
+  cursor: pointer;
+}
+.trd-close:hover { color: var(--bone); border-color: var(--bronze); }
+
+.trd-body { display: flex; flex-direction: column; overflow-y: auto; }
+.trd-deal { display: flex; flex-direction: column; gap: 10px; padding: 16px 18px 18px; }
+.trd-prices { display: grid; grid-template-columns: repeat(3, 1fr); margin: 0 0 4px; }
+.trd-prices > div { padding: 0 10px; }
+.trd-prices > div:first-child { padding-left: 0; }
+.trd-prices > div + div { border-left: 1px solid var(--umbra-line); }
+.trd-prices dt { font-size: 0.85rem; color: var(--stone); }
+.trd-prices dd { margin: 2px 0 0; font-size: 0.9rem; color: var(--stone); font-variant-numeric: tabular-nums; }
+.trd-prices dd .mkt-gold { font-size: 1.15rem; }
+.trd-prices > div:last-child dd { font-size: 1.15rem; font-weight: 700; color: var(--bone); }
+
+.trd-qty-label { font-size: 0.9rem; color: var(--stone); }
+.trd-qty { display: flex; gap: 6px; }
+.trd-step {
+  padding: 0 12px;
+  background: var(--umbra-light);
+  border: 1px solid var(--umbra-line);
+  border-radius: 3px;
+  font-family: var(--font-text);
+  font-size: 0.9rem;
+  color: var(--bronze-light);
+  cursor: pointer;
+}
+.trd-step:hover { border-color: var(--bronze); }
+.trd-qty-input {
+  flex: 1;
+  min-width: 0;
+  padding: 8px 10px;
+  background: var(--umbra-deep);
+  border: 1px solid var(--umbra-line);
+  border-radius: 3px;
+  font-family: var(--font-text);
+  font-size: 1.15rem;
+  font-weight: 700;
+  color: var(--bone);
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.trd-qty-input:focus { outline: 2px solid var(--bronze); outline-offset: 1px; }
+
+.trd-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 4px; }
+.trd-btn {
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 2px;
-  padding: 7px 6px;
-  background: rgba(0,0,0,0.3);
-  border: 1px solid rgba(184, 134, 59,0.25);
-  border-radius: 7px;
-  color: #e9dcc4;
+  padding: 10px 12px;
+  background: transparent;
+  border: 1px solid var(--bronze);
+  border-radius: 3px;
+  font-family: var(--font-text);
+  font-size: 1rem;
+  font-weight: 700;
+  color: var(--bronze-light);
   cursor: pointer;
-  transition: background 0.15s, border-color 0.15s;
 }
-.tp-wt-btn:hover { background: rgba(184, 134, 59,0.12); border-color: rgba(184, 134, 59,0.5); }
-.tp-wt-btn.active { background: rgba(184, 134, 59,0.2); border-color: #b8863b; }
-.tp-wt-icon { font-size: 18px; }
-.tp-wt-name { font-size: 11px; font-weight: 600; }
-.tp-wt-cost { font-size: 10px; color: #7a6040; }
-.tp-btn-hire { background: linear-gradient(135deg, #7c3aed, #5b21b6); color: #ede9fe; }
+.trd-btn small { font-size: 0.82rem; font-weight: 400; color: var(--stone); }
+.trd-btn small .mkt-gold { font-weight: 700; }
+.trd-btn:hover:not(:disabled) { background: var(--umbra-light); }
+.trd-btn-primary { background: var(--bronze); color: var(--umbra-deep); }
+.trd-btn-primary small { color: var(--umbra); }
+.trd-btn-primary small .mkt-gold { color: var(--umbra-deep); }
+.trd-btn-primary:hover:not(:disabled) { background: var(--bronze-light); }
+.trd-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+.trd-btn-wide { width: 100%; margin-top: 4px; }
 
-/* Transition */
-.tp-slide-enter-active, .tp-slide-leave-active { transition: all 0.2s ease; }
-.tp-slide-enter-from, .tp-slide-leave-to { opacity: 0; transform: scale(0.95); }
+.trd-note { margin: 4px 0 0; font-size: 0.85rem; line-height: 1.45; color: var(--stone); }
+
+.trd-section { padding: 14px 18px; border-top: 1px solid var(--umbra-line); }
+.trd-section h3 { display: flex; align-items: center; gap: 8px; margin: 0 0 8px; font-family: var(--font-text); font-size: 0.98rem; font-weight: 700; color: var(--bone); }
+.trd-bonuses { margin: 0; padding-left: 18px; font-size: 0.9rem; line-height: 1.5; }
+.trd-bonuses strong { color: var(--verdigris-text); }
+.trd-foreign { margin: 0; font-size: 0.9rem; line-height: 1.5; color: var(--stone); }
+
+.trd-workers { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.trd-workers li { display: flex; justify-content: space-between; gap: 10px; font-size: 0.92rem; }
+.trd-worker-route { color: var(--bronze-light); font-size: 0.85rem; }
+.trd-worker-idle  { color: var(--stone); font-size: 0.85rem; }
+
+.trd-hire { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 6px; }
+.trd-hire-opt {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 8px 10px;
+  background: var(--umbra-deep);
+  border: 1px solid var(--umbra-line);
+  border-radius: 3px;
+  font-family: var(--font-text);
+  color: var(--bone);
+  text-align: left;
+  cursor: pointer;
+}
+.trd-hire-opt:hover { border-color: var(--bronze); }
+.trd-hire-opt.active { border-color: var(--bronze-light); box-shadow: inset 0 0 0 1px var(--bronze-light); background: var(--umbra-light); }
+.trd-hire-name { font-weight: 700; }
+.trd-hire-cost { font-size: 0.82rem; color: var(--stone); }
+
+.trd-fade-enter-active, .trd-fade-leave-active { transition: opacity 0.18s ease; }
+.trd-fade-enter-from, .trd-fade-leave-to { opacity: 0; }
+@media (prefers-reduced-motion: reduce) {
+  .mkt-spin { animation: none; }
+}
+@media (max-width: 480px) {
+  .trd-overlay { align-items: flex-end; padding: 0; }
+  .trd { max-width: none; max-height: 92vh; border-radius: 4px 4px 0 0; }
+}
 
 /* Legacy worker card classes — kept for compatibility */
 .workers-loading,

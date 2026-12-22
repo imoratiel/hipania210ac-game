@@ -37,6 +37,8 @@ const PATHS = {
   upgrade:   '<path d="M12 20V6"/><path d="M6 12l6-6l6 6"/><path d="M5 3h14"/>',
   worker:    '<path d="M14 4c3 0 6 2 7 5c-3-1-6-1-9 0"/><path d="M13 7L4 20"/>',
   close:     '<path d="M6 6l12 12M18 6L6 18"/>',
+  refresh:   '<path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/>',
+  chevron:   '<path d="M9 5l7 7l-7 7"/>',
   sortAsc:   '<path d="M7 14l5-5l5 5"/>',
   sortDesc:  '<path d="M7 10l5 5l5-5"/>',
   bug:       '<rect x="8" y="7" width="8" height="12" rx="4"/><path d="M12 7V5M9 4l1.5 1.5M15 4l-1.5 1.5M4 11h4M16 11h4M4 17h4M16 17h4M12 11v8"/>',
