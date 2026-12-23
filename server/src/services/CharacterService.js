@@ -7,6 +7,7 @@ const NotificationService = require('./NotificationService');
 const GAME_CONFIG = require('../config/constants');
 const pool = require('../../db');
 const h3 = require('h3-js');
+const { validateName, NAME_RULES } = require('../utils/nameValidator');
 
 // Gold cost of adopting an adult heir (shown in CharacterPanel / DynastyNode)
 const ADOPTION_COST = 100000;
@@ -425,7 +426,15 @@ class CharacterService {
 
             const gender    = Math.random() < 0.5 ? 'M' : 'F';
             const age       = 16 + Math.floor(Math.random() * 20); // 16-35 años
-            let   adoptName = (req.body?.name ?? '').trim();
+            const rawAdoptName = req.body?.name;
+            if (rawAdoptName != null && String(rawAdoptName).trim() !== '') {
+                const nameError = validateName(rawAdoptName, NAME_RULES.person);
+                if (nameError) {
+                    await client.query('ROLLBACK');
+                    return res.status(400).json({ success: false, message: nameError });
+                }
+            }
+            let   adoptName = typeof rawAdoptName === 'string' ? rawAdoptName.trim() : '';
             if (!adoptName) {
                 const CharacterNameGenerator = require('../logic/CharacterNameGenerator');
                 adoptName = CharacterNameGenerator.generate(cultureId, gender, linaje);

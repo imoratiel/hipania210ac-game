@@ -13,6 +13,7 @@ const recruitmentNetwork = require('../logic/recruitmentNetwork.js');
 const { executeRecruitment, GameActionError } = require('./gameActions.js');
 const { executeMoveOrder, statusFor } = require('./territoryActions.js');
 const NotificationService = require('./NotificationService.js');
+const { validateName, NAME_RULES } = require('../utils/nameValidator');
 
 class ArmyService {
     async GetArmyDetails(req, res) {
@@ -87,7 +88,15 @@ class ArmyService {
 
             const cultureRow = await client.query('SELECT culture_id FROM players WHERE player_id = $1', [player_id]);
             const culture_id = cultureRow.rows[0]?.culture_id ?? null;
-            const army_name = req.body.army_name || NameGenerator.generate(culture_id);
+            let army_name = NameGenerator.generate(culture_id);
+            if (req.body.army_name != null && req.body.army_name !== '') {
+                const nameError = validateName(req.body.army_name, NAME_RULES.army);
+                if (nameError) {
+                    await client.query('ROLLBACK');
+                    return res.status(400).json({ success: false, message: nameError });
+                }
+                army_name = req.body.army_name.trim();
+            }
             const result = await executeRecruitment(client, player_id, { h3_index, unit_type_id, quantity, army_name });
             await client.query('COMMIT');
 
@@ -425,10 +434,11 @@ class ArmyService {
             if (!army_id || typeof new_name !== 'string') {
                 return res.status(400).json({ success: false, message: 'Faltan parámetros requeridos' });
             }
-            const trimmed = new_name.trim();
-            if (trimmed.length < 3 || trimmed.length > 25) {
-                return res.status(400).json({ success: false, message: 'El nombre debe tener entre 3 y 25 caracteres' });
+            const nameError = validateName(new_name, NAME_RULES.army);
+            if (nameError) {
+                return res.status(400).json({ success: false, message: nameError });
             }
+            const trimmed = new_name.trim();
 
             const updated = await ArmyModel.updateName(army_id, player_id, trimmed);
             if (!updated) {

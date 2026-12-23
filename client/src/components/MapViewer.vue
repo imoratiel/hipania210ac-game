@@ -1323,7 +1323,7 @@ import 'leaflet/dist/leaflet.css';
 import { getHexagonStyles, getTerritoryOutlineStyle } from '@/utils/mapStyles.js';
 import { iconSvg } from '@/utils/icons.js';
 const uiIcon = iconSvg;
-import { generateCellPopupContent, generateArmyPopup, generateWorkerPopup, escapeHtml } from '@/utils/PopupGenerator.js';
+import { generateCellPopupContent, generateArmyPopup, generateWorkerPopup, escapeHtml, jsArg } from '@/utils/PopupGenerator.js';
 import { quoteBuy, quoteSell } from '@/utils/marketPricing.js';
 import MapInteractionController from '@/utils/MapInteractionController.js';
 import RouteVisualizer from '@/utils/RouteVisualizer.js';
@@ -2868,7 +2868,7 @@ const renderBuildingDemolitionMarkers = (demolitions, currentPlayerId) => {
             display:flex;flex-direction:column;align-items:center;justify-content:center;
             background:${bg};border:2px solid ${border};border-radius:6px;
             box-shadow:0 2px 6px rgba(0,0,0,0.5);cursor:default;"
-            title="${d.player_name} · Derribo · ${d.turns_remaining} turnos restantes">
+            title="${escapeHtml(d.player_name)} · Derribo · ${d.turns_remaining} turnos restantes">
           <span style="font-size:14px;line-height:1;">🔨</span>
           <span style="font-size:9px;font-weight:700;color:#fff;line-height:1.1;margin-top:1px;">${d.turns_remaining}⏳</span>
         </div>`,
@@ -2881,8 +2881,8 @@ const renderBuildingDemolitionMarkers = (demolitions, currentPlayerId) => {
       marker.bindPopup(
         `<div style="font-family:'Alegreya Sans', 'Segoe UI', sans-serif;font-size:13px;min-width:160px;">
           <strong>🔨 Edificio en demolición</strong><br>
-          <span style="color:#8a7e6c;">🏛️ ${d.building_name}</span><br>
-          <span style="color:#8a7e6c;">👤 ${d.player_name}</span><br>
+          <span style="color:#8a7e6c;">🏛️ ${escapeHtml(d.building_name)}</span><br>
+          <span style="color:#8a7e6c;">👤 ${escapeHtml(d.player_name)}</span><br>
           <span style="color:#fdba74;font-weight:600;margin-top:4px;display:block;">${d.turns_remaining} turnos restantes</span>
         </div>`,
         { maxWidth: 220 }
@@ -2992,7 +2992,7 @@ const renderFleetMarkers = (fleets, hexesWithOwnTroops = new Set()) => {
           font-size:14px;line-height:1;
           box-shadow:0 1px 5px rgba(0,0,0,0.55);
           cursor:pointer;"
-          title="${fleet.name} · ${fleet.total_ships} barcos"><img src="/icons/ship.png" style="width:17px;height:17px;display:block;filter:drop-shadow(0 1px 1px rgba(0,0,0,0.7));" draggable="false"></div>`,
+          title="${escapeHtml(fleet.name)} · ${fleet.total_ships} barcos"><img src="/icons/ship.png" style="width:17px;height:17px;display:block;filter:drop-shadow(0 1px 1px rgba(0,0,0,0.7));" draggable="false"></div>`,
         iconSize: [26, 26],
         iconAnchor: [13, 13],
         pane: 'fleetPane',
@@ -3502,7 +3502,7 @@ const openCharPopup = (charId, isEnemy, latlng) => {
     const icon = char.is_main_character ? '' : char.is_imprisoned ? '' : char.is_captive ? '' : '';
     const guardInfo = char.personal_guard !== undefined ? `Guardia ${char.personal_guard}/25` : '';
     const levelInfo = char.level !== undefined ? `Nv.${Math.floor((char.level ?? 1) / 10)}` : '';
-    const meta = [char.player_name, levelInfo, guardInfo].filter(Boolean).join(' · ');
+    const meta = [char.player_name, levelInfo, guardInfo].filter(Boolean).map(escapeHtml).join(' · ');
     const captureBtn = !char.is_captive && !char.is_imprisoned
       ? `<button id="char-capture-${char.id}" class="army-action-icon" title="Capturar">⛓️</button>`
       : '';
@@ -3511,7 +3511,7 @@ const openCharPopup = (charId, isEnemy, latlng) => {
         <div class="char-popup-header">
           <span class="char-popup-icon">${icon}</span>
           <div>
-            <div class="char-popup-name">${char.name} ${statusBadge}</div>
+            <div class="char-popup-name">${escapeHtml(char.name)} ${statusBadge}</div>
             <div class="char-popup-meta" style="color:#9b8f7d">${meta}</div>
           </div>
         </div>
@@ -3532,7 +3532,7 @@ const openCharPopup = (charId, isEnemy, latlng) => {
         <div class="char-popup-header">
           <span class="char-popup-icon">${popupIcon}</span>
           <div>
-            <div class="char-popup-name">${label} ${movingBadge}</div>
+            <div class="char-popup-name">${escapeHtml(label)} ${movingBadge}</div>
             <div class="char-popup-meta">Nv.${Math.floor((char.level ?? 1) / 10)} · +${char.combat_buff_pct}% combate · Guardia ${char.personal_guard}/25</div>
           </div>
         </div>
@@ -4472,7 +4472,7 @@ const renderSettlementMarkers = (hexagons) => {
       });
 
       // Add permanent tooltip with enhanced halo effect
-      const tooltipContent = `<span class="settlement-label">${hex.settlement.name}</span>`;
+      const tooltipContent = `<span class="settlement-label">${escapeHtml(hex.settlement.name)}</span>`;
       marker.bindTooltip(tooltipContent, {
         permanent: true,
         direction: 'top',
@@ -4482,11 +4482,11 @@ const renderSettlementMarkers = (hexagons) => {
 
       // Add detailed popup on click with coordinates
       let popupContent = `<div style="font-family: 'Cinzel', Georgia, serif;">`;
-      popupContent += `<strong style="font-size: 16px; color: #2c1810;">${hex.settlement.name}</strong><br>`;
+      popupContent += `<strong style="font-size: 16px; color: #2c1810;">${escapeHtml(hex.settlement.name)}</strong><br>`;
       popupContent += `<div style="color: #666; font-size: 11px; margin: 5px 0; padding: 3px; background: #f0f0f0; border-radius: 3px;">`;
       popupContent += `📍 Lat: ${lat.toFixed(5)}, Lng: ${lng.toFixed(5)}`;
       popupContent += `</div>`;
-      popupContent += `<strong>Tipo:</strong> ${hex.settlement.type}<br>`;
+      popupContent += `<strong>Tipo:</strong> ${escapeHtml(hex.settlement.type)}<br>`;
       if (hex.settlement.population_rank) {
         popupContent += `<strong>Rango:</strong> ${hex.settlement.population_rank}/10<br>`;
       }
@@ -4651,7 +4651,7 @@ const fetchDivisionBoundaries = async () => {
         const props = feature.properties;
 
         layer.bindTooltip(
-          `<div class="division-boundary-tooltip"><strong>⚜️ ${props.name}</strong><br><small>${props.territory_name}</small></div>`,
+          `<div class="division-boundary-tooltip"><strong>⚜️ ${escapeHtml(props.name)}</strong><br><small>${escapeHtml(props.territory_name)}</small></div>`,
           { sticky: true, className: 'leaflet-division-tooltip' }
         );
 
@@ -4665,8 +4665,8 @@ const fetchDivisionBoundaries = async () => {
 
         layer.bindPopup(
           `<div style="font-family: 'Alegreya Sans', 'Segoe UI', sans-serif; padding: 4px 2px;">
-            <strong style="color: #8a5a1f; font-size: 1rem;">${props.name}</strong><br>
-            <small style="color: #666;">${props.territory_name} de otro senor</small>
+            <strong style="color: #8a5a1f; font-size: 1rem;">${escapeHtml(props.name)}</strong><br>
+            <small style="color: #666;">${escapeHtml(props.territory_name)} de otro señor</small>
           </div>`
         );
       },
@@ -5863,7 +5863,7 @@ const _generateCharacterItemHTML = (char, totalItems, globalIndex) => {
   html += `<div style="display:flex;align-items:center;gap:10px;margin-bottom:10px;">`;
   html += `<span style="font-size:2rem;">${icon}</span>`;
   html += `<div>`;
-  html += `<div style="font-size:1rem;font-weight:700;color:#e9dcc4;">${char.full_title || char.name}</div>`;
+  html += `<div style="font-size:1rem;font-weight:700;color:#e9dcc4;">${escapeHtml(char.full_title || char.name)}</div>`;
   html += `<div style="font-size:0.75rem;color:#8a7a60;margin-top:2px;">${role} · ${char.age} años</div>`;
   html += `</div>`;
   html += `</div>`;
@@ -5927,7 +5927,7 @@ const _generateFleetItemHTML = (fleet, totalItems, globalIndex) => {
 
   // Fleet card
   html += `<div style="padding:12px 14px;font-family:'Alegreya Sans', 'Segoe UI', sans-serif;font-size:13px;">`;
-  html += `<strong style="font-size:14px;">⛵ ${fleet.name}</strong><br>`;
+  html += `<strong style="font-size:14px;">⛵ ${escapeHtml(fleet.name)}</strong><br>`;
   html += `<div style="display:flex;gap:10px;font-size:11px;color:#8a7e6c;margin:4px 0 6px;">`;
   html += `<span>🚢 ${fleet.total_ships} barcos</span><span>📦 ${fleet.total_capacity} capacidad</span>`;
   html += `</div>`;
@@ -5988,17 +5988,17 @@ const attachFleetListeners = (fleet) => {
           const parts = [];
           if (a.troop_count > 0) parts.push(`⚔️ ${a.troop_count}`);
           if (a.char_count  > 0) parts.push(`👑 ${a.char_count}`);
-          const label = parts.length ? `${a.name} (${parts.join(' ')})` : a.name;
+          const label = escapeHtml(parts.length ? `${a.name} (${parts.join(' ')})` : a.name);
           return `<div style="${rowStyle}"><span style="font-size:12px;">${label}</span>
-            <button onclick="window.doFleetEmbark(${fid},${a.army_id},'${a.name.replace(/'/g, "\\'")}',this)" style="${btnGreen}">Embarcar</button></div>`;
+            <button onclick="window.doFleetEmbark(${fid},${a.army_id},${jsArg(a.name)},this)" style="${btnGreen}">Embarcar</button></div>`;
         }).join('');
       }
 
       if (chars.length) {
         html += `<div style="font-size:10px;color:#9b8f7d;margin:4px 0 2px;">👑 Personajes sueltos</div>`;
         html += chars.map(c =>
-          `<div style="${rowStyle}"><span style="font-size:12px;">👑 ${c.name}</span>
-            <button onclick="window.doFleetEmbarkChar(${fid},${c.id},'${c.name.replace(/'/g, "\\'")}',this)" style="${btnGreen}">Embarcar</button></div>`
+          `<div style="${rowStyle}"><span style="font-size:12px;">👑 ${escapeHtml(c.name)}</span>
+            <button onclick="window.doFleetEmbarkChar(${fid},${c.id},${jsArg(c.name)},this)" style="${btnGreen}">Embarcar</button></div>`
         ).join('');
       }
 
@@ -6031,23 +6031,23 @@ const attachFleetListeners = (fleet) => {
       if (armies.length) {
         html += `<div style="font-size:10px;color:#9b8f7d;margin:4px 0 2px;">⚔️ Ejércitos</div>`;
         html += armies.map(a => `<div style="${rowStyle}">
-          <span>⚔️ ${a.name} (${a.troop_count})</span>
-          <button onclick="window.doFleetDisembark(${a.army_id},'${a.name.replace(/'/g, "\\'")}',${fid},this)" style="${btnRed}">Desembarcar</button>
+          <span>⚔️ ${escapeHtml(a.name)} (${a.troop_count})</span>
+          <button onclick="window.doFleetDisembark(${a.army_id},${jsArg(a.name)},${fid},this)" style="${btnRed}">Desembarcar</button>
         </div>`).join('');
       }
 
       if (chars.length) {
         html += `<div style="font-size:10px;color:#9b8f7d;margin:4px 0 2px;">👑 Personajes</div>`;
         html += chars.map(c => `<div style="${rowStyle}">
-          <span>👑 ${c.name}</span>
-          <button onclick="window.doFleetDisembarkChar(${c.id},'${c.name.replace(/'/g, "\\'")}',${fid},this)" style="${btnRed}">Desembarcar</button>
+          <span>👑 ${escapeHtml(c.name)}</span>
+          <button onclick="window.doFleetDisembarkChar(${c.id},${jsArg(c.name)},${fid},this)" style="${btnRed}">Desembarcar</button>
         </div>`).join('');
       }
 
       if (workers.length) {
         html += `<div style="font-size:10px;color:#9b8f7d;margin:4px 0 2px;">⛏️ Constructores</div>`;
         html += workers.map(w => `<div style="${rowStyle}">
-          <span>⛏️ ${w.type_name} #${w.id}</span>
+          <span>⛏️ ${escapeHtml(w.type_name)} #${w.id}</span>
           <button onclick="window.doFleetDisembarkWorker(${w.id},${fid},this)" style="${btnRed}">Desembarcar</button>
         </div>`).join('');
       }
@@ -7469,8 +7469,8 @@ const setupMapInteractionController = () => {
           if (panel) {
             const btnStyle = 'margin:2px;padding:3px 8px;border:none;border-radius:3px;background:#7c2d12;color:#fff;font-size:11px;cursor:pointer;';
             panel.innerHTML = `<div style="font-size:11px;color:#d1d5db;margin-bottom:4px;">⚓ Elige celda de desembarco:</div>` +
-              hexes.map(hx => `<button onclick="window.doFleetDisembarkAt(${armyId},'${armyName.replace(/'/g, "\\'")}','${hx.h3_index}','${hx.terrain_name}',this)"
-                style="${btnStyle}">🏖️ ${hx.terrain_name} <span style="font-size:9px;opacity:0.6;">${hx.h3_index.slice(0,8)}…</span></button>`
+              hexes.map(hx => `<button onclick="window.doFleetDisembarkAt(${armyId},${jsArg(armyName)},${jsArg(hx.h3_index)},${jsArg(hx.terrain_name)},this)"
+                style="${btnStyle}">🏖️ ${escapeHtml(hx.terrain_name)} <span style="font-size:9px;opacity:0.6;">${escapeHtml(hx.h3_index.slice(0,8))}…</span></button>`
               ).join('');
           } else {
             if (btn) btn.disabled = false;
@@ -7514,9 +7514,9 @@ const setupMapInteractionController = () => {
         const panel = btn?.closest('[id^="fl-panel-"]');
         if (panel) {
           const btnRed = 'padding:2px 8px;border:none;border-radius:3px;background:#7c2d12;color:#fff;font-size:11px;cursor:pointer;margin:2px;';
-          panel.innerHTML = `<div style="font-size:11px;color:#9b8f7d;margin-bottom:4px;">Elige dónde desembarcar a ${charName}:</div>` +
+          panel.innerHTML = `<div style="font-size:11px;color:#9b8f7d;margin-bottom:4px;">Elige dónde desembarcar a ${escapeHtml(charName)}:</div>` +
             landing.landing_hexes.map(hx =>
-              `<button onclick="window.doFleetDisembarkCharAt(${charId},'${charName.replace(/'/g, "\\'")}',${fleetId},'${hx.h3_index}','${hx.terrain_name}',this)" style="${btnRed}">${hx.terrain_name}</button>`
+              `<button onclick="window.doFleetDisembarkCharAt(${charId},${jsArg(charName)},${fleetId},${jsArg(hx.h3_index)},${jsArg(hx.terrain_name)},this)" style="${btnRed}">${escapeHtml(hx.terrain_name)}</button>`
             ).join('');
         }
         if (btn) btn.disabled = false;
@@ -7563,7 +7563,7 @@ const setupMapInteractionController = () => {
           const btnRed = 'padding:2px 8px;border:none;border-radius:3px;background:#7c2d12;color:#fff;font-size:11px;cursor:pointer;margin:2px;';
           panel.innerHTML = `<div style="font-size:11px;color:#9b8f7d;margin-bottom:4px;">Elige dónde desembarcar el constructor:</div>` +
             landing.landing_hexes.map(hx =>
-              `<button onclick="window.doFleetDisembarkWorkerAt(${workerId},${fleetId},'${hx.h3_index}','${hx.terrain_name}',this)" style="${btnRed}">${hx.terrain_name}</button>`
+              `<button onclick="window.doFleetDisembarkWorkerAt(${workerId},${fleetId},${jsArg(hx.h3_index)},${jsArg(hx.terrain_name)},this)" style="${btnRed}">${escapeHtml(hx.terrain_name)}</button>`
             ).join('');
         }
         if (btn) btn.disabled = false;

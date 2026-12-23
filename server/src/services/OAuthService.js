@@ -4,6 +4,10 @@ const PlayerModel = require('../models/PlayerModel');
 const pool = require('../../db');
 const { Logger } = require('../utils/logger');
 
+const escapeHtml = (v) => String(v ?? '')
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+
 async function sendNewPlayerNotification(name, email) {
     try {
         const adminEmail = process.env.ADMIN_EMAIL;
@@ -15,12 +19,12 @@ async function sendNewPlayerNotification(name, email) {
         await resend.emails.send({
             from: 'noreply@hispania210.com',
             to:   adminEmail,
-            subject: `[Hispania 210] Nuevo jugador: ${name}`,
+            subject: `[Hispania 210] Nuevo jugador: ${String(name ?? '').replace(/[\r\n]+/g, ' ').slice(0, 80)}`,
             html: `
                 <div style="font-family:serif;max-width:500px;background:#0a0804;color:#d4c4a0;padding:32px;border:1px solid #c9a84c33;border-radius:6px;">
                     <h2 style="color:#c9a84c;font-size:1.3rem;margin-bottom:16px;">⚔️ Nuevo jugador en la beta</h2>
-                    <p><strong>Nombre:</strong> ${name}</p>
-                    <p><strong>Email:</strong> ${email}</p>
+                    <p><strong>Nombre:</strong> ${escapeHtml(name)}</p>
+                    <p><strong>Email:</strong> ${escapeHtml(email)}</p>
                     <p style="margin-top:16px;color:#7a6128;font-size:0.85rem;">hispania210.com</p>
                 </div>
             `

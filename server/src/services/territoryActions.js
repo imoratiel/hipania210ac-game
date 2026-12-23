@@ -37,6 +37,7 @@ const { CONFIG }            = require('../config.js');
 const GAME_CONFIG           = require('../config/constants');
 const { Logger }            = require('../utils/logger');
 const { GameActionError, canPerformAction, applyCooldown, processConquestLoot } = require('./gameActions');
+const { validateName, NAME_RULES } = require('../utils/nameValidator');
 
 // Gold cost of colonizing a free hex (the first fief and the exile refoundation are free)
 const CLAIM_COST_GOLD = 100;
@@ -548,8 +549,10 @@ async function executeProclaimDivision(client, playerId, { capital_h3, fiefs = n
     }
 
     let baseName;
-    if (name && name.trim().length > 0) {
-        baseName = name.trim().slice(0, 100);
+    if (typeof name === 'string' && name.trim().length > 0) {
+        const nameError = validateName(name, NAME_RULES.division);
+        if (nameError) throw new GameActionError(nameError);
+        baseName = name.trim();
     } else {
         const terrainRows = await client.query(`
             SELECT t.name AS terrain_name, COUNT(*) AS cnt
