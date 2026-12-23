@@ -37,12 +37,14 @@ jobs:
             echo "--- Building updated images ---"
             docker compose -f docker-compose.prod.yml build --no-cache backend client
 
-            echo "--- Restarting app containers ---"
-            docker compose -f docker-compose.prod.yml up -d --no-deps backend client
-
+            # Migrations only add (never drop), so the running code keeps working with the
+            # new schema, and the new code never starts against an old one.
             echo "--- Running pending migrations ---"
             docker compose -f docker-compose.prod.yml cp scripts/migrate.sh db:/tmp/migrate.sh
             docker compose -f docker-compose.prod.yml exec -T db sh /tmp/migrate.sh
+
+            echo "--- Restarting app containers ---"
+            docker compose -f docker-compose.prod.yml up -d --no-deps backend client
 
             echo "--- Cleaning up old images ---"
             docker image prune -f

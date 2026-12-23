@@ -87,12 +87,14 @@ function auditMiddleware(req, res, next) {
             ts:       new Date().toISOString(),
             pid:      req.user.player_id,
             un:       req.user.username || '',
-            ip:       req.ip || req.headers['x-forwarded-for'] || '',
+            ip:       req.ip || '',
             action:   resolveAction(req.path),
             endpoint: `${req.method} ${req.path}`,
             status,
             ms:       Date.now() - started,
-            meta:     buildMeta(req),
+            meta:     req.user.impersonated_by
+                ? { ...buildMeta(req), impersonated_by: req.user.impersonated_by }
+                : buildMeta(req),
         });
     });
 

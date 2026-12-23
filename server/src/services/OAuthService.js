@@ -1,3 +1,4 @@
+const crypto = require('crypto');
 const { OAuth2Client } = require('google-auth-library');
 const { generateToken, sessionCookieOptions } = require('../middleware/auth');
 const PlayerModel = require('../models/PlayerModel');
@@ -40,6 +41,23 @@ const getClient = () => new OAuth2Client(
     `${process.env.OAUTH_CALLBACK_BASE}/api/auth/google/callback`
 );
 
+// Login CSRF protection: a random `state` travels to Google and back, and must match
+// the value stored in a short-lived cookie that only this browser has.
+const STATE_COOKIE = 'oauth_state';
+const stateCookieOptions = () => ({
+    httpOnly: true,
+    secure: process.env.NODE_ENV === 'production' || process.env.COOKIE_SECURE === 'true',
+    sameSite: 'lax',
+    path: '/api/auth/google',
+});
+
+function stateMatches(expected, received) {
+    if (typeof expected !== 'string' || typeof received !== 'string') return false;
+    const a = Buffer.from(expected);
+    const b = Buffer.from(received);
+    return a.length === b.length && crypto.timingSafeEqual(a, b);
+}
+
 /**
  * GET /api/auth/google
  * Redirige al consent screen de Google.
@@ -47,10 +65,13 @@ const getClient = () => new OAuth2Client(
 async function redirectToGoogle(req, res) {
     try {
         const client = getClient();
+        const state = crypto.randomBytes(32).toString('hex');
+        res.cookie(STATE_COOKIE, state, { ...stateCookieOptions(), maxAge: 10 * 60 * 1000 });
         const url = client.generateAuthUrl({
             access_type: 'online',
             scope: ['profile', 'email'],
-            prompt: 'select_account'
+            prompt: 'select_account',
+            state,
         });
         res.redirect(url);
     } catch (err) {
@@ -64,10 +85,16 @@ async function redirectToGoogle(req, res) {
  * Intercambia el code, busca o crea el player, emite JWT y redirige al mapa.
  */
 async function handleGoogleCallback(req, res) {
-    const { code, error } = req.query;
+    const { code, error, state } = req.query;
+    const expectedState = req.cookies?.[STATE_COOKIE];
+    res.clearCookie(STATE_COOKIE, stateCookieOptions());
 
     if (error || !code) {
         return res.redirect(`${process.env.FRONTEND_URL || ''}/?error=cancelado`);
+    }
+    if (!stateMatches(expectedState, state)) {
+        Logger.error(new Error('OAuth state mismatch'), { endpoint: '/api/auth/google/callback', ip: req.ip });
+        return res.redirect(`${process.env.FRONTEND_URL || ''}/?error=oauth`);
     }
 
     try {
@@ -81,7 +108,11 @@ async function handleGoogleCallback(req, res) {
             idToken: tokens.id_token,
             audience: process.env.GOOGLE_CLIENT_ID
         });
-        const { sub: googleId, email, name, given_name, family_name } = ticket.getPayload();
+        const { sub: googleId, email, email_verified, name, given_name, family_name } = ticket.getPayload();
+        if (email_verified !== true) {
+            Logger.error(new Error('OAuth login with unverified email'), { endpoint: '/api/auth/google/callback' });
+            return res.redirect(`${process.env.FRONTEND_URL || ''}/?error=oauth`);
+        }
 
         // 3. Buscar cuenta OAuth existente
         const existing = await PlayerModel.FindOAuthAccount('google', googleId);
@@ -124,18 +155,12 @@ async function handleGoogleCallback(req, res) {
 
         // 5. Fetch player para JWT payload
         const player = await PlayerModel.GetPlayerById(playerId);
-        if (!player) {
-            return res.redirect('/login.html?error=oauth');
+        if (!player || player.deleted) {
+            return res.redirect(`${process.env.FRONTEND_URL || ''}/?error=oauth`);
         }
 
         // 6. Generar JWT y setear cookie (igual que LoginService.Login)
-        const token = generateToken({
-            player_id:    player.player_id,
-            username:     player.username,
-            display_name: player.display_name,
-            role:         player.role || 'player',
-            capital_h3:   player.capital_h3 || null
-        });
+        const token = generateToken(player);
 
         res.cookie('access_token', token, sessionCookieOptions());
 

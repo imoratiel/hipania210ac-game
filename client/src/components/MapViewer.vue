@@ -1047,6 +1047,12 @@
       </div>
     </div>
 
+    <!-- Administrator playing inside a test account -->
+    <div v-if="currentUser?.impersonated_by" class="impersonation-bar" role="status">
+      <span>Estás jugando como <strong>{{ currentUser.display_name || currentUser.username }}</strong>. Lo que hagas queda registrado a nombre de {{ currentUser.impersonator_name }}.</span>
+      <button type="button" class="impersonation-bar-btn" @click="handleStopImpersonation" :disabled="stoppingImpersonation">Volver a mi cuenta</button>
+    </div>
+
     <!-- Toast Notifications Container -->
     <div v-if="selectionHint" class="selection-hint" role="status">
       <span>{{ selectionHint }}</span>
@@ -7276,6 +7282,19 @@ const onGoldUpdated = (newGold) => {
   }
 };
 
+const stoppingImpersonation = ref(false);
+const handleStopImpersonation = async () => {
+  stoppingImpersonation.value = true;
+  try {
+    await mapApi.stopImpersonation();
+    localStorage.removeItem('user');
+    window.location.href = '/admin';
+  } catch (err) {
+    showToast(err.response?.data?.message || 'No se pudo volver a tu cuenta.', 'error');
+    stoppingImpersonation.value = false;
+  }
+};
+
 const handleLogout = async () => {
   try {
     console.log('[Auth] Logging out...');
@@ -11120,6 +11139,38 @@ onBeforeUnmount(() => {
 }
 
 /* Toast Notifications - Bottom Right Corner */
+.impersonation-bar {
+  position: fixed;
+  left: 50%;
+  bottom: 16px;
+  transform: translateX(-50%);
+  z-index: 10001;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  max-width: calc(100vw - 32px);
+  padding: 8px 8px 8px 16px;
+  background: var(--umbra, #2a211a);
+  color: var(--bone, #e9dcc4);
+  border: 1px solid var(--minium, #b3392b);
+  border-radius: 6px;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.55);
+  font: 14px/1.4 'Alegreya Sans', sans-serif;
+}
+.impersonation-bar-btn {
+  flex-shrink: 0;
+  padding: 6px 12px;
+  border: 1px solid var(--minium, #b3392b);
+  border-radius: 4px;
+  background: var(--minium, #b3392b);
+  color: var(--bone, #e9dcc4);
+  font: 600 13px/1 'Alegreya Sans', sans-serif;
+  cursor: pointer;
+}
+.impersonation-bar-btn:hover:not(:disabled) { filter: brightness(1.12); }
+.impersonation-bar-btn:focus-visible { outline: 2px solid var(--gold, #e2b54a); outline-offset: 2px; }
+.impersonation-bar-btn:disabled { opacity: 0.6; cursor: default; }
+
 .selection-hint {
   position: fixed;
   top: 72px;

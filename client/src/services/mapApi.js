@@ -636,6 +636,11 @@ export async function logout() {
   return response.data;
 }
 
+export async function stopImpersonation() {
+  const response = await axios.post(`${API_URL}/api/auth/stop-impersonation`);
+  return response.data;
+}
+
 export async function updateProfile(display_name) {
   const response = await axios.put(`${API_URL}/api/auth/profile`, { display_name });
   return response.data;

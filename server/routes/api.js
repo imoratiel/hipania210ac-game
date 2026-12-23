@@ -35,7 +35,7 @@ module.exports = function () {
 
     // ── Turn lock: bloquea escrituras durante el procesamiento de turno ──────────
     // Excluye: auth (login/logout), rutas de solo lectura (GET) y admin (fuerza turno manual).
-    const TURN_LOCK_EXEMPT = new Set(['/auth/login', '/auth/logout', '/auth/google', '/auth/google/callback', '/profile/avatar', '/bug-report']);
+    const TURN_LOCK_EXEMPT = new Set(['/auth/login', '/auth/logout', '/auth/stop-impersonation', '/auth/google', '/auth/google/callback', '/profile/avatar', '/bug-report']);
     router.use((req, res, next) => {
         if (req.method === 'GET' || req.method === 'HEAD') return next();
         if (TURN_LOCK_EXEMPT.has(req.path)) return next();
@@ -52,6 +52,7 @@ module.exports = function () {
     router.post('/auth/login', byIp('AUTH'), LoginService.Login);
     router.post('/auth/logout', authenticateToken, LoginService.Logout);
     router.get('/auth/me', authenticateToken, LoginService.AuthMe);
+    router.post('/auth/stop-impersonation', authenticateToken, (req, res) => LoginService.StopImpersonation(req, res));
     router.put('/auth/profile', authenticateToken, (req, res) => LoginService.UpdateProfile(req, res));
     router.post('/profile/avatar', authenticateToken, (req, res) => ProfileService.UploadAvatar(req, res));
     router.post('/bug-report', authenticateToken, BugReportService.uploadMiddleware, (req, res) => BugReportService.Submit(req, res));
@@ -255,6 +256,8 @@ module.exports = function () {
     router.patch('/admin/players/:id/block',       authenticateToken, requireAdmin, (req, res) => AdminService.BlockPlayer(req, res));
     router.patch('/admin/players/:id/role',        authenticateToken, requireAdmin, (req, res) => AdminService.ChangePlayerRole(req, res));
     router.delete('/admin/players/:id',            authenticateToken, requireAdmin, (req, res) => AdminService.DeletePlayer(req, res));
+    router.patch('/admin/players/:id/test-account', authenticateToken, requireAdmin, (req, res) => AdminService.SetTestAccount(req, res));
+    router.post('/admin/players/:id/impersonate',  authenticateToken, requireAdmin, (req, res) => AdminService.Impersonate(req, res));
     router.post('/admin/players/:id/message',      authenticateToken, requireAdmin, (req, res) => AdminService.SendPlayerMessage(req, res));
 
     // ============================================

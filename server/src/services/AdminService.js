@@ -3,6 +3,7 @@ const AdminModel = require('../models/AdminModel.js');
 const { CONFIG } = require('../config.js');
 const { resetGame } = require('../logic/resetGame.js');
 const pool = require('../../db.js');
+const { generateToken, revokeSessions, sessionCookieOptions } = require('../middleware/auth');
 const h3   = require('h3-js');
 const DivisionModel = require('../models/DivisionModel.js');
 const KingdomModel  = require('../models/KingdomModel.js');
@@ -401,7 +402,7 @@ class AdminService {
             const { rows } = await pool.query(`
                 SELECT
                     p.player_id, p.username, p.display_name, p.role,
-                    p.is_blocked, p.blocked_reason, p.deleted,
+                    p.is_blocked, p.blocked_reason, p.deleted, p.is_test_account,
                     p.is_initialized, p.gold, p.color, p.capital_h3, p.created_at,
                     c.name AS culture_name,
                     COUNT(DISTINCT m.h3_index)::int AS territory_count
@@ -440,6 +441,7 @@ class AdminService {
                 [!!block, reason, id]
             );
             if (rowCount === 0) return res.status(404).json({ success: false, message: 'Jugador no encontrado.' });
+            if (block) await revokeSessions(pool, id);
             Logger.action(`Jugador ${id} ${block ? 'bloqueado' : 'desbloqueado'} por admin. Motivo: ${reason}`, req.user.player_id);
             return res.json({ success: true });
         } catch (error) {
@@ -463,6 +465,7 @@ class AdminService {
                 [role, id]
             );
             if (rowCount === 0) return res.status(404).json({ success: false, message: 'Jugador no encontrado.' });
+            await revokeSessions(pool, id);
             Logger.action(`Rol de jugador ${id} cambiado a "${role}" por admin`, req.user.player_id);
             return res.json({ success: true });
         } catch (error) {
@@ -482,11 +485,66 @@ class AdminService {
                 [id]
             );
             if (rowCount === 0) return res.status(404).json({ success: false, message: 'Jugador no encontrado.' });
+            await revokeSessions(pool, id);
             Logger.action(`Jugador ${id} marcado como eliminado por admin`, req.user.player_id);
             return res.json({ success: true });
         } catch (error) {
             Logger.error(error, { endpoint: '/admin/players/:id', userId: req.user?.player_id });
             return res.status(500).json({ success: false, message: 'Error al eliminar jugador.' });
+        }
+    }
+
+    /** PATCH /admin/players/:id/test-account — marks an account that admins may enter */
+    async SetTestAccount(req, res) {
+        const id = parseInt(req.params.id, 10);
+        const isTest = req.body?.is_test_account === true;
+        if (!Number.isInteger(id)) return res.status(400).json({ success: false, message: 'Jugador no válido.' });
+        try {
+            const { rows } = await pool.query(
+                `UPDATE players SET is_test_account = $1
+                 WHERE player_id = $2 AND is_ai = FALSE AND deleted = FALSE AND role <> 'admin'
+                 RETURNING player_id`,
+                [isTest, id]
+            );
+            if (!rows.length) {
+                return res.status(404).json({ success: false, message: 'Jugador no encontrado o es administrador.' });
+            }
+            Logger.action(`Jugador ${id} ${isTest ? 'marcado' : 'desmarcado'} como cuenta de prueba`, req.user.player_id);
+            return res.json({ success: true, is_test_account: isTest });
+        } catch (error) {
+            Logger.error(error, { endpoint: '/admin/players/:id/test-account', userId: req.user?.player_id });
+            return res.status(500).json({ success: false, message: 'Error al cambiar la cuenta de prueba.' });
+        }
+    }
+
+    /** POST /admin/players/:id/impersonate — "Entrar como" a test account */
+    async Impersonate(req, res) {
+        const id = parseInt(req.params.id, 10);
+        if (req.user.impersonated_by) {
+            return res.status(400).json({ success: false, message: 'Vuelve primero a tu cuenta.' });
+        }
+        if (!Number.isInteger(id) || id === req.user.player_id) {
+            return res.status(400).json({ success: false, message: 'Jugador no válido.' });
+        }
+        try {
+            const { rows } = await pool.query(
+                `SELECT player_id, username, display_name, role, deleted, is_test_account, session_version
+                 FROM players WHERE player_id = ANY($1::int[])`,
+                [[id, req.user.player_id]]
+            );
+            const target = rows.find(r => r.player_id === id);
+            const admin  = rows.find(r => r.player_id === req.user.player_id);
+            if (!target || target.deleted) return res.status(404).json({ success: false, message: 'Jugador no encontrado.' });
+            if (!target.is_test_account || target.role === 'admin') {
+                return res.status(403).json({ success: false, message: 'Solo puedes entrar en cuentas marcadas como de prueba.' });
+            }
+            const token = generateToken(target, { impersonator: admin });
+            res.cookie('access_token', token, sessionCookieOptions());
+            Logger.action(`Entra como ${target.username} (player ${id})`, req.user.player_id);
+            return res.json({ success: true });
+        } catch (error) {
+            Logger.error(error, { endpoint: '/admin/players/:id/impersonate', userId: req.user?.player_id });
+            return res.status(500).json({ success: false, message: 'No se pudo entrar en la cuenta.' });
         }
     }
 

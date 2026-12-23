@@ -38,7 +38,7 @@ function sessionCookieOptions({ withMaxAge = true } = {}) {
 /**
  * Middleware: Authenticate JWT from HttpOnly cookie
  * Extracts and verifies JWT from 'access_token' cookie
- * Sets req.user with decoded payload: { player_id, username, role }
+ * Sets req.user = { player_id, username, display_name, role, impersonated_by, impersonator_name }
  */
 const authenticateToken = async (req, res, next) => {
     const { Logger } = require('../utils/logger');
@@ -63,27 +63,50 @@ const authenticateToken = async (req, res, next) => {
         // Verify JWT signature and decode payload
         const decoded = jwt.verify(token, JWT_SECRET);
 
-        // Check if player is blocked
+        // The token only proves who the player is; role, name and account state come from
+        // the database on every request, so a block, deletion, role change or logout
+        // (session_version bump) takes effect at once. Fail closed if the lookup fails.
+        const ids = [decoded.player_id];
+        if (decoded.imp) ids.push(decoded.imp);
+        let rows;
         try {
             const pool = require('../../db');
-            const { rows } = await pool.query(
-                'SELECT is_blocked, blocked_reason FROM players WHERE player_id = $1',
-                [decoded.player_id]
-            );
-            if (rows[0]?.is_blocked) {
-                return res.status(403).json({
-                    success: false,
-                    message: `Tu cuenta ha sido bloqueada. ${rows[0].blocked_reason || 'Contacta con un administrador.'}`,
-                });
-            }
-        } catch (_) { /* fail open: si falla la DB no bloqueamos */ }
+            ({ rows } = await pool.query(
+                `SELECT player_id, username, display_name, role, is_blocked, blocked_reason,
+                        deleted, session_version
+                 FROM players WHERE player_id = ANY($1::int[])`,
+                [ids]
+            ));
+        } catch (dbErr) {
+            Logger.error(dbErr, { context: 'authenticateToken', endpoint: req.originalUrl || req.url });
+            return res.status(503).json({ success: false, message: 'No se pudo verificar la sesión. Inténtalo de nuevo en unos segundos.' });
+        }
+        const player = rows.find(r => r.player_id === decoded.player_id);
+        const impersonator = decoded.imp ? rows.find(r => r.player_id === decoded.imp) : null;
 
-        // Attach user data to request object
+        const sessionEnded =
+            !player || player.deleted
+            || (decoded.sv ?? 0) !== player.session_version
+            || (decoded.imp && (!impersonator || impersonator.deleted || impersonator.is_blocked
+                || impersonator.role !== 'admin' || (decoded.imp_sv ?? 0) !== impersonator.session_version));
+        if (sessionEnded) {
+            res.clearCookie('access_token', sessionCookieOptions({ withMaxAge: false }));
+            return res.status(401).json({ success: false, message: 'Tu sesión ha terminado. Vuelve a iniciar sesión.' });
+        }
+        if (player.is_blocked && !impersonator) {
+            return res.status(403).json({
+                success: false,
+                message: `Tu cuenta ha sido bloqueada. ${player.blocked_reason || 'Contacta con un administrador.'}`,
+            });
+        }
+
         req.user = {
-            player_id: decoded.player_id,
-            username: decoded.username,
-            display_name: decoded.display_name,
-            role: decoded.role
+            player_id:       player.player_id,
+            username:        player.username,
+            display_name:    player.display_name,
+            role:            player.role || 'player',
+            impersonated_by: impersonator ? impersonator.player_id : null,
+            impersonator_name: impersonator ? (impersonator.display_name || impersonator.username) : null,
         };
 
         next();
@@ -179,20 +202,33 @@ const requireAdmin = (req, res, next) => {
 };
 
 /**
- * Generate JWT token
- * @param {Object} payload - User data { player_id, username, role }
- * @returns {string} Signed JWT token
+ * Session token. It carries only identity and the session_version it was issued with;
+ * everything else is read from the database in authenticateToken.
+ * @param {{ player_id: number, session_version?: number }} player
+ * @param {{ impersonator?: { player_id: number, session_version?: number } }} [opts]
+ * @returns {string} Signed JWT
  */
-const generateToken = (payload) => {
+const IMPERSONATION_EXPIRES_IN = '8h';
+const generateToken = (player, { impersonator } = {}) => {
+    const payload = { player_id: player.player_id, sv: player.session_version ?? 0 };
+    if (impersonator) {
+        payload.imp = impersonator.player_id;
+        payload.imp_sv = impersonator.session_version ?? 0;
+    }
     return jwt.sign(payload, JWT_SECRET, {
-        expiresIn: JWT_EXPIRES_IN
+        expiresIn: impersonator ? IMPERSONATION_EXPIRES_IN : JWT_EXPIRES_IN
     });
 };
+
+/** Ends every open session of the player (logout, block, deletion, role change) */
+const revokeSessions = (db, playerId) =>
+    db.query('UPDATE players SET session_version = session_version + 1 WHERE player_id = $1', [playerId]);
 
 module.exports = {
     authenticateToken,
     requireAdmin,
     generateToken,
+    revokeSessions,
     sessionCookieOptions,
     JWT_EXPIRES_IN
 };
