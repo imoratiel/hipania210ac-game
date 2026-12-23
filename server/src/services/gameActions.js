@@ -315,13 +315,16 @@ async function executeConstruction(client, playerId, { h3_index, building_id }, 
         }
     }
 
-    // ── 4. Exclusion radius: no same building type within EXCLUSION_RADIUS hexes ─
+    // ── 4. Exclusion radius: none of the player's own buildings of the same type nearby ─
     // Maritime buildings skip this check — their uniqueness is enforced per-Pagus in step 3c.
-    const exclusionRadius = GAME_CONFIG.BUILDINGS.EXCLUSION_RADIUS;
+    // Military buildings use a smaller radius so a new fortress fits next to an existing comarca.
+    const exclusionRadius = building.type_name === 'military'
+        ? GAME_CONFIG.BUILDINGS.MILITARY_EXCLUSION_RADIUS
+        : GAME_CONFIG.BUILDINGS.EXCLUSION_RADIUS;
     const nearbyHexes = h3.gridDisk(h3_index, exclusionRadius);
     const conflict = building.type_name === 'maritime'
         ? null
-        : await KingdomModel.GetBuildingOfTypeInRadius(client, nearbyHexes, building.type_id, h3_index);
+        : await KingdomModel.GetBuildingOfTypeInRadius(client, nearbyHexes, building.type_id, h3_index, playerId);
     if (conflict) {
         throw new GameActionError(
             `Ya existe un edificio de este tipo en un radio de ${exclusionRadius} feudos (en ${conflict.h3_index})`
