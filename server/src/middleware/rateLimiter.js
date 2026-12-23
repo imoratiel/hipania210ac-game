@@ -9,6 +9,7 @@
  * Categorías:
  *   AUTH           — login: 5 intentos / 60s (por IP)
  *   READ_FAST      — world-state, economy summary: 30 req / 10s (por jugador)
+ *   MAP_READ       — zonas del mapa (region, armies, buildings, workers): 60 req / 10s
  *   WRITE_NORMAL   — construct, workers, economy settings: 10 req / 60s
  *   WRITE_MILITARY — recruit, move, merge, dismiss, reinforce: 8 req / 60s
  *   WRITE_CONQUER  — conquer, claim: 4 req / 60s
@@ -19,6 +20,7 @@ const cache = require('../services/CacheService.js');
 const LIMITS = {
     AUTH:           { max: 5,  windowMs: 60_000 },
     READ_FAST:      { max: 30, windowMs: 10_000 },
+    MAP_READ:       { max: 60, windowMs: 10_000 },
     WRITE_NORMAL:   { max: 10, windowMs: 60_000 },
     WRITE_MILITARY: { max: 8,  windowMs: 60_000 },
     WRITE_CONQUER:  { max: 4,  windowMs: 60_000 },
@@ -85,7 +87,8 @@ function byPlayer(category) {
  */
 function byIp(category) {
     return (req, res, next) => {
-        const ip = req.ip || req.headers['x-forwarded-for'] || 'unknown';
+        // req.ip honours the 'trust proxy' setting; the raw header can be forged by the client
+        const ip = req.ip || 'unknown';
         if (checkLimit(category, ip)) return next();
         res.set('Retry-After', Math.ceil(LIMITS[category].windowMs / 1000));
         return res.status(429).json({ success: false, message: 'Demasiados intentos. Espera antes de volver a intentarlo.' });

@@ -14,6 +14,7 @@ const { executeRecruitment, GameActionError } = require('./gameActions.js');
 const { executeMoveOrder, statusFor } = require('./territoryActions.js');
 const NotificationService = require('./NotificationService.js');
 const { validateName, NAME_RULES } = require('../utils/nameValidator');
+const { parseBounds, cellsInBounds } = require('../utils/bbox');
 
 class ArmyService {
     async GetArmyDetails(req, res) {
@@ -770,32 +771,11 @@ class ArmyService {
 
     async GetArmiesInRegion(req, res) {
         try {
-            const { minLat, maxLat, minLng, maxLng } = req.query;
-
-            if (!minLat || !maxLat || !minLng || !maxLng) {
-                return res.status(400).json({ success: false, message: 'Missing bounding box parameters' });
-            }
-
-            const bounds = {
-                minLat: parseFloat(minLat),
-                maxLat: parseFloat(maxLat),
-                minLng: parseFloat(minLng),
-                maxLng: parseFloat(maxLng)
-            };
-
-            if (Object.values(bounds).some(isNaN)) {
-                return res.status(400).json({ success: false, message: 'Invalid bounding box parameters' });
-            }
+            const parsed = parseBounds(req.query);
+            if (parsed.error) return res.status(400).json({ success: false, message: parsed.error });
 
             const playerId = req.user.player_id;
-            const H3_RESOLUTION = 7;
-            const polygon = [
-                [bounds.minLat, bounds.minLng],
-                [bounds.minLat, bounds.maxLng],
-                [bounds.maxLat, bounds.maxLng],
-                [bounds.maxLat, bounds.minLng]
-            ];
-            const h3CellsArray = Array.from(h3.polygonToCells(polygon, H3_RESOLUTION)).slice(0, 50000);
+            const h3CellsArray = parsed.tooLarge ? [] : cellsInBounds(parsed.bounds);
 
             if (h3CellsArray.length === 0) {
                 return res.json({ success: true, armies: [], current_player_id: playerId });

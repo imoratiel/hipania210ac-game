@@ -63,7 +63,7 @@ module.exports = function () {
     // ============================================
     // MAP AND GAME ENDPOINTS
     // ============================================
-    router.get('/map/region', TerrainService.GetRegion );
+    router.get('/map/region', byIp('MAP_READ'), TerrainService.GetRegion );
     router.get('/terrain-types', TerrainService.GetTerrainTypes );
 
     // ============================================
@@ -84,10 +84,10 @@ module.exports = function () {
     router.post('/map/cancel-bridge-destruction', authenticateToken, (req, res) => TerrainService.CancelBridgeDestruction(req, res));
 
     // Get armies in visible extent (for map icons)
-    router.get('/map/armies', authenticateToken, ArmyService.GetArmiesInRegion);
+    router.get('/map/armies', authenticateToken, byPlayer('MAP_READ'), ArmyService.GetArmiesInRegion);
 
     // Get completed buildings in visible extent (for map icons)
-    router.get('/map/buildings', authenticateToken, (req, res) => TerrainService.GetBuildingsInBounds(req, res));
+    router.get('/map/buildings', authenticateToken, byPlayer('MAP_READ'), (req, res) => TerrainService.GetBuildingsInBounds(req, res));
 
     // Get detailed army info for a specific hex (for popup)
     router.get('/map/army-details/:h3_index', authenticateToken, ArmyService.GetArmyDetails);
@@ -288,7 +288,7 @@ module.exports = function () {
     router.get('/workers/types', (req, res) => WorkerService.GetTypes(req, res));
     router.get('/workers/hire-locations', authenticateToken, (req, res) => WorkerService.GetHireLocations(req, res));
     router.post('/workers/buy', authenticateToken, (req, res) => WorkerService.Buy(req, res));
-    router.get('/map/workers', authenticateToken, (req, res) => WorkerService.GetInRegion(req, res));
+    router.get('/map/workers', authenticateToken, byPlayer('MAP_READ'), (req, res) => WorkerService.GetInRegion(req, res));
     router.get('/workers/my', authenticateToken, (req, res) => WorkerService.GetMyWorkers(req, res));
     router.post('/workers/set-hex-destination', authenticateToken, (req, res) => WorkerService.SetHexDestination(req, res));
     router.post('/workers/start-construction', authenticateToken, (req, res) => WorkerService.StartConstruction(req, res));

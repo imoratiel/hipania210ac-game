@@ -1,6 +1,7 @@
 const { Logger } = require('../utils/logger');
 const TerrainModel = require('../models/TerrainModel.js');
 const h3 = require('h3-js');
+const { parseBounds, cellsInBounds } = require('../utils/bbox');
 const { getTerrainColor } = require('../logic/territory.js');
 const pool = require('../../db.js');
 const cache = require('./CacheService.js');
@@ -64,15 +65,11 @@ function bridgeBanks(cell, neighbourCells, terrainOf, water, bridgeCells) {
 class TerrainService {
     async GetRegion(req,res){
         try {
-            const { minLat, maxLat, minLng, maxLng, res: resolution } = req.query;
-            if (!minLat || !maxLat || !minLng || !maxLng) return res.status(400).json({ error: 'Missing bounding box parameters' });
-
-            const bounds = { minLat: parseFloat(minLat), maxLat: parseFloat(maxLat), minLng: parseFloat(minLng), maxLng: parseFloat(maxLng) };
-            if (Object.values(bounds).some(isNaN)) return res.status(400).json({ error: 'Invalid bounding box parameters' });
-
-            const H3_RESOLUTION = resolution ? parseInt(resolution, 10) : 7;
-            const polygon = [[bounds.minLat, bounds.minLng], [bounds.minLat, bounds.maxLng], [bounds.maxLat, bounds.maxLng], [bounds.maxLat, bounds.minLng]];
-            const h3CellsArray = Array.from(h3.polygonToCells(polygon, H3_RESOLUTION)).slice(0, 50000);
+            // The resolution is fixed (h3_map holds resolution-7 cells); the `res` query value is ignored.
+            const parsed = parseBounds(req.query);
+            if (parsed.error) return res.status(400).json({ error: parsed.error });
+            if (parsed.tooLarge) return res.json([]);
+            const h3CellsArray = cellsInBounds(parsed.bounds);
 
             if (h3CellsArray.length === 0) return res.json([]);
 
@@ -124,22 +121,9 @@ class TerrainService {
     }
     async GetBuildingsInBounds(req, res) {
         try {
-            const { minLat, maxLat, minLng, maxLng } = req.query;
-            if (!minLat || !maxLat || !minLng || !maxLng) {
-                return res.status(400).json({ success: false, message: 'Missing bounding box parameters' });
-            }
-            const bounds = {
-                minLat: parseFloat(minLat), maxLat: parseFloat(maxLat),
-                minLng: parseFloat(minLng), maxLng: parseFloat(maxLng)
-            };
-            if (Object.values(bounds).some(isNaN)) {
-                return res.status(400).json({ success: false, message: 'Invalid bounding box parameters' });
-            }
-            const polygon = [
-                [bounds.minLat, bounds.minLng], [bounds.minLat, bounds.maxLng],
-                [bounds.maxLat, bounds.maxLng], [bounds.maxLat, bounds.minLng]
-            ];
-            const h3CellsArray = Array.from(h3.polygonToCells(polygon, 7)).slice(0, 50000);
+            const parsed = parseBounds(req.query);
+            if (parsed.error) return res.status(400).json({ success: false, message: parsed.error });
+            const h3CellsArray = parsed.tooLarge ? [] : cellsInBounds(parsed.bounds);
             if (h3CellsArray.length === 0) {
                 return res.json({ success: true, buildings: [] });
             }

@@ -25,6 +25,12 @@ console.log(`OPENAI_API_KEY present: ${process.env.OPENAI_API_KEY ? "SÍ" : "NO"
 console.log('---------------------------------');
 
 const app = express();
+
+// Proxy hops in front of Express, so req.ip is the player's address and not nginx's.
+// Production: Caddy -> nginx -> backend (2 hops). Development: nginx -> backend (1 hop).
+// Only correct while the backend port is not reachable from outside the Docker network.
+const TRUST_PROXY_HOPS = Number(process.env.TRUST_PROXY_HOPS ?? (process.env.NODE_ENV === 'production' ? 2 : 1));
+app.set('trust proxy', TRUST_PROXY_HOPS);
 const PORT = process.env.PORT || 3000;
 
 // Initialize Logger
