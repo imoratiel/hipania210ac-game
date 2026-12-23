@@ -5,6 +5,19 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Hispania 210 — Estrategia en la Península Ibérica</title>
   <meta name="description" content="Juego de estrategia multijugador ambientado en la Hispania del año 210 a.C. Conquista territorios, forma alianzas y lidera tu cultura a la gloria.">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Hispania 210 a.C.">
+  <meta property="og:locale" content="es_ES">
+  <meta property="og:url" content="https://hispania210.com/">
+  <meta property="og:title" content="Hispania 210 a.C. — Estrategia en la península ibérica">
+  <meta property="og:description" content="Juego de estrategia multijugador por turnos. Conquista feudos, funda comarcas y lidera a tu pueblo en la Hispania del año 210 a.C.">
+  <meta property="og:image" content="https://hispania210.com/og-image.jpg">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Mapa de la península ibérica del juego con el título Hispania 210 a.C.">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="canonical" href="https://hispania210.com/">
+  <link rel="icon" href="/favicon.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;600;700;900&family=Cinzel+Decorative:wght@400;700&family=EB+Garamond:ital,wght@0,400;0,500;1,400&display=swap" rel="stylesheet">
   <style>
@@ -533,6 +546,9 @@
       letter-spacing: 2px;
       color: var(--text-dim);
     }
+    .footer-legal { display: flex; justify-content: center; flex-wrap: wrap; gap: 8px 28px; margin-bottom: 14px; }
+    .footer-legal a { color: var(--text); text-decoration: none; padding: 6px 2px; border-bottom: 1px solid transparent; }
+    .footer-legal a:hover, .footer-legal a:focus-visible { color: var(--gold-light); border-bottom-color: var(--gold-dim); outline: none; }
 
     /* ── NAV ──────────────────────────────────────────────────── */
     nav {
@@ -857,6 +873,11 @@
 
 <!-- ── FOOTER ─────────────────────────────────────────────────── -->
 <footer>
+  <nav class="footer-legal" aria-label="Información legal">
+    <a href="/legal/aviso-legal.html">Aviso legal</a>
+    <a href="/legal/privacidad.html">Privacidad</a>
+    <a href="/legal/terminos.html">Términos de uso</a>
+  </nav>
   <p>© 2025 HISPANIA 210 · BETA · hispania210.com</p>
 </footer>
 
