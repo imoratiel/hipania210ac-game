@@ -5,6 +5,7 @@
  */
 
 const pool = require('../../db.js');
+const { cellLabel } = require('../utils/cellLabel');
 
 class DivisionModel {
 
@@ -182,7 +183,7 @@ class DivisionModel {
 
         for (const row of ownerResult.rows) {
             if (row.owner_id !== player_id) {
-                throw new Error(`El feudo ${row.h3_index} no te pertenece`);
+                throw new Error(`El feudo en ${cellLabel(row.h3_index)} no te pertenece`);
             }
         }
 

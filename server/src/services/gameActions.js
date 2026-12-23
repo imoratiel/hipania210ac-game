@@ -20,6 +20,7 @@
  */
 
 const h3              = require('h3-js');
+const { cellLabel } = require('../utils/cellLabel');
 const KingdomModel    = require('../models/KingdomModel');
 const ArmyModel       = require('../models/ArmyModel');
 const WorkerModel     = require('../models/WorkerModel');
@@ -286,7 +287,7 @@ async function executeConstruction(client, playerId, { h3_index, building_id }, 
         `, [building.type_name, divisionId, h3_index]) : { rows: [] };
         if (duplicateRes.rows.length > 0) {
             const label = building.type_name === 'economic' ? 'mercado' : 'templo';
-            throw new GameActionError(`Esta comarca ya tiene un ${label} en ${duplicateRes.rows[0].h3_index}`);
+            throw new GameActionError(`Esta comarca ya tiene un ${label} (en ${cellLabel(duplicateRes.rows[0].h3_index)}).`);
         }
     }
 
@@ -307,7 +308,7 @@ async function executeConstruction(client, playerId, { h3_index, building_id }, 
         // Only one maritime building per Pagus
         const existingPort = await KingdomModel.GetMaritimeBuildingInDivision(client, h3_index);
         if (existingPort) {
-            throw new GameActionError(`Tu Comarca ya tiene un puerto en ${existingPort.h3_index}.`);
+            throw new GameActionError(`Tu comarca ya tiene un puerto (en ${cellLabel(existingPort.h3_index)}).`);
         }
     }
 
@@ -323,7 +324,7 @@ async function executeConstruction(client, playerId, { h3_index, building_id }, 
         : await KingdomModel.GetBuildingOfTypeInRadius(client, nearbyHexes, building.type_id, h3_index, playerId);
     if (conflict) {
         throw new GameActionError(
-            `Ya existe un edificio de este tipo en un radio de ${exclusionRadius} feudos (en ${conflict.h3_index})`
+            `Ya tienes un edificio de este tipo a ${exclusionRadius} feudos o menos (en ${cellLabel(conflict.h3_index)}).`
         );
     }
 

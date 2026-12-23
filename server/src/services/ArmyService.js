@@ -191,7 +191,7 @@ class ArmyService {
             cache.delete(cache.constructor.playerKey('armies', player_id));
             res.json({
                 success: true,
-                message: `${r.army_name} en marcha hacia ${r.to} (${r.steps} pasos en ruta)`,
+                message: `${r.army_name} en marcha: ${r.steps} casillas de ruta`,
                 data: r
             });
         } catch (error) {

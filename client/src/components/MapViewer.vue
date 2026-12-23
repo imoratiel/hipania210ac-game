@@ -1047,6 +1047,12 @@
     </div>
 
     <!-- Toast Notifications Container -->
+    <div v-if="selectionHint" class="selection-hint" role="status">
+      <span>{{ selectionHint }}</span>
+      <span class="selection-hint-key">Clic derecho para cancelar</span>
+      <button type="button" class="selection-hint-btn" @click="cancelDestinationSelection">Cancelar</button>
+    </div>
+
     <div class="toast-container" aria-label="Avisos">
       <div
         v-for="toast in toasts"
@@ -2094,6 +2100,7 @@ const filteredAndSortedFiefs = computed(() => {
 
 // Toast notifications state
 const toasts = ref([]);
+const selectionHint = ref(null); // fixed bar while choosing a destination on the map
 let toastIdCounter = 0;
 
 let map = null;
@@ -4040,7 +4047,7 @@ const focusOnHexFromMessage = (h3_index) => {
       duration: 1.0
     });
     console.log(`[Messages] Focused map on ${h3_index}`);
-    showToast('Mapa enfocado en territorio', 'success');
+    
 
     // Close message detail after focusing
     closeMessageDetail();
@@ -4227,7 +4234,7 @@ const renderHexagons = (hexagons) => {
         } else if (MapInteractionController.isSelectingWorkerDestination()) {
           MapInteractionController.cancelSelection();
           if (map) map.getContainer().style.cursor = '';
-          showToast('Movimiento cancelado', 'info');
+          
         }
       });
 
@@ -5089,7 +5096,7 @@ const goToCapital = async () => {
     // Use cached capital if available
     if (capitalH3Index.value) {
       await focusOnHex(capitalH3Index.value);
-      showToast('Navegando a tu capital', 'success');
+      
       return;
     }
 
@@ -5105,7 +5112,7 @@ const goToCapital = async () => {
     capitalH3Index.value = response.h3_index;
 
     await focusOnHex(response.h3_index);
-    showToast('Navegando a tu capital', 'success');
+    
   } catch (err) {
     console.error('Error navigating to capital (GET /api/game/capital):', err);
 
@@ -5214,6 +5221,11 @@ const resumeToast = (id) => {
 /**
  * Show a toast. `opts.sticky` keeps it until closed; `opts.duration` overrides the default.
  */
+const cancelDestinationSelection = () => {
+  MapInteractionController.cancelSelection();
+  if (map) map.getContainer().style.cursor = '';
+};
+
 const showToast = (message, type = 'info', opts = {}) => {
   const text = String(message ?? '').replace(TOAST_LEAD_RE, '');
   if (!text) return;
@@ -6474,7 +6486,7 @@ const handleLocateTroop = ({ h3_index, army_name, army_id }) => {
     // Close troops overlay to see the map
     closeOverlay();
 
-    showToast(`Localizando ${army_name}`, 'info');
+    
     console.log(`[Troops] Focused on army ${army_id} at ${h3_index}`);
   } catch (err) {
     console.error('❌ Error locating troop:', err);
@@ -6509,20 +6521,20 @@ const handleArmyAttacked = async (battle) => {
   await Promise.all([fetchTroops(), fetchArmyData()]);
 
   if (!battle) {
-    showToast('Combate resuelto', 'info');
+    showToast('Combate resuelto. El parte de batalla está en tus notificaciones.', 'info');
     return;
   }
 
   if (battle.isDraw) {
-    showToast(`Empate en ${battle.h3Index}: los dos ejércitos se quedan en el campo`, 'info');
+    showToast('Empate: los dos ejércitos se quedan en el campo. El parte de batalla está en tus notificaciones.', 'info');
   } else {
     const myArmy  = battle.winner?.playerId === battle.armyA?.playerId ? battle.armyA : battle.armyB;
     const isWin   = battle.winner && myArmy && battle.winner.id === myArmy.id;
     if (isWin) {
-      const retreated = battle.armyB?.destroyed ? 'aniquilado' : `retirado a ${battle.armyB?.retreat?.newHex ?? '?'}`;
-      showToast(`¡Victoria! Bajas propias: ${myArmy.dead}. Enemigo ${retreated}`, 'success');
+      const enemyFate = battle.armyB?.destroyed ? 'El enemigo ha sido aniquilado' : 'El enemigo se retira';
+      showToast(`¡Victoria! Bajas propias: ${fmtNum(myArmy.dead)}. ${enemyFate}. El parte de batalla está en tus notificaciones.`, 'success');
     } else {
-      showToast('Derrota: tu ejército se retira', 'error');
+      showToast('Derrota: tu ejército se retira. El parte de batalla está en tus notificaciones.', 'warning');
     }
   }
 };
@@ -6566,13 +6578,12 @@ const handleArmyScout = async (enemyArmy) => {
 
     // Mostrar resultado ANTES de cerrar el popup para evitar interferencia con los toasts
     if (result.result === 'fail') {
-      showToast(`Misión fallida — tus exploradores regresaron sin información`, 'warning');
+      showToast('Misión fallida: tus exploradores volvieron sin información. Queda en tus notificaciones.', 'warning');
     } else if (result.result === 'partial') {
       const names = (result.data || []).map(u => u.unit_name).join(', ') || '?';
-      showToast(`Espionaje parcial: "${result.target_army_name}" · Tipos: ${names}`, 'info');
+      showToast(`Espionaje parcial de «${result.target_army_name}»: ${names}. El informe está en tus notificaciones.`, 'info');
     } else {
-      const lines = (result.data || []).map(u => `${u.unit_name}: ${fmtNum(u.quantity)}`).join(' | ') || '?';
-      showToast(`Espionaje exitoso: "${result.target_army_name}" → ${lines}`, 'success');
+      showToast(`Espionaje completo de «${result.target_army_name}». El informe está en tus notificaciones.`, 'success');
     }
     if (result.detected) {
       showToast('¡Tus exploradores fueron detectados!', 'warning');
@@ -6616,7 +6627,7 @@ const handleColocatedScout = async (enemyArmy) => {
       enormous: 'Enorme (> 50.000)'
     }[result.tier] ?? result.tier;
 
-    showToast(`"${result.target_army_name}" · ${tierLabel} — ${result.flavor}`, 'info');
+    showToast(`«${result.target_army_name}»: ${tierLabel}. ${result.flavor} Queda en tus notificaciones.`, 'info');
     pollNotifications();
     map.closePopup();
   } catch (err) {
@@ -7314,16 +7325,17 @@ const setupMapInteractionController = () => {
       map.getContainer().style.cursor = 'crosshair';
     }
 
-    showToast(`Selecciona el destino para ${armyName}. Click derecho para cancelar.`, 'info');
+    selectionHint.value = `Elige en el mapa el destino de ${armyName}`;
   };
 
   // Exponer función global para cancelar selección
   window.cancelArmyMovement = () => {
+    selectionHint.value = null;
     MapInteractionController.cancelSelection();
     if (map) {
       map.getContainer().style.cursor = '';
     }
-    showToast('Movimiento cancelado', 'info');
+    
   };
 
   // Exponer función global para iniciar movimiento de un trabajador individual
@@ -7333,14 +7345,14 @@ const setupMapInteractionController = () => {
     if (map) {
       map.getContainer().style.cursor = 'crosshair';
     }
-    showToast('Selecciona el destino para los trabajadores. Click derecho para cancelar.', 'info');
+    selectionHint.value = 'Elige en el mapa el destino del constructor';
   };
 
   // Exponer función global para iniciar movimiento de flota naval
   window.startFleetMovement = (fleetId, fleetName, fleetH3) => {
     MapInteractionController.startArmyMovement(`fleet_${fleetId}`, fleetName, fleetH3);
     if (map) map.getContainer().style.cursor = 'crosshair';
-    showToast(`Selecciona el destino para ${fleetName}. Click derecho para cancelar.`, 'info');
+    selectionHint.value = `Elige en el mapa el destino de ${fleetName}`;
   };
 
   // Embarcar / Desembarcar desde popup de flota en el mapa
@@ -7540,16 +7552,17 @@ const setupMapInteractionController = () => {
     // Reutiliza el modo de selección de ejército pero guarda el contexto como personaje
     MapInteractionController.startArmyMovement(`char_${characterId}`, characterName, fromH3);
     if (map) map.getContainer().style.cursor = 'crosshair';
-    showToast(`Selecciona el destino para ${characterName}. Click derecho para cancelar.`, 'info');
+    selectionHint.value = `Elige en el mapa el destino de ${characterName}`;
   };
 
   // Registrar callback para cambios de modo
   MapInteractionController.setOnModeChange((mode, data) => {
     console.log(`[MapViewer] Modo de interacción cambió a: ${mode}`, data);
 
-    // Resetear cursor cuando vuelve a modo normal
-    if (mode === 'NORMAL' && map) {
-      map.getContainer().style.cursor = '';
+    // Resetear cursor y la barra de selección cuando vuelve a modo normal
+    if (mode === 'NORMAL') {
+      selectionHint.value = null;
+      if (map) map.getContainer().style.cursor = '';
     }
   });
 
@@ -7566,7 +7579,7 @@ const processCharacterMovement = async (characterId, targetH3, characterName) =>
   try {
     const response = await mapApi.moveCharacter(characterId, targetH3);
     if (response.success) {
-      showToast(`${characterName} en marcha hacia destino`, 'success');
+      showToast(`${characterName} en marcha`, 'info');
       if (response.path && response.from) {
         RouteVisualizer.drawPath(`char_${characterId}`, response.path, response.from);
       }
@@ -7599,7 +7612,7 @@ const processFleetMovement = async (fleetId, targetH3, fleetName) => {
   try {
     const response = await mapApi.moveFleet(fleetId, targetH3);
     if (response.success) {
-      showToast(`${response.message || `${fleetName} en marcha hacia ${targetH3}`}`, 'success');
+      showToast(response.message || `${fleetName} en marcha`, 'info');
       if (response.data?.path && response.data?.from) {
         RouteVisualizer.drawPath(fleetId, response.data.path, response.data.from);
       }
@@ -7621,7 +7634,7 @@ const processArmyMovement = async (armyId, targetH3, armyName) => {
     const response = await mapApi.moveArmy(armyId, targetH3);
 
     if (response.success) {
-      showToast(`${response.message || `${armyName} en marcha hacia ${targetH3}`}`, 'success');
+      showToast(response.message || `${armyName} en marcha`, 'info');
 
       // Dibujar ruta inmediatamente (feedback visual instantáneo)
       if (response.data?.path && response.data?.from) {
@@ -7658,7 +7671,7 @@ const processWorkerMovement = async (workerId, fromH3, targetH3) => {
     const response = await mapApi.setWorkerHexDestination(parsedId, targetH3);
 
     if (response.success) {
-      showToast(`${response.message || `Trabajadores en ruta hacia ${targetH3}`}`, 'success');
+      showToast(response.message || 'Constructor en camino', 'info');
       RouteVisualizer.drawWorkerPath(parsedId, fromH3, targetH3);
       await fetchMyWorkers();
       await fetchHexagonData();
@@ -7700,7 +7713,6 @@ const handleKeyDown = (event) => {
       console.log('[MapViewer] Cursor reseteado a grab');
     }
 
-    showToast('Selección cancelada', 'info');
     actionTaken = true;
   }
 
@@ -11061,6 +11073,39 @@ onBeforeUnmount(() => {
 }
 
 /* Toast Notifications - Bottom Right Corner */
+.selection-hint {
+  position: fixed;
+  top: 72px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 10000;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  max-width: calc(100vw - 32px);
+  padding: 8px 8px 8px 16px;
+  background: var(--umbra);
+  border: 1px solid var(--bronze);
+  border-radius: 6px;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.55);
+  font-family: var(--font-text);
+  color: var(--bone);
+}
+.selection-hint-key { color: var(--stone); font-size: 0.88rem; }
+.selection-hint-btn {
+  min-height: 32px;
+  padding: 0 12px;
+  border: 1px solid var(--umbra-line);
+  border-radius: 4px;
+  background: transparent;
+  color: var(--bone);
+  font: 500 0.9rem var(--font-text);
+  cursor: pointer;
+}
+.selection-hint-btn:hover { border-color: var(--bronze); }
+.selection-hint-btn:focus-visible { outline: 2px solid var(--bronze); outline-offset: 2px; }
+@media (max-width: 640px) { .selection-hint-key { display: none; } }
+
 .toast-container {
   position: fixed;
   bottom: 20px;
