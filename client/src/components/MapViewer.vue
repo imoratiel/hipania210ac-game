@@ -1047,13 +1047,20 @@
     </div>
 
     <!-- Toast Notifications Container -->
-    <div class="toast-container">
+    <div class="toast-container" aria-label="Avisos">
       <div
-        v-for="(toast, index) in toasts"
+        v-for="toast in toasts"
         :key="toast.id"
         :class="['toast', `toast-${toast.type}`, toast.isLeaving ? 'toast-leaving' : '']"
+        :role="toast.type === 'error' || toast.type === 'warning' ? 'alert' : 'status'"
+        @mouseenter="pauseToast(toast.id)"
+        @mouseleave="resumeToast(toast.id)"
+        @focusin="pauseToast(toast.id)"
+        @focusout="resumeToast(toast.id)"
       >
         <span class="toast-message">{{ toast.message }}</span>
+        <span v-if="toast.count > 1" class="toast-count" :aria-label="`repetido ${toast.count} veces`">×{{ toast.count }}</span>
+        <button type="button" class="toast-close" aria-label="Cerrar aviso" @click="dismissToast(toast.id)" v-html="iconSvg('close', 14)"></button>
       </div>
     </div>
 
@@ -5166,30 +5173,72 @@ const focusOnFiefAndClose = async (h3Index) => {
  */
 // Leading pictographs from older call sites or server messages are dropped: the toast colour carries the type
 const TOAST_LEAD_RE = /^[\p{Extended_Pictographic}\u2190-\u21FF\uFE0F\u200D\s]+/u;
-const showToast = (message, type = 'info') => {
+// Toast policy (see "estrategia de mensajes"):
+//  - info / success: short confirmations, auto-dismiss.
+//  - warning: longer, it explains something the player must know.
+//  - error: stays until closed when the text is long; otherwise 10 s.
+//  - Hovering pauses the timer; every toast can be closed; identical toasts
+//    are merged (×N) instead of stacked; at most TOAST_MAX on screen.
+const TOAST_DURATION = { info: 4000, success: 5000, warning: 8000, error: 10000 };
+const TOAST_STICKY_ERROR_CHARS = 90;
+const TOAST_MAX = 3;
+const toastTimers = new Map(); // id -> { handle, remaining, startedAt }
+
+const startToastTimer = (id, ms) => {
+  clearTimeout(toastTimers.get(id)?.handle);
+  toastTimers.set(id, { remaining: ms, startedAt: Date.now(), handle: setTimeout(() => dismissToast(id), ms) });
+};
+
+const dismissToast = (id) => {
+  clearTimeout(toastTimers.get(id)?.handle);
+  toastTimers.delete(id);
+  const toast = toasts.value.find(t => t.id === id);
+  if (!toast || toast.isLeaving) return;
+  toast.isLeaving = true;
+  setTimeout(() => { toasts.value = toasts.value.filter(t => t.id !== id); }, 300); // CSS leave animation
+};
+
+const pauseToast = (id) => {
+  const timer = toastTimers.get(id);
+  if (!timer?.handle) return;
+  clearTimeout(timer.handle);
+  timer.remaining = Math.max(1500, timer.remaining - (Date.now() - timer.startedAt));
+  timer.handle = null;
+};
+
+const resumeToast = (id) => {
+  const timer = toastTimers.get(id);
+  if (timer && !timer.handle) startToastTimer(id, timer.remaining);
+};
+
+/**
+ * Show a toast. `opts.sticky` keeps it until closed; `opts.duration` overrides the default.
+ */
+const showToast = (message, type = 'info', opts = {}) => {
+  const text = String(message ?? '').replace(TOAST_LEAD_RE, '');
+  if (!text) return;
+  const sticky = opts.sticky ?? (type === 'error' && text.length > TOAST_STICKY_ERROR_CHARS);
+  const duration = opts.duration ?? TOAST_DURATION[type] ?? TOAST_DURATION.info;
+
+  // Same text and type already visible: bump its counter and restart its timer
+  const twin = toasts.value.find(t => !t.isLeaving && t.type === type && t.message === text);
+  if (twin) {
+    twin.count += 1;
+    if (!twin.sticky) startToastTimer(twin.id, duration);
+    return;
+  }
+
   const id = toastIdCounter++;
-  const toast = {
-    id,
-    message: String(message ?? '').replace(TOAST_LEAD_RE, ''),
-    type,
-    isLeaving: false
-  };
+  toasts.value.push({ id, message: text, type, sticky, count: 1, isLeaving: false });
 
-  toasts.value.push(toast);
+  // Too many on screen: drop the oldest non-error first
+  const visible = toasts.value.filter(t => !t.isLeaving);
+  if (visible.length > TOAST_MAX) {
+    const victim = visible.find(t => t.type !== 'error' && t.id !== id) ?? visible[0];
+    dismissToast(victim.id);
+  }
 
-  // Auto-remove after 3 seconds
-  setTimeout(() => {
-    // Start leave animation
-    const toastIndex = toasts.value.findIndex(t => t.id === id);
-    if (toastIndex !== -1) {
-      toasts.value[toastIndex].isLeaving = true;
-
-      // Remove from array after animation completes
-      setTimeout(() => {
-        toasts.value = toasts.value.filter(t => t.id !== id);
-      }, 300); // Match CSS animation duration
-    }
-  }, 3000);
+  if (!sticky) startToastTimer(id, duration);
 };
 
 /**
@@ -11025,7 +11074,7 @@ onBeforeUnmount(() => {
 
 .toast {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 12px;
   padding: 12px 16px;
   background: var(--umbra);
@@ -11063,6 +11112,33 @@ onBeforeUnmount(() => {
   line-height: 1.5;
   white-space: pre-line;
 }
+
+.toast-count {
+  align-self: flex-start;
+  padding: 1px 7px;
+  border-radius: 10px;
+  background: var(--umbra-deep);
+  color: var(--stone);
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+
+.toast-close {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  margin: -4px -8px -4px 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--stone);
+  cursor: pointer;
+}
+.toast-close:hover { color: var(--bone); background: var(--umbra-deep); }
+.toast-close:focus-visible { outline: 2px solid var(--bronze); outline-offset: 1px; }
 
 .toast-success { --tone: var(--verdigris); }
 .toast-error   { --tone: var(--minium); }

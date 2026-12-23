@@ -20,6 +20,9 @@
 
         <!-- A: the fief already belongs to a division -->
         <template v-else-if="lawsData && lawsData.has_division">
+          <p v-if="resultMsg && resultMsg.type === 'success'" class="fro-msg is-ok fro-msg--banner" role="status">
+            {{ resultMsg.text }} Lo tienes también en tus notificaciones.
+          </p>
           <section class="fro-card">
             <span class="fro-rank">{{ lawsData.division.rank.territory_name }}</span>
             <h3 class="fro-name">{{ lawsData.division.name }}</h3>
@@ -163,11 +166,12 @@ const nameGenitivo = computed(() => {
 
 // ─── Fetch ────────────────────────────────────────────────────────────────────
 
-async function fetchLaws() {
+async function fetchLaws(opts) {
   loading.value = true;
   error.value = null;
   lawsData.value = null;
-  resultMsg.value = null;
+  // After a proclamation the success message must survive the reload
+  if (opts?.keepResult !== true) resultMsg.value = null;
 
   try {
     const data = await getTerritoryLaws(props.h3_index);
@@ -251,7 +255,7 @@ async function proclaim() {
 
     resultMsg.value = { type: 'success', text };
     emit('division-proclaimed', data.division);
-    setTimeout(() => fetchLaws(), 1500);
+    fetchLaws({ keepResult: true });
   } catch (err) {
     resultMsg.value = {
       type: 'error',
@@ -341,6 +345,7 @@ onBeforeUnmount(() => {
 .fro-msg { margin: 0; }
 .fro-msg.is-ok { color: var(--verdigris-text); }
 .fro-msg.is-err { color: var(--minium-text); }
+.fro-msg--banner { padding: 12px 14px; border: 1px solid var(--verdigris-text); border-radius: 6px; background: rgba(79, 143, 127, 0.12); color: var(--bone); }
 .fro-foot { display: flex; justify-content: flex-end; }
 
 .fro-btn {
