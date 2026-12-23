@@ -12,7 +12,7 @@ Fuentes principales: `server/src/config/constants.js`, `server/src/logic/turn_en
 - Cuatro culturas: Roma (1), Cartago (2), Íberos (3) y Celtas (4).
 - Mapa de hexágonos **H3 de resolución 7** generado a partir de ESA WorldCover y SRTM.
 - **1 turno = 1 día de juego.** Los turnos se ejecutan solos, alineados con el reloj (`turn_duration_seconds` en `world_state`).
-- **Ventana de campaña:** solo se puede atacar un ejército entre las 12:00 y las 24:00, hora de España. De 00:00 a 12:00 hay tregua (`gameCalendar.isCampaignSeason`).
+- **Ventana de campaña:** solo se puede atacar un ejército o conquistar un feudo de otro señor entre las 12:00 y las 24:00, hora de España. De 00:00 a 12:00 hay tregua (`gameCalendar.isCampaignSeason`); la tierra libre se puede ocupar a cualquier hora.
 
 ---
 

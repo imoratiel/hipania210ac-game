@@ -287,6 +287,8 @@ class CharacterModel {
              SET army_id              = NULL,
                  is_captive           = FALSE,
                  captured_by_army_id  = NULL,
+                 is_imprisoned        = FALSE,
+                 imprisoned_at_h3     = NULL,
                  ransom_amount        = NULL,
                  ransom_turns_remaining = NULL,
                  destination          = $1

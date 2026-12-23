@@ -886,11 +886,6 @@ export async function uploadAvatar(file) {
   return response.data;
 }
 
-export async function captureCharacter(id) {
-  const response = await axios.post(`${API_URL}/api/characters/${id}/capture`);
-  return response.data;
-}
-
 export async function attemptCaptureCharacter(id) {
   const response = await axios.post(`${API_URL}/api/characters/${id}/attempt-capture`);
   return response.data;

@@ -527,7 +527,6 @@ module.exports = function () {
     router.patch('/characters/:id/heir',           authenticateToken, (req, res) => CharacterService.SetHeir(req, res));
     router.put('/characters/:id/move',             authenticateToken, (req, res) => CharacterService.MoveCharacter(req, res));
     router.delete('/characters/:id/move',          authenticateToken, (req, res) => CharacterService.StopCharacter(req, res));
-    router.post('/characters/:id/capture',         authenticateToken, (req, res) => CharacterService.CaptureCharacter(req, res));
     router.post('/characters/:id/attempt-capture', authenticateToken, (req, res) => CharacterService.AttemptCapture(req, res));
     router.delete('/characters/:id/execute',       authenticateToken, (req, res) => CharacterService.Execute(req, res));
     router.post('/characters/:id/ransom',          authenticateToken, (req, res) => CharacterService.RequestRansom(req, res));

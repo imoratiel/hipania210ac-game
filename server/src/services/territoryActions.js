@@ -38,6 +38,7 @@ const GAME_CONFIG           = require('../config/constants');
 const { Logger }            = require('../utils/logger');
 const { GameActionError, canPerformAction, applyCooldown, processConquestLoot } = require('./gameActions');
 const { validateName, NAME_RULES } = require('../utils/nameValidator');
+const { isCampaignSeason } = require('../utils/gameCalendar');
 
 // Gold cost of colonizing a free hex (the first fief and the exile refoundation are free)
 const CLAIM_COST_GOLD = 100;
@@ -211,6 +212,10 @@ async function executeFiefConquest(client, playerId, { army_id, h3_index }, meta
     const hex = hexResult.rows[0];
     if (hex.player_id === playerId) throw new GameActionError('Este territorio ya es tuyo.');
     const ownedByOther = hex.player_id !== null;
+    // Taking another lord's fief is war: not during the truce (free land can still be claimed)
+    if (ownedByOther && !isCampaignSeason()) {
+        throw new GameActionError('Es tiempo de tregua: no puedes conquistar feudos de otros señores hasta las 12:00 (hora de España), cuando empieza la campaña.');
+    }
     if (ownedByOther && !(await canPerformAction(client, army_id, 'conquer'))) {
         throw new GameActionError(
             'Este ejército no puede conquistar todavía el feudo de otro señor. Debe esperar a que pase el período de enfriamiento.',

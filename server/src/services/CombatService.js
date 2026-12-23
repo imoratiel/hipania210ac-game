@@ -50,6 +50,14 @@ class CombatService {
             return res.status(400).json({ success: false, message: 'armyId es requerido' });
         }
 
+        // ── Seasonal lock: same truce rule as attack-army ─────────────────────
+        if (!isCampaignSeason()) {
+            return res.status(403).json({
+                success: false,
+                message: 'Es tiempo de tregua: los ejércitos no pueden atacar hasta las 12:00 (hora de España), cuando empieza la campaña.'
+            });
+        }
+
         const client = await pool.connect();
         try {
             await client.query('BEGIN');
