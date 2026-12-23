@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="robots" content="noindex">
+  <title>Página no encontrada — Hispania 210 a.C.</title>
+  <link rel="icon" href="/favicon.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700&family=Alegreya+Sans:wght@400;500;700&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --umbra: #2a211a;
+      --umbra-deep: #1a140f;
+      --bone: #e9dcc4;
+      --stone: #a89a82;
+      --bronze: #b8863b;
+      --gold: #e2b54a;
+    }
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body { height: 100%; }
+    body {
+      min-height: 100%;
+      display: grid;
+      place-items: center;
+      padding: 32px 20px;
+      background:
+        radial-gradient(ellipse at 50% 35%, rgba(184,134,59,0.10), transparent 60%),
+        var(--umbra-deep);
+      color: var(--bone);
+      font: 400 1.05rem/1.55 'Alegreya Sans', system-ui, sans-serif;
+    }
+    main { width: 100%; max-width: 560px; text-align: center; }
+    .seal {
+      width: 132px; height: 132px; margin: 0 auto 28px;
+      display: block;
+    }
+    .code {
+      font: 700 0.95rem 'Cinzel', Georgia, serif;
+      letter-spacing: 0.3em;
+      color: var(--bronze);
+      margin-bottom: 10px;
+    }
+    h1 {
+      font: 700 clamp(1.8rem, 5vw, 2.5rem)/1.15 'Cinzel', Georgia, serif;
+      color: var(--bone);
+      margin-bottom: 16px;
+    }
+    p { color: var(--stone); max-width: 44ch; margin: 0 auto 32px; }
+    .actions { display: flex; justify-content: center; flex-wrap: wrap; gap: 12px; }
+    a.btn {
+      display: inline-flex; align-items: center; justify-content: center;
+      min-height: 44px; padding: 0 22px;
+      border-radius: 6px;
+      border: 1px solid var(--bronze);
+      font-weight: 700; text-decoration: none;
+      transition: background 0.15s, color 0.15s, border-color 0.15s;
+    }
+    a.btn-primary { background: var(--bronze); color: var(--umbra); }
+    a.btn-primary:hover { background: var(--gold); border-color: var(--gold); }
+    a.btn-quiet { color: var(--gold); }
+    a.btn-quiet:hover { background: rgba(184,134,59,0.12); }
+    a.btn:focus-visible { outline: 2px solid var(--gold); outline-offset: 3px; }
+    @media (prefers-reduced-motion: reduce) { a.btn { transition: none; } }
+  </style>
+</head>
+<body>
+  <main>
+    <!-- Empty hex with a broken border: a cell missing from the map -->
+    <svg class="seal" viewBox="0 0 120 120" aria-hidden="true">
+      <polygon points="60,8 105,34 105,86 60,112 15,86 15,34" fill="#2a211a" stroke="#b8863b" stroke-width="3" stroke-dasharray="14 8" />
+      <polygon points="60,26 89,43 89,77 60,94 31,77 31,43" fill="none" stroke="#5a4630" stroke-width="1.5" />
+      <text x="60" y="70" text-anchor="middle" font-family="Cinzel, Georgia, serif" font-size="30" font-weight="700" fill="#e2b54a">?</text>
+    </svg>
+    <div class="code">Error 404</div>
+    <h1>Esta tierra no figura en el mapa</h1>
+    <p>La dirección que buscas no existe o ha cambiado. Vuelve a la portada o entra directamente en la partida.</p>
+    <div class="actions">
+      <a class="btn btn-primary" href="/map">Ir a la partida</a>
+      <a class="btn btn-quiet" href="/">Volver a la portada</a>
+    </div>
+  </main>
+</body>
+</html>

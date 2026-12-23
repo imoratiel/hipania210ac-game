@@ -2,6 +2,27 @@ const { Logger } = require('../utils/logger');
 const NotificationModel = require('../models/NotificationModel.js');
 const TurnModel = require('../models/TurnModel.js');
 
+// Player-facing notifications carry no emojis and no ALL-CAPS headers:
+// "🔭 ESPIONAJE EXITOSO (Turno 12)" → "**Espionaje exitoso (turno 12)**"
+const EMOJI_RE = /[\p{Extended_Pictographic}\u{1F1E6}-\u{1F1FF}]\uFE0F?|\u200D|\uFE0F/gu;
+const SHOUT_RE = /^(?:[A-ZÁÉÍÓÚÜÑ]{3,}(?:\s+[A-ZÁÉÍÓÚÜÑ]{2,})+|[A-ZÁÉÍÓÚÜÑ]{6,})(?=$|[\s(:.,—-])/u;
+
+function tidyNotificationContent(content) {
+    const lines = String(content ?? '')
+        .replace(EMOJI_RE, '')
+        .split('\n')
+        .map(l => l.replace(/^[ \t]+(?=\S)/, m => (m.length > 1 ? m : '')).replace(/[ \t]+$/, ''));
+    const first = (lines[0] ?? '').trim();
+    if (SHOUT_RE.test(first)) {
+        const sentence = first.toLocaleLowerCase('es-ES').replace(/\p{L}/u, c => c.toLocaleUpperCase('es-ES'));
+        lines[0] = `**${sentence}**`;
+        if (lines.length > 1 && lines[1].trim() !== '') lines.splice(1, 0, '');
+    } else {
+        lines[0] = first;
+    }
+    return lines.join('\n');
+}
+
 class NotificationService {
     async getNotifications(req, res) {
         try {
@@ -74,6 +95,7 @@ class NotificationService {
      */
     async createSystemNotification(player_id, type, content, turn_number) {
         try {
+            content = tidyNotificationContent(content);
             let turn = turn_number;
             if (turn === undefined || turn === null) {
                 const world = await TurnModel.GetCurrentTurn();
@@ -87,3 +109,4 @@ class NotificationService {
 }
 
 module.exports = new NotificationService();
+module.exports.tidyNotificationContent = tidyNotificationContent;

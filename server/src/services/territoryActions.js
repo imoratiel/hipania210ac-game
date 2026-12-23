@@ -576,6 +576,17 @@ async function executeProclaimDivision(client, playerId, { capital_h3, fiefs = n
 
     Logger.action(`${actor(meta, playerId)} proclamó la comarca "${divisionName}" (capital ${capital_h3}, ${fiefList.length} feudos)`, playerId);
 
+    // Milestone: keep a permanent record in the player's notifications
+    const [capLat, capLng] = h3.cellToLatLng(capital_h3);
+    await NotificationService.createSystemNotification(
+        playerId, 'General',
+        `**Comarca proclamada: ${divisionName}**\n\n` +
+        `Has proclamado **${divisionName}** con **${fiefList.length} territorios**.\n\n` +
+        `Cada territorio puede aportar ahora hasta 400 reclutas y la felicidad sube un 10 %. ` +
+        `El tributo de la comarca se cobra el día 10 de cada mes.\n` +
+        `Capital: ${capLat.toFixed(3)}, ${capLng.toFixed(3)} (${capital_h3})`
+    );
+
     return { division, fiefCount: fiefList.length, baseName, nameChanged: divisionName !== baseName, senorioRank };
 }
 

@@ -111,6 +111,11 @@ app.use('/tiles', express.static(tilesDir, {
 const apiRoutes = require('./routes/api')();
 app.use('/api', apiRoutes);
 
+// Unknown API routes: JSON 404 instead of Express's default HTML
+app.use('/api', (req, res) => {
+  res.status(404).json({ success: false, message: 'Ruta no encontrada' });
+});
+
 // Health check
 app.get('/health', (req, res) => res.json({ status: 'ok', database: 'connected' }));
 

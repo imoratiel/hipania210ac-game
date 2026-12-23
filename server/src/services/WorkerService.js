@@ -175,7 +175,7 @@ class WorkerService {
             await client.query('BEGIN');
             const r = await executeWorkerDestination(client, player_id, { worker_id, destination_h3 });
             await client.query('COMMIT');
-            res.json({ success: true, message: `Trabajador en ruta hacia ${r.to}` });
+            res.json({ success: true, message: 'Constructor en camino' });
         } catch (error) {
             await client.query('ROLLBACK').catch(() => {});
             if (error instanceof GameActionError) {

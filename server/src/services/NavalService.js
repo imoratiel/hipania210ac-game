@@ -900,7 +900,7 @@ class NavalService {
             Logger.action(`Flota ${fleet_id} (${fleet.name}) en marcha hacia ${target_h3}`, player_id);
             res.json({
                 success: true,
-                message: `${fleet.name} en marcha hacia ${target_h3} (${routeResult.steps} pasos)`,
+                message: `${fleet.name} en marcha: ${routeResult.steps} casillas de ruta`,
                 data: { from: fleet.h3_index, to: target_h3, steps: routeResult.steps, path: routeResult.path },
             });
         } catch (err) {

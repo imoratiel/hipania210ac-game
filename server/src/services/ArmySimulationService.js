@@ -537,7 +537,7 @@ class ArmySimulationService {
           `Sin ruta hacia ${targetH3} (${explored} nodos explorados)`,
           { from: startH3, to: targetH3, explored }
         );
-        return { success: false, message: `No se encontró ruta hacia ${targetH3}` };
+        return { success: false, message: 'No hay ninguna ruta posible hasta ese destino.' };
       }
 
       // 3. Reconstruir camino (excluye la posición actual, incluye el destino)

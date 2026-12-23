@@ -152,7 +152,7 @@ const props = defineProps({
   preselectedFleetId: { type: Number, default: null },
 });
 
-const emit = defineEmits(['gold-updated', 'refresh']);
+const emit = defineEmits(['gold-updated', 'refresh', 'toast']);
 
 // ── state ──────────────────────────────────────────────────────
 const loading        = ref(true);
@@ -257,8 +257,7 @@ async function doRecruitShips(fleet_id, shipType) {
     ]);
     fleetDetail.value = detailData.fleet;
   } catch (e) {
-    const msg = e.response?.data?.message || 'Error al reclutar barcos.';
-    alert(msg);
+    emit('toast', e.response?.data?.message || 'No se pudieron reclutar los barcos.', 'error');
   } finally {
     isActing.value = false;
   }
@@ -273,7 +272,7 @@ async function doEmbark(fleet_id, army_id) {
     await loadEmbarkable(fleet_id);
     emit('refresh');
   } catch (e) {
-    alert(e.response?.data?.message || 'Error al embarcar.');
+    emit('toast', e.response?.data?.message || 'No se pudo embarcar el ejército.', 'error');
   } finally {
     isActing.value = false;
   }
@@ -288,7 +287,7 @@ async function doDisembark(army_id) {
     await loadEmbarkable(expandedFleet.value);
     emit('refresh');
   } catch (e) {
-    alert(e.response?.data?.message || 'Error al desembarcar.');
+    emit('toast', e.response?.data?.message || 'No se pudo desembarcar el ejército.', 'error');
   } finally {
     isActing.value = false;
   }

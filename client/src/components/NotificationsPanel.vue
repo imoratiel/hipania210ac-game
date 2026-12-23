@@ -115,11 +115,20 @@ const toHtml = (text) => {
   return t.trim();
 };
 
+/** True for lines written mostly in capitals (old notification headers) */
+const SHOUT_RE = /^(?:[A-ZÁÉÍÓÚÜÑ]{3,}(?:\s+[A-ZÁÉÍÓÚÜÑ]{2,})+|[A-ZÁÉÍÓÚÜÑ]{6,})(?=$|[\s(:.,—-])/u;
+const isShouting = (line) => SHOUT_RE.test(line);
+const toSentenceCase = (line) => {
+  const lower = line.toLocaleLowerCase('es-ES');
+  return lower.replace(/\p{L}/u, c => c.toLocaleUpperCase('es-ES'));
+};
+
 const parseNotification = (n) => {
   const raw = n.content ?? '';
   const lines = raw.split('\n');
   const first = lines[0].replace(EMOJI_RE, '').trim();
-  const titleMatch = first.match(/^\*\*(.+)\*\*$/);
+  // Title: "**Bold first line**", or an old ALL-CAPS first line ("ESPIONAJE EXITOSO (Turno 12)")
+  const titleMatch = first.match(/^\*\*(.+)\*\*$/) ?? (isShouting(first) ? [first, toSentenceCase(first)] : null);
   const title = titleMatch ? toHtml(titleMatch[1]) : '';
   const body  = toHtml(titleMatch ? lines.slice(1).join('\n') : raw).replace(/\n{3,}/g, '\n\n');
   return { id: n.id, turn_number: n.turn_number, unread: !n.is_read, title, body, hex: extractH3(raw) };

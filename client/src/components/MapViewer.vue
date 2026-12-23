@@ -931,6 +931,7 @@
             :preselectedFleetId="newFleetId"
             @gold-updated="onGoldUpdated"
             @refresh="fetchArmyData"
+            @toast="showToast"
           />
         </div>
       </div>
@@ -1047,13 +1048,26 @@
     </div>
 
     <!-- Toast Notifications Container -->
-    <div class="toast-container">
+    <div v-if="selectionHint" class="selection-hint" role="status">
+      <span>{{ selectionHint }}</span>
+      <span class="selection-hint-key">Clic derecho para cancelar</span>
+      <button type="button" class="selection-hint-btn" @click="cancelDestinationSelection">Cancelar</button>
+    </div>
+
+    <div class="toast-container" aria-label="Avisos">
       <div
-        v-for="(toast, index) in toasts"
+        v-for="toast in toasts"
         :key="toast.id"
         :class="['toast', `toast-${toast.type}`, toast.isLeaving ? 'toast-leaving' : '']"
+        :role="toast.type === 'error' || toast.type === 'warning' ? 'alert' : 'status'"
+        @mouseenter="pauseToast(toast.id)"
+        @mouseleave="resumeToast(toast.id)"
+        @focusin="pauseToast(toast.id)"
+        @focusout="resumeToast(toast.id)"
       >
         <span class="toast-message">{{ toast.message }}</span>
+        <span v-if="toast.count > 1" class="toast-count" :aria-label="`repetido ${toast.count} veces`">×{{ toast.count }}</span>
+        <button type="button" class="toast-close" aria-label="Cerrar aviso" @click="dismissToast(toast.id)" v-html="iconSvg('close', 14)"></button>
       </div>
     </div>
 
@@ -1183,6 +1197,23 @@
       <footer class="bld-foot">
         <button type="button" class="bld-btn bld-btn--quiet" @click="pendingBridgeConfirm = null">Cancelar</button>
         <button type="button" class="bld-btn bld-btn--primary" @click="executeBridgeConstruction(pendingBridgeConfirm); pendingBridgeConfirm = null">Construir el puente</button>
+      </footer>
+    </div>
+  </div>
+
+  <!-- ── Confirmación genérica (acciones irreversibles) ─────────────────── -->
+  <div v-if="confirmDialog" class="bld-overlay" @click.self="closeConfirm(false)" @keydown.esc="closeConfirm(false)">
+    <div class="bld bld--narrow" role="alertdialog" aria-modal="true" aria-labelledby="cfm-title" aria-describedby="cfm-msg" tabindex="-1" ref="confirmDialogEl">
+      <header class="bld-head">
+        <div>
+          <h2 id="cfm-title" class="bld-title">{{ confirmDialog.title }}</h2>
+        </div>
+        <button type="button" class="bld-close" @click="closeConfirm(false)" aria-label="Cerrar" v-html="uiIcon('close')"></button>
+      </header>
+      <p id="cfm-msg" class="cfm-msg">{{ confirmDialog.message }}</p>
+      <footer class="bld-foot">
+        <button type="button" class="bld-btn bld-btn--quiet" @click="closeConfirm(false)">{{ confirmDialog.cancelLabel }}</button>
+        <button type="button" :class="['bld-btn', confirmDialog.danger ? 'bld-btn--danger' : 'bld-btn--primary']" @click="closeConfirm(true)">{{ confirmDialog.confirmLabel }}</button>
       </footer>
     </div>
   </div>
@@ -1722,7 +1753,13 @@ const marketBuyAccess = async (resource) => {
 };
 
 const marketCancelAccess = async (resource) => {
-  if (!confirm(`¿Cancelar acceso a ${resource.display_name}? No se realizará ningún reembolso.`)) return;
+  const ok = await askConfirm({
+    title: `¿Cancelar el acceso a ${resource.display_name}?`,
+    message: 'Dejarás de recibir este recurso y no se te devolverá lo pagado este mes.',
+    confirmLabel: 'Cancelar el acceso',
+    cancelLabel: 'Mantenerlo',
+  });
+  if (!ok) return;
   marketTxLoading.value = true;
   try {
     const data = await mapApi.marketCancelAccess(resource.name);
@@ -1785,6 +1822,21 @@ const buildModalLoading = ref(false);
 const buildModalEl   = ref(null);
 const upgradeModalEl = ref(null);
 const bridgeModalEl  = ref(null);
+// Generic in-game confirmation (replaces window.confirm)
+const confirmDialog   = ref(null);
+const confirmDialogEl = ref(null);
+/** Ask the player to confirm; resolves true/false. */
+const askConfirm = ({ title, message = '', confirmLabel = 'Confirmar', cancelLabel = 'Cancelar', danger = true }) =>
+  new Promise(resolve => {
+    confirmDialog.value?.resolve(false);
+    confirmDialog.value = { title, message, confirmLabel, cancelLabel, danger, resolve };
+  });
+const closeConfirm = (result) => {
+  const dialog = confirmDialog.value;
+  confirmDialog.value = null;
+  dialog?.resolve(result);
+};
+watch(confirmDialog, async (v) => { if (v) { await nextTick(); confirmDialogEl.value?.focus(); } });
 const BUILDING_TYPE_LABEL = { military: 'Militar', religious: 'Religioso', economic: 'Económico', maritime: 'Marítimo', other: 'Otro' };
 
 // "Ilerda (41.617, 0.620)" style label for a cell, used by the build dialogs
@@ -2087,6 +2139,7 @@ const filteredAndSortedFiefs = computed(() => {
 
 // Toast notifications state
 const toasts = ref([]);
+const selectionHint = ref(null); // fixed bar while choosing a destination on the map
 let toastIdCounter = 0;
 
 let map = null;
@@ -4033,7 +4086,7 @@ const focusOnHexFromMessage = (h3_index) => {
       duration: 1.0
     });
     console.log(`[Messages] Focused map on ${h3_index}`);
-    showToast('Mapa enfocado en territorio', 'success');
+    
 
     // Close message detail after focusing
     closeMessageDetail();
@@ -4220,7 +4273,7 @@ const renderHexagons = (hexagons) => {
         } else if (MapInteractionController.isSelectingWorkerDestination()) {
           MapInteractionController.cancelSelection();
           if (map) map.getContainer().style.cursor = '';
-          showToast('Movimiento cancelado', 'info');
+          
         }
       });
 
@@ -5082,7 +5135,7 @@ const goToCapital = async () => {
     // Use cached capital if available
     if (capitalH3Index.value) {
       await focusOnHex(capitalH3Index.value);
-      showToast('Navegando a tu capital', 'success');
+      
       return;
     }
 
@@ -5098,7 +5151,7 @@ const goToCapital = async () => {
     capitalH3Index.value = response.h3_index;
 
     await focusOnHex(response.h3_index);
-    showToast('Navegando a tu capital', 'success');
+    
   } catch (err) {
     console.error('Error navigating to capital (GET /api/game/capital):', err);
 
@@ -5166,30 +5219,77 @@ const focusOnFiefAndClose = async (h3Index) => {
  */
 // Leading pictographs from older call sites or server messages are dropped: the toast colour carries the type
 const TOAST_LEAD_RE = /^[\p{Extended_Pictographic}\u2190-\u21FF\uFE0F\u200D\s]+/u;
-const showToast = (message, type = 'info') => {
+// Toast policy (see "estrategia de mensajes"):
+//  - info / success: short confirmations, auto-dismiss.
+//  - warning: longer, it explains something the player must know.
+//  - error: stays until closed when the text is long; otherwise 10 s.
+//  - Hovering pauses the timer; every toast can be closed; identical toasts
+//    are merged (×N) instead of stacked; at most TOAST_MAX on screen.
+const TOAST_DURATION = { info: 4000, success: 5000, warning: 8000, error: 10000 };
+const TOAST_STICKY_ERROR_CHARS = 90;
+const TOAST_MAX = 3;
+const toastTimers = new Map(); // id -> { handle, remaining, startedAt }
+
+const startToastTimer = (id, ms) => {
+  clearTimeout(toastTimers.get(id)?.handle);
+  toastTimers.set(id, { remaining: ms, startedAt: Date.now(), handle: setTimeout(() => dismissToast(id), ms) });
+};
+
+const dismissToast = (id) => {
+  clearTimeout(toastTimers.get(id)?.handle);
+  toastTimers.delete(id);
+  const toast = toasts.value.find(t => t.id === id);
+  if (!toast || toast.isLeaving) return;
+  toast.isLeaving = true;
+  setTimeout(() => { toasts.value = toasts.value.filter(t => t.id !== id); }, 300); // CSS leave animation
+};
+
+const pauseToast = (id) => {
+  const timer = toastTimers.get(id);
+  if (!timer?.handle) return;
+  clearTimeout(timer.handle);
+  timer.remaining = Math.max(1500, timer.remaining - (Date.now() - timer.startedAt));
+  timer.handle = null;
+};
+
+const resumeToast = (id) => {
+  const timer = toastTimers.get(id);
+  if (timer && !timer.handle) startToastTimer(id, timer.remaining);
+};
+
+/**
+ * Show a toast. `opts.sticky` keeps it until closed; `opts.duration` overrides the default.
+ */
+const cancelDestinationSelection = () => {
+  MapInteractionController.cancelSelection();
+  if (map) map.getContainer().style.cursor = '';
+};
+
+const showToast = (message, type = 'info', opts = {}) => {
+  const text = String(message ?? '').replace(TOAST_LEAD_RE, '');
+  if (!text) return;
+  const sticky = opts.sticky ?? (type === 'error' && text.length > TOAST_STICKY_ERROR_CHARS);
+  const duration = opts.duration ?? TOAST_DURATION[type] ?? TOAST_DURATION.info;
+
+  // Same text and type already visible: bump its counter and restart its timer
+  const twin = toasts.value.find(t => !t.isLeaving && t.type === type && t.message === text);
+  if (twin) {
+    twin.count += 1;
+    if (!twin.sticky) startToastTimer(twin.id, duration);
+    return;
+  }
+
   const id = toastIdCounter++;
-  const toast = {
-    id,
-    message: String(message ?? '').replace(TOAST_LEAD_RE, ''),
-    type,
-    isLeaving: false
-  };
+  toasts.value.push({ id, message: text, type, sticky, count: 1, isLeaving: false });
 
-  toasts.value.push(toast);
+  // Too many on screen: drop the oldest non-error first
+  const visible = toasts.value.filter(t => !t.isLeaving);
+  if (visible.length > TOAST_MAX) {
+    const victim = visible.find(t => t.type !== 'error' && t.id !== id) ?? visible[0];
+    dismissToast(victim.id);
+  }
 
-  // Auto-remove after 3 seconds
-  setTimeout(() => {
-    // Start leave animation
-    const toastIndex = toasts.value.findIndex(t => t.id === id);
-    if (toastIndex !== -1) {
-      toasts.value[toastIndex].isLeaving = true;
-
-      // Remove from array after animation completes
-      setTimeout(() => {
-        toasts.value = toasts.value.filter(t => t.id !== id);
-      }, 300); // Match CSS animation duration
-    }
-  }, 3000);
+  if (!sticky) startToastTimer(id, duration);
 };
 
 /**
@@ -5637,7 +5737,12 @@ const attachArmyListeners = (army, h3_index) => {
     const execBtn = document.getElementById(`captive-execute-${cap.id}`);
     if (!execBtn) continue;
     execBtn.addEventListener('click', async () => {
-      if (!confirm(`¿Ejecutar a ${cap.name}?`)) return;
+      const ok = await askConfirm({
+        title: `¿Ejecutar a ${cap.name}?`,
+        message: 'No se puede deshacer. Su señor recibirá la noticia.',
+        confirmLabel: `Ejecutar a ${cap.name}`,
+      });
+      if (!ok) return;
       try {
         await mapApi.executeCharacter(cap.id);
         showToast(`${cap.name} ha sido ejecutado`, 'success');
@@ -6425,7 +6530,7 @@ const handleLocateTroop = ({ h3_index, army_name, army_id }) => {
     // Close troops overlay to see the map
     closeOverlay();
 
-    showToast(`Localizando ${army_name}`, 'info');
+    
     console.log(`[Troops] Focused on army ${army_id} at ${h3_index}`);
   } catch (err) {
     console.error('❌ Error locating troop:', err);
@@ -6460,20 +6565,20 @@ const handleArmyAttacked = async (battle) => {
   await Promise.all([fetchTroops(), fetchArmyData()]);
 
   if (!battle) {
-    showToast('Combate resuelto', 'info');
+    showToast('Combate resuelto. El parte de batalla está en tus notificaciones.', 'info');
     return;
   }
 
   if (battle.isDraw) {
-    showToast(`Empate en ${battle.h3Index}: los dos ejércitos se quedan en el campo`, 'info');
+    showToast('Empate: los dos ejércitos se quedan en el campo. El parte de batalla está en tus notificaciones.', 'info');
   } else {
     const myArmy  = battle.winner?.playerId === battle.armyA?.playerId ? battle.armyA : battle.armyB;
     const isWin   = battle.winner && myArmy && battle.winner.id === myArmy.id;
     if (isWin) {
-      const retreated = battle.armyB?.destroyed ? 'aniquilado' : `retirado a ${battle.armyB?.retreat?.newHex ?? '?'}`;
-      showToast(`¡Victoria! Bajas propias: ${myArmy.dead}. Enemigo ${retreated}`, 'success');
+      const enemyFate = battle.armyB?.destroyed ? 'El enemigo ha sido aniquilado' : 'El enemigo se retira';
+      showToast(`¡Victoria! Bajas propias: ${fmtNum(myArmy.dead)}. ${enemyFate}. El parte de batalla está en tus notificaciones.`, 'success');
     } else {
-      showToast('Derrota: tu ejército se retira', 'error');
+      showToast('Derrota: tu ejército se retira. El parte de batalla está en tus notificaciones.', 'warning');
     }
   }
 };
@@ -6517,13 +6622,12 @@ const handleArmyScout = async (enemyArmy) => {
 
     // Mostrar resultado ANTES de cerrar el popup para evitar interferencia con los toasts
     if (result.result === 'fail') {
-      showToast(`Misión fallida — tus exploradores regresaron sin información`, 'warning');
+      showToast('Misión fallida: tus exploradores volvieron sin información. Queda en tus notificaciones.', 'warning');
     } else if (result.result === 'partial') {
       const names = (result.data || []).map(u => u.unit_name).join(', ') || '?';
-      showToast(`Espionaje parcial: "${result.target_army_name}" · Tipos: ${names}`, 'info');
+      showToast(`Espionaje parcial de «${result.target_army_name}»: ${names}. El informe está en tus notificaciones.`, 'info');
     } else {
-      const lines = (result.data || []).map(u => `${u.unit_name}: ${fmtNum(u.quantity)}`).join(' | ') || '?';
-      showToast(`Espionaje exitoso: "${result.target_army_name}" → ${lines}`, 'success');
+      showToast(`Espionaje completo de «${result.target_army_name}». El informe está en tus notificaciones.`, 'success');
     }
     if (result.detected) {
       showToast('¡Tus exploradores fueron detectados!', 'warning');
@@ -6567,7 +6671,7 @@ const handleColocatedScout = async (enemyArmy) => {
       enormous: 'Enorme (> 50.000)'
     }[result.tier] ?? result.tier;
 
-    showToast(`"${result.target_army_name}" · ${tierLabel} — ${result.flavor}`, 'info');
+    showToast(`«${result.target_army_name}»: ${tierLabel}. ${result.flavor} Queda en tus notificaciones.`, 'info');
     pollNotifications();
     map.closePopup();
   } catch (err) {
@@ -7265,16 +7369,17 @@ const setupMapInteractionController = () => {
       map.getContainer().style.cursor = 'crosshair';
     }
 
-    showToast(`Selecciona el destino para ${armyName}. Click derecho para cancelar.`, 'info');
+    selectionHint.value = `Elige en el mapa el destino de ${armyName}`;
   };
 
   // Exponer función global para cancelar selección
   window.cancelArmyMovement = () => {
+    selectionHint.value = null;
     MapInteractionController.cancelSelection();
     if (map) {
       map.getContainer().style.cursor = '';
     }
-    showToast('Movimiento cancelado', 'info');
+    
   };
 
   // Exponer función global para iniciar movimiento de un trabajador individual
@@ -7284,14 +7389,14 @@ const setupMapInteractionController = () => {
     if (map) {
       map.getContainer().style.cursor = 'crosshair';
     }
-    showToast('Selecciona el destino para los trabajadores. Click derecho para cancelar.', 'info');
+    selectionHint.value = 'Elige en el mapa el destino del constructor';
   };
 
   // Exponer función global para iniciar movimiento de flota naval
   window.startFleetMovement = (fleetId, fleetName, fleetH3) => {
     MapInteractionController.startArmyMovement(`fleet_${fleetId}`, fleetName, fleetH3);
     if (map) map.getContainer().style.cursor = 'crosshair';
-    showToast(`Selecciona el destino para ${fleetName}. Click derecho para cancelar.`, 'info');
+    selectionHint.value = `Elige en el mapa el destino de ${fleetName}`;
   };
 
   // Embarcar / Desembarcar desde popup de flota en el mapa
@@ -7491,16 +7596,17 @@ const setupMapInteractionController = () => {
     // Reutiliza el modo de selección de ejército pero guarda el contexto como personaje
     MapInteractionController.startArmyMovement(`char_${characterId}`, characterName, fromH3);
     if (map) map.getContainer().style.cursor = 'crosshair';
-    showToast(`Selecciona el destino para ${characterName}. Click derecho para cancelar.`, 'info');
+    selectionHint.value = `Elige en el mapa el destino de ${characterName}`;
   };
 
   // Registrar callback para cambios de modo
   MapInteractionController.setOnModeChange((mode, data) => {
     console.log(`[MapViewer] Modo de interacción cambió a: ${mode}`, data);
 
-    // Resetear cursor cuando vuelve a modo normal
-    if (mode === 'NORMAL' && map) {
-      map.getContainer().style.cursor = '';
+    // Resetear cursor y la barra de selección cuando vuelve a modo normal
+    if (mode === 'NORMAL') {
+      selectionHint.value = null;
+      if (map) map.getContainer().style.cursor = '';
     }
   });
 
@@ -7517,7 +7623,7 @@ const processCharacterMovement = async (characterId, targetH3, characterName) =>
   try {
     const response = await mapApi.moveCharacter(characterId, targetH3);
     if (response.success) {
-      showToast(`${characterName} en marcha hacia destino`, 'success');
+      showToast(`${characterName} en marcha`, 'info');
       if (response.path && response.from) {
         RouteVisualizer.drawPath(`char_${characterId}`, response.path, response.from);
       }
@@ -7550,7 +7656,7 @@ const processFleetMovement = async (fleetId, targetH3, fleetName) => {
   try {
     const response = await mapApi.moveFleet(fleetId, targetH3);
     if (response.success) {
-      showToast(`${response.message || `${fleetName} en marcha hacia ${targetH3}`}`, 'success');
+      showToast(response.message || `${fleetName} en marcha`, 'info');
       if (response.data?.path && response.data?.from) {
         RouteVisualizer.drawPath(fleetId, response.data.path, response.data.from);
       }
@@ -7572,7 +7678,7 @@ const processArmyMovement = async (armyId, targetH3, armyName) => {
     const response = await mapApi.moveArmy(armyId, targetH3);
 
     if (response.success) {
-      showToast(`${response.message || `${armyName} en marcha hacia ${targetH3}`}`, 'success');
+      showToast(response.message || `${armyName} en marcha`, 'info');
 
       // Dibujar ruta inmediatamente (feedback visual instantáneo)
       if (response.data?.path && response.data?.from) {
@@ -7609,7 +7715,7 @@ const processWorkerMovement = async (workerId, fromH3, targetH3) => {
     const response = await mapApi.setWorkerHexDestination(parsedId, targetH3);
 
     if (response.success) {
-      showToast(`${response.message || `Trabajadores en ruta hacia ${targetH3}`}`, 'success');
+      showToast(response.message || 'Constructor en camino', 'info');
       RouteVisualizer.drawWorkerPath(parsedId, fromH3, targetH3);
       await fetchMyWorkers();
       await fetchHexagonData();
@@ -7651,7 +7757,6 @@ const handleKeyDown = (event) => {
       console.log('[MapViewer] Cursor reseteado a grab');
     }
 
-    showToast('Selección cancelada', 'info');
     actionTaken = true;
   }
 
@@ -10992,6 +11097,9 @@ onBeforeUnmount(() => {
 .bld-btn--primary { background: var(--bronze); color: var(--umbra-deep); }
 .bld-btn--primary:hover:not(:disabled) { background: var(--bronze-light); }
 .bld-btn--quiet { border-color: var(--umbra-line); color: var(--stone); font-weight: 500; }
+.bld-btn--danger { background: var(--minium); border-color: var(--minium); color: var(--bone); }
+.bld-btn--danger:hover:not(:disabled) { filter: brightness(1.12); }
+.cfm-msg { margin: 0; color: var(--stone); line-height: 1.5; }
 .bld-btn--quiet:hover:not(:disabled) { color: var(--bone); border-color: var(--bronze); }
 .bld-foot { display: flex; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
 
@@ -11012,6 +11120,39 @@ onBeforeUnmount(() => {
 }
 
 /* Toast Notifications - Bottom Right Corner */
+.selection-hint {
+  position: fixed;
+  top: 72px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 10000;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  max-width: calc(100vw - 32px);
+  padding: 8px 8px 8px 16px;
+  background: var(--umbra);
+  border: 1px solid var(--bronze);
+  border-radius: 6px;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.55);
+  font-family: var(--font-text);
+  color: var(--bone);
+}
+.selection-hint-key { color: var(--stone); font-size: 0.88rem; }
+.selection-hint-btn {
+  min-height: 32px;
+  padding: 0 12px;
+  border: 1px solid var(--umbra-line);
+  border-radius: 4px;
+  background: transparent;
+  color: var(--bone);
+  font: 500 0.9rem var(--font-text);
+  cursor: pointer;
+}
+.selection-hint-btn:hover { border-color: var(--bronze); }
+.selection-hint-btn:focus-visible { outline: 2px solid var(--bronze); outline-offset: 2px; }
+@media (max-width: 640px) { .selection-hint-key { display: none; } }
+
 .toast-container {
   position: fixed;
   bottom: 20px;
@@ -11025,7 +11166,7 @@ onBeforeUnmount(() => {
 
 .toast {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 12px;
   padding: 12px 16px;
   background: var(--umbra);
@@ -11063,6 +11204,33 @@ onBeforeUnmount(() => {
   line-height: 1.5;
   white-space: pre-line;
 }
+
+.toast-count {
+  align-self: flex-start;
+  padding: 1px 7px;
+  border-radius: 10px;
+  background: var(--umbra-deep);
+  color: var(--stone);
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+
+.toast-close {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  margin: -4px -8px -4px 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--stone);
+  cursor: pointer;
+}
+.toast-close:hover { color: var(--bone); background: var(--umbra-deep); }
+.toast-close:focus-visible { outline: 2px solid var(--bronze); outline-offset: 1px; }
 
 .toast-success { --tone: var(--verdigris); }
 .toast-error   { --tone: var(--minium); }
