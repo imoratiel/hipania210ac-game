@@ -1,5 +1,27 @@
 # Changelog
 
+## [0.25.0](https://github.com/imoratiel/hipania210ac-game/compare/v0.24.0...v0.25.0) (2026-12-23)
+
+
+### Nuevas funcionalidades
+
+* avisos clasificados, barra fija al elegir destino y sin índices H3 en los mensajes ([b8cd4ab](https://github.com/imoratiel/hipania210ac-game/commit/b8cd4ab095159ff7648d93d04cd3f8557a8461db))
+* avisos que se pueden cerrar y pausar, y la proclamación de comarca queda registrada ([faab61f](https://github.com/imoratiel/hipania210ac-game/commit/faab61f6387d30fddf5eda1a7b36a5146fd8b6ab))
+* contador de feudos contiguos para fundar una comarca ([4322739](https://github.com/imoratiel/hipania210ac-game/commit/432273987c20547b8deb40a5f6e4b09989f7643a))
+* diálogo de confirmación del juego en lugar de confirm() y avisos en el panel naval ([6920b39](https://github.com/imoratiel/hipania210ac-game/commit/6920b396d346545a9741eaf026422643aef591e7))
+* notificaciones sin emojis ni cabeceras en mayúsculas ([ff85771](https://github.com/imoratiel/hipania210ac-game/commit/ff85771ca58ccd5fcdad76a7c2aff2914d6243b0))
+* página 404, rutas cerradas, Open Graph y enlaces legales en la portada ([f9fbd38](https://github.com/imoratiel/hipania210ac-game/commit/f9fbd3869f8398fc007cc5a925a61d074dd5d2c8))
+* templos y edificios económicos se construyen en cualquier feudo propio ([506c93d](https://github.com/imoratiel/hipania210ac-game/commit/506c93da298eb38fc48e373133186e413641948b))
+
+
+### Correcciones
+
+* el error del reset se muestra al cerrar el modal y añade migración de epoch ([8097448](https://github.com/imoratiel/hipania210ac-game/commit/809744855929062ab81e6dc27fe73e3d5160a89d))
+* el oro no se pierde al construir o mejorar y los botones de granja se activan ([9a42ed4](https://github.com/imoratiel/hipania210ac-game/commit/9a42ed48940769feff3302bb1d4324ba1e92b682))
+* el panel de Edictos fallaba al abrir un feudo sin comarca ([96f6b41](https://github.com/imoratiel/hipania210ac-game/commit/96f6b41bceba4e64436a5084cdf4ede715813a36))
+* el templo romano se llama "Templo de Juno" ([2fff744](https://github.com/imoratiel/hipania210ac-game/commit/2fff7446a86ae18a0ee53c2b12a8b79e6b05a254))
+* la distancia entre edificios solo cuenta los propios y es 3 para los militares ([5a7f50d](https://github.com/imoratiel/hipania210ac-game/commit/5a7f50d8ee71dff2c95a64408c79161b87009d41))
+
 ## [0.24.0](https://github.com/imoratiel/hipania210ac-game/compare/v0.23.0...v0.24.0) (2026-12-22)
 
 
