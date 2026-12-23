@@ -7,6 +7,8 @@ const { Logger } = require('../utils/logger');
 
 const AVATARS_DIR = process.env.AVATARS_DIR || path.join(__dirname, '../../uploads/avatars');
 const MAX_BYTES   = 2 * 1024 * 1024; // 2 MB input limit
+// Decoded size cap (all frames of a GIF together): a small compressed file can expand to a huge bitmap
+const MAX_INPUT_PIXELS = 4096 * 4096;
 
 // Ensure directory exists at startup
 if (!fs.existsSync(AVATARS_DIR)) fs.mkdirSync(AVATARS_DIR, { recursive: true });
@@ -86,7 +88,7 @@ class ProfileService {
                 const isGif = req.file.buffer.slice(0, 3).toString('ascii') === 'GIF';
                 if (isGif) {
                     // GIF bomb protection: reject if too many frames
-                    const meta = await sharp(req.file.buffer, { animated: true }).metadata();
+                    const meta = await sharp(req.file.buffer, { animated: true, limitInputPixels: MAX_INPUT_PIXELS }).metadata();
                     const frames = meta.pages || 1;
                     if (frames > 60) {
                         return res.status(400).json({
@@ -98,7 +100,7 @@ class ProfileService {
 
                 // Re-encode to WebP — animated if GIF, static otherwise.
                 // strips EXIF and any hidden payload in all cases.
-                const processed = await sharp(req.file.buffer, isGif ? { animated: true } : {})
+                const processed = await sharp(req.file.buffer, { animated: isGif, limitInputPixels: MAX_INPUT_PIXELS })
                     .resize(256, 256, { fit: 'cover', position: 'centre' })
                     .webp({ quality: 80, loop: 0 })
                     .toBuffer();
@@ -117,6 +119,9 @@ class ProfileService {
                 res.json({ success: true, avatar_version });
 
             } catch (e) {
+                if (/pixel limit/i.test(e?.message ?? '')) {
+                    return res.status(400).json({ success: false, message: 'La imagen es demasiado grande. Usa una de menos de 4096 × 4096 píxeles.' });
+                }
                 Logger.error(e, { endpoint: 'POST /api/profile/avatar', userId: req.user?.player_id });
                 res.status(500).json({ success: false, message: 'Error interno al procesar el avatar.' });
             }
