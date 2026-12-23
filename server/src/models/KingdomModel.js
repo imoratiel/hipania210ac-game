@@ -202,16 +202,19 @@ class KingdomModel {
         );
         return result.rows[0] || null;
     }
-    async GetBuildingOfTypeInRadius(client, h3Cells, typeId, excludeH3) {
+    /** Own building of the given type within h3Cells (other players' buildings never block). */
+    async GetBuildingOfTypeInRadius(client, h3Cells, typeId, excludeH3, playerId) {
         const result = await client.query(
             `SELECT fb.h3_index, b.name AS building_name
              FROM fief_buildings fb
              JOIN buildings b ON fb.building_id = b.id
+             JOIN h3_map m ON m.h3_index = fb.h3_index
              WHERE fb.h3_index = ANY($1::text[])
                AND fb.h3_index != $2
                AND b.type_id = $3
+               AND m.player_id = $4
              LIMIT 1`,
-            [h3Cells, excludeH3, typeId]
+            [h3Cells, excludeH3, typeId, playerId]
         );
         return result.rows[0] || null;
     }

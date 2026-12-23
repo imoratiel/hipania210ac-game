@@ -267,18 +267,14 @@ async function executeConstruction(client, playerId, { h3_index, building_id }, 
         throw new GameActionError('Este edificio no pertenece a tu cultura');
     }
 
-    // ── 3c. Comarca constraints: economic y religious requieren comarca y son únicos por comarca ──
+    // ── 3c. Economic and religious buildings: at most one per comarca (allowed outside one too) ──
     if (building.type_name === 'economic' || building.type_name === 'religious') {
         const divRes = await client.query(
             'SELECT division_id FROM territory_details WHERE h3_index = $1',
             [h3_index]
         );
         const divisionId = divRes.rows[0]?.division_id ?? null;
-        if (!divisionId) {
-            const label = building.type_name === 'economic' ? 'mercado' : 'templo';
-            throw new GameActionError(`Solo puedes construir un ${label} en un feudo que pertenezca a una comarca`);
-        }
-        const duplicateRes = await client.query(`
+        const duplicateRes = divisionId ? await client.query(`
             SELECT fb.h3_index FROM fief_buildings fb
             JOIN buildings b   ON b.id = fb.building_id
             JOIN building_types bt ON bt.building_type_id = b.type_id
@@ -287,7 +283,7 @@ async function executeConstruction(client, playerId, { h3_index, building_id }, 
               AND td.division_id = $2
               AND fb.h3_index != $3
             LIMIT 1
-        `, [building.type_name, divisionId, h3_index]);
+        `, [building.type_name, divisionId, h3_index]) : { rows: [] };
         if (duplicateRes.rows.length > 0) {
             const label = building.type_name === 'economic' ? 'mercado' : 'templo';
             throw new GameActionError(`Esta comarca ya tiene un ${label} en ${duplicateRes.rows[0].h3_index}`);
@@ -315,13 +311,16 @@ async function executeConstruction(client, playerId, { h3_index, building_id }, 
         }
     }
 
-    // ── 4. Exclusion radius: no same building type within EXCLUSION_RADIUS hexes ─
+    // ── 4. Exclusion radius: none of the player's own buildings of the same type nearby ─
     // Maritime buildings skip this check — their uniqueness is enforced per-Pagus in step 3c.
-    const exclusionRadius = GAME_CONFIG.BUILDINGS.EXCLUSION_RADIUS;
+    // Military buildings use a smaller radius so a new fortress fits next to an existing comarca.
+    const exclusionRadius = building.type_name === 'military'
+        ? GAME_CONFIG.BUILDINGS.MILITARY_EXCLUSION_RADIUS
+        : GAME_CONFIG.BUILDINGS.EXCLUSION_RADIUS;
     const nearbyHexes = h3.gridDisk(h3_index, exclusionRadius);
     const conflict = building.type_name === 'maritime'
         ? null
-        : await KingdomModel.GetBuildingOfTypeInRadius(client, nearbyHexes, building.type_id, h3_index);
+        : await KingdomModel.GetBuildingOfTypeInRadius(client, nearbyHexes, building.type_id, h3_index, playerId);
     if (conflict) {
         throw new GameActionError(
             `Ya existe un edificio de este tipo en un radio de ${exclusionRadius} feudos (en ${conflict.h3_index})`

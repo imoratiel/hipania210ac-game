@@ -52,3 +52,6 @@ dist/
 
 .last_rotation
 notes.md
+
+# Test coverage reports
+coverage/

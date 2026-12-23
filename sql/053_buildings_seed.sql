@@ -15,7 +15,7 @@ INSERT INTO buildings (name, type_id, gold_cost, construction_time_turns, requir
 ('Escuela de Guerreros',    1, 50000, 15, NULL, 3),
 ('Campo Tribal',            1, 50000, 15, NULL, 4),
 -- Religioso
-('Templo del Juno',         2, 30000, 15, NULL, 1),
+('Templo de Juno',          2, 30000, 15, NULL, 1),
 ('Templo de Baal',          2, 30000, 15, NULL, 2),
 ('Santuario de Neton',      2, 30000, 15, NULL, 3),
 ('Claro Sagrado',           2, 30000, 15, NULL, 4),

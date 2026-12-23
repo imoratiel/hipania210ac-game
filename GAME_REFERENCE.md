@@ -236,6 +236,8 @@ Los costes son en oro y los tiempos en turnos.
 | Económico (Foro, Factoría Comercial, Lonja de Metales, Feria de Ganado) | 30.000 | 20 | — |
 | Puerto (Portus, Cothon, Emporio, Embarcadero) | 150.000 | 60 | Costa |
 
+- **Dónde:** todos los edificios se pueden levantar en cualquier feudo propio, esté o no en una comarca. Dentro de una comarca solo cabe un templo, un edificio económico y un puerto.
+- **Distancia mínima:** no puedes tener otro edificio tuyo del mismo tipo a 5 feudos o menos; los militares, a 3 o menos. Los edificios de otros jugadores no cuentan. Los puertos no tienen distancia: uno por comarca.
 - **Mantenimiento:** los edificios no tienen.
 - **Reparar:** cuesta `(100 − conservación) %` del coste.
 - **Granja:** cuesta `3000 · 2^nivel`, hasta el nivel 5, y da +10 % de comida por nivel.

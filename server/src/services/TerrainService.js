@@ -6,6 +6,9 @@ const pool = require('../../db.js');
 const cache = require('./CacheService.js');
 const NotificationService = require('./NotificationService.js');
 const GAME_CONFIG = require('../config/constants.js');
+const DivisionModel = require('../models/DivisionModel.js');
+const KingdomModel = require('../models/KingdomModel.js');
+const { findContiguousFiefs, senorioMaxFiefs } = require('../logic/contiguitySearch.js');
 
 function fmtHex(h3_index) {
     const [lat, lng] = h3.cellToLatLng(h3_index);
@@ -246,6 +249,23 @@ class TerrainService {
                 }
             }
 
+            // Comarca potencial: feudos libres contiguos desde este feudo propio sin comarca
+            let comarca_potential = null;
+            if (isOwnFief && playerId && !cell.division_id) {
+                const culture = await KingdomModel.GetPlayerCulture(pool, playerId);
+                const rank = await DivisionModel.GetSenorioRank(pool, culture);
+                if (rank) {
+                    const free = await DivisionModel.GetPlayerFreeFiefs(pool, playerId);
+                    const maxLimit = senorioMaxFiefs(rank);
+                    const contiguous = findContiguousFiefs(new Set(free.map(f => f.h3_index)), h3_index, maxLimit);
+                    comarca_potential = {
+                        count:        contiguous.length,
+                        min_required: rank.min_fiefs_required ?? 1,
+                        max_limit:    maxLimit,
+                    };
+                }
+            }
+
             res.json({
                 h3_index,
                 terrain_type: cell.terrain_type,
@@ -291,6 +311,7 @@ class TerrainService {
                 building_demolition,
                 can_demolish_building,
                 rebellion,
+                comarca_potential,
                 territory: cell.population ? {
                     population: cell.population,
                     happiness: cell.division_id
