@@ -1833,18 +1833,18 @@ const playerAvatarUrl = computed(() => {
     return `/avatars/player_${currentUser.value.player_id}.webp?v=${currentUser.value.avatar_version}`;
   }
   const name = CULTURE_AVATAR[currentUser.value.culture_id] || 'ibero';
-  return `/images_default/default_${name}.png`;
+  return `/images_default/default_${name}.webp`;
 });
 
 // Avatar para el panel de perfil: propio o de otro jugador
 const profilePanelAvatarUrl = computed(() => {
   if (!profileViewCharId.value) return playerAvatarUrl.value;
-  if (!profileCharData.value) return '/images_default/default_ibero.png';
+  if (!profileCharData.value) return '/images_default/default_ibero.webp';
   const pid     = profileCharData.value.player_id;
   const version = profileCharData.value.player_avatar_version ?? 0;
   if (version > 0) return `/avatars/player_${pid}.webp?v=${version}`;
   const cName = CULTURE_AVATAR[profileCharData.value.player_culture_id] || 'ibero';
-  return `/images_default/default_${cName}.png`;
+  return `/images_default/default_${cName}.webp`;
 });
 
 async function handleAvatarUpload(e) {
