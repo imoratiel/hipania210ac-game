@@ -116,6 +116,22 @@ export function generateCellPopupContent(cell, config) {
     html += '<p class="cip-note">Para ver su población y reservas necesitas espiar este territorio.</p>';
   }
 
+  // ── Comarca potential (own fief outside any comarca) ──
+  if (isOwn && cell.comarca_potential) {
+    const { count, min_required: min } = cell.comarca_potential;
+    const enough = count >= min;
+    const pct = Math.min(100, Math.round((count / Math.max(1, min)) * 100));
+    const hint = enough
+      ? (bld?.is_fortress && buildingActive ? 'Abre los Edictos para proclamarla.' : 'Con una fortaleza terminada aquí podrás proclamarla.')
+      : `Faltan ${fmt(min - count)} feudos contiguos sin comarca.`;
+    html += `<div class="cip-meter ${enough ? 'is-ok' : 'is-warn'}" title="Feudos propios contiguos y sin comarca, contando este">
+      <span class="cip-meter-label">Comarca</span>
+      <span class="cip-meter-track"><span style="width:${pct}%"></span></span>
+      <span class="cip-meter-val">${fmt(count)}/${fmt(min)}</span>
+    </div>
+    <p class="cip-note">${hint}</p>`;
+  }
+
   // ── Actions ──
   let actions = '';
   if (isOwn && bldDone && cons < 100) {

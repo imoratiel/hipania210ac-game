@@ -53,7 +53,10 @@
         <template v-else-if="lawsData && !lawsData.has_division">
           <p v-if="!lawsData.can_found" class="fro-note fro-note--warn">
             Para fundar el rango de {{ lawsData.rank.territory_name }} hacen falta
-            <strong>{{ lawsData.rank.min_fiefs_required }} territorios contiguos</strong> que no estén ya en una comarca. Ahora tienes {{ lawsData.contiguous_fiefs.length }}.
+            <strong>{{ lawsData.rank.min_fiefs_required }} territorios contiguos</strong> que no estén ya en una comarca.
+            Ahora tienes {{ lawsData.contiguous_fiefs.length }}, marcados en el mapa: te faltan
+            <strong>{{ lawsData.rank.min_fiefs_required - lawsData.contiguous_fiefs.length }}</strong>.
+            Conquista o coloniza feudos que toquen la zona marcada.
           </p>
 
           <template v-else>
@@ -178,6 +181,9 @@ async function fetchLaws() {
       selectedFiefs.value = new Set(data.contiguous_fiefs);
       customName.value = data.suggested_name ?? '';
       emitHighlights();
+    } else if (!data.has_division && data.contiguous_fiefs?.length) {
+      // Not enough yet: still show which fiefs count, so the player sees where to grow
+      emit('highlight-fiefs', data.contiguous_fiefs);
     }
   } catch (err) {
     error.value = err?.response?.data?.message || 'No se pudieron consultar los registros del territorio.';
