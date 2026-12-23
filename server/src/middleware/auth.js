@@ -1,7 +1,39 @@
 const jwt = require('jsonwebtoken');
 
-const JWT_SECRET = process.env.JWT_SECRET || 'medieval-h3-game-jwt-secret-CHANGE-IN-PRODUCTION';
+const crypto = require('crypto');
+
+const IS_PRODUCTION = process.env.NODE_ENV === 'production';
+const MIN_SECRET_LENGTH = 32;
+
+// The secret must come from the environment. In production the server refuses to
+// start without a long one; in development a random per-process secret is used
+// (sessions end on every restart) so a known literal never signs tokens.
+function resolveJwtSecret() {
+    const secret = process.env.JWT_SECRET;
+    if (secret && secret.length >= MIN_SECRET_LENGTH) return secret;
+    if (IS_PRODUCTION) {
+        throw new Error(`JWT_SECRET no definido o demasiado corto (mínimo ${MIN_SECRET_LENGTH} caracteres). El servidor no arranca sin él.`);
+    }
+    console.warn('[auth] JWT_SECRET ausente o corto: se usa un secreto aleatorio temporal (las sesiones se pierden al reiniciar).');
+    return crypto.randomBytes(48).toString('hex');
+}
+
+const JWT_SECRET = resolveJwtSecret();
 const JWT_EXPIRES_IN = '7d';
+const SESSION_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
+
+// Single source of truth for the session cookie attributes (set and clear must match).
+// Secure in production (HTTPS behind Caddy); COOKIE_SECURE=true forces it elsewhere.
+function sessionCookieOptions({ withMaxAge = true } = {}) {
+    const opts = {
+        httpOnly: true,
+        secure: IS_PRODUCTION || process.env.COOKIE_SECURE === 'true',
+        sameSite: 'lax',
+        path: '/',
+    };
+    if (withMaxAge) opts.maxAge = SESSION_MAX_AGE_MS;
+    return opts;
+}
 
 /**
  * Middleware: Authenticate JWT from HttpOnly cookie
@@ -161,6 +193,6 @@ module.exports = {
     authenticateToken,
     requireAdmin,
     generateToken,
-    JWT_SECRET,
+    sessionCookieOptions,
     JWT_EXPIRES_IN
 };

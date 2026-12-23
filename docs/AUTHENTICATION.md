@@ -30,7 +30,7 @@ app.use(cookieParser()); // Parse cookies for JWT extraction
 ### Variables de Entorno
 
 ```bash
-JWT_SECRET=medieval-h3-game-jwt-secret-CHANGE-IN-PRODUCTION
+JWT_SECRET=fake_secret_genera_uno_con_openssl_rand_hex_48
 ```
 
 **IMPORTANTE**: En producción, usar un secret fuerte y aleatorio de al menos 64 caracteres.
@@ -191,7 +191,8 @@ router.post('/admin/action', authenticateToken, requireAdmin, async (req, res) =
 
 ```javascript
 // server/src/middleware/auth.js
-const JWT_SECRET = process.env.JWT_SECRET || 'medieval-h3-game-jwt-secret-CHANGE-IN-PRODUCTION';
+// Sin valor por defecto: en producción el servidor no arranca sin JWT_SECRET (mín. 32 caracteres)
+const JWT_SECRET = resolveJwtSecret();
 const JWT_EXPIRES_IN = '24h';
 
 const generateToken = (payload) => {

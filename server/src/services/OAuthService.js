@@ -1,5 +1,5 @@
 const { OAuth2Client } = require('google-auth-library');
-const { generateToken } = require('../middleware/auth');
+const { generateToken, sessionCookieOptions } = require('../middleware/auth');
 const PlayerModel = require('../models/PlayerModel');
 const pool = require('../../db');
 const { Logger } = require('../utils/logger');
@@ -133,12 +133,7 @@ async function handleGoogleCallback(req, res) {
             capital_h3:   player.capital_h3 || null
         });
 
-        res.cookie('access_token', token, {
-            httpOnly: true,
-            secure: process.env.COOKIE_SECURE === 'true',
-            sameSite: 'lax',
-            maxAge: 7 * 24 * 60 * 60 * 1000  // 7 days
-        });
+        res.cookie('access_token', token, sessionCookieOptions());
 
         const frontend = process.env.FRONTEND_URL || '';
         res.redirect(`${frontend}/map`);

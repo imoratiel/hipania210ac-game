@@ -1,7 +1,7 @@
 const bcrypt = require('bcrypt');
 const { Logger, logAudit } = require('../utils/logger');
 const PlayerModel = require('../models/PlayerModel.js');
-const { generateToken } = require('../middleware/auth');
+const { generateToken, sessionCookieOptions } = require('../middleware/auth');
 const displayNameValidator = require('../utils/displayNameValidator');
 
 class LoginService {
@@ -57,12 +57,7 @@ class LoginService {
             const token = generateToken(payload);
 
             // Send token as HttpOnly cookie
-            res.cookie('access_token', token, {
-                httpOnly: true,        // Prevents client-side JS from accessing
-                secure: false,         // Set to true in production with HTTPS
-                sameSite: 'lax',       // CSRF protection
-                maxAge: 7 * 24 * 60 * 60 * 1000  // 7 days
-            });
+            res.cookie('access_token', token, sessionCookieOptions());
 
             // Log successful login
             Logger.action(`JWT generado y enviado para usuario ${username} (${user.role})`, user.player_id);
@@ -95,11 +90,7 @@ class LoginService {
         const username = req.user?.username;
 
         // Clear the JWT cookie
-        res.clearCookie('access_token', {
-            httpOnly: true,
-            secure: false,
-            sameSite: 'lax'
-        });
+        res.clearCookie('access_token', sessionCookieOptions({ withMaxAge: false }));
 
         // Log successful logout
         if (userId) {
@@ -184,12 +175,7 @@ class LoginService {
                 capital_h3: updated.capital_h3
             };
             const newToken = generateToken(newPayload);
-            res.cookie('access_token', newToken, {
-                httpOnly: true,
-                secure: false,
-                sameSite: 'lax',
-                maxAge: 24 * 60 * 60 * 1000
-            });
+            res.cookie('access_token', newToken, sessionCookieOptions());
 
             Logger.action(`Nombre de personaje actualizado: "${updated.display_name}"`, player_id);
 
