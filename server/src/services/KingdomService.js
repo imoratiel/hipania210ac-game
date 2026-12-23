@@ -106,7 +106,13 @@ class KingdomService {
             await client.query('COMMIT');
 
             logGameEvent(`[INFRAESTRUCTURA] Jugador ${player_id} mejoró ${building_type} en ${h3_index}`);
-            res.json({ success: true, message: `Mejora completada: nivel ${current_level + 1}` });
+            res.json({
+                success: true,
+                message: `Mejora completada: nivel ${current_level + 1}`,
+                old_level: current_level,
+                new_level: current_level + 1,
+                new_gold_balance: Number(player.gold) - cost,
+            });
         } catch (error) {
             await client.query('ROLLBACK').catch(() => {});
             Logger.error(error, { endpoint: '/territory/upgrade', method: 'POST', userId: req.user?.player_id, payload: req.body });
@@ -138,7 +144,8 @@ class KingdomService {
             const result = await executeConstruction(client, player_id, { h3_index, building_id });
             await client.query('COMMIT');
 
-            res.json({ success: true, ...result });
+            const updated = await KingdomModel.GetPlayerGold(client, player_id);
+            res.json({ success: true, ...result, new_gold_balance: Number(updated?.gold ?? 0) });
         } catch (error) {
             await client.query('ROLLBACK').catch(() => {});
             if (error instanceof GameActionError) {

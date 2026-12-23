@@ -789,7 +789,7 @@ const formatGold = (val) => {
 }
 .farm-pip.on { background: var(--verdigris-text); border-color: var(--verdigris-text); }
 .farm-lvl { color: var(--stone); font-size: 0.82rem; font-variant-numeric: tabular-nums; }
-.farm-wrap .kp-btn { margin-left: auto; }
+.farm-wrap .kp-btn { margin-left: 4px; }
 
 .division-cell { white-space: nowrap; }
 .division-badge { display: inline-flex; align-items: center; gap: 8px; }

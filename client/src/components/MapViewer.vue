@@ -1343,6 +1343,13 @@ const showBugReport       = ref(false);
 function openAdminPanel() { window.open('/admin', '_blank'); }
 const playerId = computed(() => currentUser.value?.player_id || 1); // Player ID from session
 const playerGold = ref(0); // Oro inicial (se carga del servidor)
+// Apply a gold balance returned by the server; if it is missing, reload it instead of
+// leaving playerGold undefined (which disables every gold-gated button)
+const applyGoldBalance = (value) => {
+  const n = Number(value);
+  if (value != null && Number.isFinite(n)) playerGold.value = n;
+  else fetchPlayerData();
+};
 const playerHexes = ref(new Set()); // Track player's owned hexagons for adjacency checks
 const explorationConfig = ref({ turns_required: 5, gold_cost: 100 }); // Configuración de exploración
 
@@ -4675,7 +4682,7 @@ const colonizeTerritory = async () => {
 
     if (data.success) {
       // Update player gold
-      playerGold.value = data.new_gold;
+      applyGoldBalance(data.new_gold);
 
       // Close action panel
       closeActionPanel();
@@ -6079,7 +6086,7 @@ const colonizeFromPopup = async (h3_index) => {
 
     if (data.success) {
       // Update player gold
-      playerGold.value = data.new_gold_balance || data.new_gold;
+      applyGoldBalance(data.new_gold_balance ?? data.new_gold);
 
       // CRITICAL: Immediately add this hex to player's territories for adjacency checks
       playerHexes.value.add(h3_index);
@@ -6254,7 +6261,7 @@ const doConstruct = async (h3_index, building_id) => {
     isConstructing.value = true;
     const data = await mapApi.constructBuilding(h3_index, building_id);
     if (data.success) {
-      playerGold.value = data.new_gold_balance;
+      applyGoldBalance(data.new_gold_balance);
       const building = buildModalBuildings.value.find(b => b.id === building_id);
       const buildingName = building?.name || data.building_name || 'edificio';
       closeBuildModal();
@@ -6282,7 +6289,7 @@ const exploreFiefFromTable = async (h3_index) => {
 
     if (data.success) {
       // Update player gold
-      playerGold.value = data.new_gold_balance;
+      applyGoldBalance(data.new_gold_balance);
 
       console.log(`✓ Exploration started! Gold spent: ${data.gold_spent}, Ends at turn: ${data.exploration_end_turn}`);
 
@@ -6318,7 +6325,7 @@ const upgradeInfrastructure = async (h3_index, building_type) => {
 
     if (data.success) {
       // Update player gold
-      playerGold.value = data.new_gold_balance;
+      applyGoldBalance(data.new_gold_balance);
 
       console.log(`✓ Infrastructure upgraded! ${building_type}: ${data.old_level} → ${data.new_level}`);
 
@@ -7006,7 +7013,7 @@ const handleUpgradeFarmFromTable = async ({ h3_index, cost }) => {
     const data = await mapApi.upgradeFarm(h3_index);
     if (data.success) {
       showToast(`${data.message || 'Granja mejorada'}`, 'success');
-      playerGold.value = Math.max(0, playerGold.value - cost);
+      applyGoldBalance(data.new_gold);
       const fief = myFiefs.value.find(f => f.h3_index === h3_index);
       if (fief) fief.farm_level = (fief.farm_level || 0) + 1;
     } else {
@@ -7026,7 +7033,7 @@ const handleUpgradeAllFarms = async ({ from_level, to_level, terrain, expected_c
     const data = await mapApi.upgradeAllFarms({ from_level, to_level, terrain, expected_cost });
     if (data.success) {
       showToast(`${data.message} por ${data.gold_spent.toLocaleString('es-ES', { useGrouping: 'always' })} de oro`, 'success');
-      playerGold.value = Math.max(0, data.new_gold);
+      applyGoldBalance(data.new_gold);
       await updateFiefsUI();
     } else {
       showToast(`${data.message || 'Error al mejorar los terrenos'}`, 'error');
