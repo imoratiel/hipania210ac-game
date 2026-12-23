@@ -931,6 +931,7 @@
             :preselectedFleetId="newFleetId"
             @gold-updated="onGoldUpdated"
             @refresh="fetchArmyData"
+            @toast="showToast"
           />
         </div>
       </div>
@@ -1196,6 +1197,23 @@
       <footer class="bld-foot">
         <button type="button" class="bld-btn bld-btn--quiet" @click="pendingBridgeConfirm = null">Cancelar</button>
         <button type="button" class="bld-btn bld-btn--primary" @click="executeBridgeConstruction(pendingBridgeConfirm); pendingBridgeConfirm = null">Construir el puente</button>
+      </footer>
+    </div>
+  </div>
+
+  <!-- ── Confirmación genérica (acciones irreversibles) ─────────────────── -->
+  <div v-if="confirmDialog" class="bld-overlay" @click.self="closeConfirm(false)" @keydown.esc="closeConfirm(false)">
+    <div class="bld bld--narrow" role="alertdialog" aria-modal="true" aria-labelledby="cfm-title" aria-describedby="cfm-msg" tabindex="-1" ref="confirmDialogEl">
+      <header class="bld-head">
+        <div>
+          <h2 id="cfm-title" class="bld-title">{{ confirmDialog.title }}</h2>
+        </div>
+        <button type="button" class="bld-close" @click="closeConfirm(false)" aria-label="Cerrar" v-html="uiIcon('close')"></button>
+      </header>
+      <p id="cfm-msg" class="cfm-msg">{{ confirmDialog.message }}</p>
+      <footer class="bld-foot">
+        <button type="button" class="bld-btn bld-btn--quiet" @click="closeConfirm(false)">{{ confirmDialog.cancelLabel }}</button>
+        <button type="button" :class="['bld-btn', confirmDialog.danger ? 'bld-btn--danger' : 'bld-btn--primary']" @click="closeConfirm(true)">{{ confirmDialog.confirmLabel }}</button>
       </footer>
     </div>
   </div>
@@ -1735,7 +1753,13 @@ const marketBuyAccess = async (resource) => {
 };
 
 const marketCancelAccess = async (resource) => {
-  if (!confirm(`¿Cancelar acceso a ${resource.display_name}? No se realizará ningún reembolso.`)) return;
+  const ok = await askConfirm({
+    title: `¿Cancelar el acceso a ${resource.display_name}?`,
+    message: 'Dejarás de recibir este recurso y no se te devolverá lo pagado este mes.',
+    confirmLabel: 'Cancelar el acceso',
+    cancelLabel: 'Mantenerlo',
+  });
+  if (!ok) return;
   marketTxLoading.value = true;
   try {
     const data = await mapApi.marketCancelAccess(resource.name);
@@ -1798,6 +1822,21 @@ const buildModalLoading = ref(false);
 const buildModalEl   = ref(null);
 const upgradeModalEl = ref(null);
 const bridgeModalEl  = ref(null);
+// Generic in-game confirmation (replaces window.confirm)
+const confirmDialog   = ref(null);
+const confirmDialogEl = ref(null);
+/** Ask the player to confirm; resolves true/false. */
+const askConfirm = ({ title, message = '', confirmLabel = 'Confirmar', cancelLabel = 'Cancelar', danger = true }) =>
+  new Promise(resolve => {
+    confirmDialog.value?.resolve(false);
+    confirmDialog.value = { title, message, confirmLabel, cancelLabel, danger, resolve };
+  });
+const closeConfirm = (result) => {
+  const dialog = confirmDialog.value;
+  confirmDialog.value = null;
+  dialog?.resolve(result);
+};
+watch(confirmDialog, async (v) => { if (v) { await nextTick(); confirmDialogEl.value?.focus(); } });
 const BUILDING_TYPE_LABEL = { military: 'Militar', religious: 'Religioso', economic: 'Económico', maritime: 'Marítimo', other: 'Otro' };
 
 // "Ilerda (41.617, 0.620)" style label for a cell, used by the build dialogs
@@ -5698,7 +5737,12 @@ const attachArmyListeners = (army, h3_index) => {
     const execBtn = document.getElementById(`captive-execute-${cap.id}`);
     if (!execBtn) continue;
     execBtn.addEventListener('click', async () => {
-      if (!confirm(`¿Ejecutar a ${cap.name}?`)) return;
+      const ok = await askConfirm({
+        title: `¿Ejecutar a ${cap.name}?`,
+        message: 'No se puede deshacer. Su señor recibirá la noticia.',
+        confirmLabel: `Ejecutar a ${cap.name}`,
+      });
+      if (!ok) return;
       try {
         await mapApi.executeCharacter(cap.id);
         showToast(`${cap.name} ha sido ejecutado`, 'success');
@@ -11053,6 +11097,9 @@ onBeforeUnmount(() => {
 .bld-btn--primary { background: var(--bronze); color: var(--umbra-deep); }
 .bld-btn--primary:hover:not(:disabled) { background: var(--bronze-light); }
 .bld-btn--quiet { border-color: var(--umbra-line); color: var(--stone); font-weight: 500; }
+.bld-btn--danger { background: var(--minium); border-color: var(--minium); color: var(--bone); }
+.bld-btn--danger:hover:not(:disabled) { filter: brightness(1.12); }
+.cfm-msg { margin: 0; color: var(--stone); line-height: 1.5; }
 .bld-btn--quiet:hover:not(:disabled) { color: var(--bone); border-color: var(--bronze); }
 .bld-foot { display: flex; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
 
