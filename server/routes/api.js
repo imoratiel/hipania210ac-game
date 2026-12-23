@@ -46,6 +46,9 @@ module.exports = function () {
     // ── Audit middleware: registra acciones de escritura autenticadas ────────────
     router.use(auditMiddleware);
 
+    // ── Identifiers and quantities in the body become real integers (or 400) ────
+    router.use(require('../src/middleware/numericBody.js').numericBody);
+
     // ============================================
     // AUTHENTICATION ENDPOINTS
     // ============================================

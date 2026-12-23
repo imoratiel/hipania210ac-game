@@ -35,6 +35,37 @@ function sessionCookieOptions({ withMaxAge = true } = {}) {
     return opts;
 }
 
+// ── Per-player write queue ──────────────────────────────────────────────────
+// A player's write requests run one at a time (reads stay parallel). Many handlers
+// check gold, troops or a cooldown and then act on it; two parallel requests from the
+// same player would both pass the check. Serialising them closes that whole family.
+// Valid while one backend process serves the game (docker-compose runs one); with
+// several processes this needs a database advisory lock instead.
+const WRITE_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
+const WRITE_LOCK_TIMEOUT_MS = 30_000;
+const playerWriteQueues = new Map();
+
+function acquirePlayerWriteLock(playerId) {
+    let unlock;
+    const held = new Promise(resolve => { unlock = resolve; });
+    const previous = playerWriteQueues.get(playerId) ?? Promise.resolve();
+    const tail = previous.then(() => held);
+    playerWriteQueues.set(playerId, tail);
+    return previous.then(() => {
+        let released = false;
+        const release = () => {
+            if (released) return;
+            released = true;
+            clearTimeout(timer);
+            unlock();
+            if (playerWriteQueues.get(playerId) === tail) playerWriteQueues.delete(playerId);
+        };
+        // A request that never finishes must not block the player forever
+        const timer = setTimeout(release, WRITE_LOCK_TIMEOUT_MS);
+        return release;
+    });
+}
+
 /**
  * Middleware: Authenticate JWT from HttpOnly cookie
  * Extracts and verifies JWT from 'access_token' cookie
@@ -108,6 +139,12 @@ const authenticateToken = async (req, res, next) => {
             impersonated_by: impersonator ? impersonator.player_id : null,
             impersonator_name: impersonator ? (impersonator.display_name || impersonator.username) : null,
         };
+
+        if (WRITE_METHODS.has(req.method)) {
+            const release = await acquirePlayerWriteLock(player.player_id);
+            res.on('finish', release);
+            res.on('close', release);
+        }
 
         next();
     } catch (error) {
@@ -229,6 +266,7 @@ module.exports = {
     requireAdmin,
     generateToken,
     revokeSessions,
+    acquirePlayerWriteLock,
     sessionCookieOptions,
     JWT_EXPIRES_IN
 };

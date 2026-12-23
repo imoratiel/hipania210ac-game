@@ -319,6 +319,13 @@ class RelationService {
                 return res.status(400).json({ success: false, message: `La relación ya está en estado "${rel.status}".` });
             }
 
+            // Lock both players (fixed order, no deadlocks) so two accepts involving the same
+            // payer run one after the other and the exclusivity/duplicate checks see each other
+            await client.query(
+                'SELECT player_id FROM players WHERE player_id = ANY($1::int[]) ORDER BY player_id FOR UPDATE',
+                [[rel.from_player_id, rel.to_player_id]]
+            );
+
             // Re-validar (las condiciones pueden haber cambiado mientras estaba pendiente)
             const type = await RelationModel.getType(client, rel.code);
             const recheck = await this._validateNewRelation(client, rel.from_player_id, rel.to_player_id, type, {
@@ -336,6 +343,10 @@ class RelationService {
             const currentTurn  = ws[0]?.current_turn ?? 0;
 
             const activated = await RelationModel.activate(client, relation_id, currentTurn, TURNS_PER_MONTH);
+            if (!activated) {
+                await client.query('ROLLBACK');
+                return res.status(409).json({ success: false, message: 'La propuesta ya no está pendiente.' });
+            }
 
             await RelationModel.logEvent(client, {
                 relation_id,

@@ -242,7 +242,7 @@ class RelationModel {
             SET status = 'active',
                 started_at = NOW(),
                 expires_at_turn = $2
-            WHERE relation_id = $1
+            WHERE relation_id = $1 AND status = 'pending'
             RETURNING *
         `, [relationId, expiresAtTurn]);
         return rows[0];

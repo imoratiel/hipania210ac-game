@@ -90,6 +90,32 @@ async function applyCooldown(client, armyId, actionType, turns) {
     );
 }
 
+// ─── inheritCooldowns ─────────────────────────────────────────────────────────
+
+/**
+ * Troops keep their cooldowns when they change army: the receiving army takes the longest
+ * active cooldown of each type from the source armies. Without this, merging or transferring
+ * the troops into another army (and deleting the old one, which drops its cooldown rows)
+ * would let them attack or conquer again at once.
+ *
+ * @param {import('pg').PoolClient} client
+ * @param {number[]} sourceArmyIds
+ * @param {number} targetArmyId
+ */
+async function inheritCooldowns(client, sourceArmyIds, targetArmyId) {
+    if (!sourceArmyIds.length) return;
+    await client.query(
+        `INSERT INTO army_actions_cooldowns (army_id, action_type, turns_remaining)
+         SELECT $2, action_type, MAX(turns_remaining)
+         FROM army_actions_cooldowns
+         WHERE army_id = ANY($1::int[]) AND turns_remaining > 0
+         GROUP BY action_type
+         ON CONFLICT (army_id, action_type)
+         DO UPDATE SET turns_remaining = GREATEST(army_actions_cooldowns.turns_remaining, EXCLUDED.turns_remaining)`,
+        [sourceArmyIds, targetArmyId]
+    );
+}
+
 // ─── Helper ──────────────────────────────────────────────────────────────────
 
 function _actorLabel(meta, playerId) {
@@ -610,7 +636,7 @@ async function executeBuildingUpgrade(client, playerId, { h3_index }, meta = {})
 
 module.exports = {
     executeRecruitment, executeConstruction, executeBuildingUpgrade, buyWorker,
-    canPerformAction, applyCooldown,
+    canPerformAction, applyCooldown, inheritCooldowns,
     processConquestLoot,
     GameActionError, COOLDOWN_TURNS,
 };

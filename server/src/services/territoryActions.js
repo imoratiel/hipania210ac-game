@@ -575,7 +575,7 @@ async function executeProclaimDivision(client, playerId, { capital_h3, fiefs = n
     });
     if (!division) throw new GameActionError(`No se pudo crear la comarca "${divisionName}".`, 'CONFLICT');
 
-    await DivisionModel.AssignFiefsToDivision(client, division.id, fiefList);
+    await DivisionModel.AssignFiefsToDivision(client, division.id, fiefList, { onlyFree: true });
 
     Logger.action(`${actor(meta, playerId)} proclamó la comarca "${divisionName}" (capital ${capital_h3}, ${fiefList.length} feudos)`, playerId);
 

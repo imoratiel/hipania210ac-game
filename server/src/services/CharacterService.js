@@ -1226,11 +1226,16 @@ class CharacterService {
 
             const rResult = await client.query(
                 `SELECT r.*, c.name AS char_name, c.player_id AS char_owner,
+                        c.is_captive, ca.player_id AS current_captor_id,
+                        jail.player_id AS prison_owner_id,
                         p.capital_h3
                  FROM ransom_requests r
                  JOIN characters c ON c.id = r.character_id
                  JOIN players p ON p.player_id = r.owner_player_id
-                 WHERE r.id = $1 AND r.status = 'pending'`,
+                 LEFT JOIN armies ca ON ca.army_id = c.captured_by_army_id
+                 LEFT JOIN h3_map jail ON c.is_imprisoned AND jail.h3_index = c.imprisoned_at_h3
+                 WHERE r.id = $1 AND r.status = 'pending'
+                 FOR UPDATE OF r, c`,
                 [ransomId]
             );
             const ransom = rResult.rows[0];
@@ -1241,6 +1246,18 @@ class CharacterService {
             if (ransom.owner_player_id !== playerId) {
                 await client.query('ROLLBACK');
                 return res.status(403).json({ success: false, message: 'Esta solicitud no es para ti.' });
+            }
+            // The captive must still be held by the player who asked for the ransom
+            // (an escape, death or capture by someone else voids the request)
+            const heldByCaptor = ransom.current_captor_id === ransom.captor_player_id
+                              || ransom.prison_owner_id === ransom.captor_player_id;
+            if (!ransom.is_captive || !heldByCaptor) {
+                await client.query(
+                    `UPDATE ransom_requests SET status = 'cancelled', resolved_at = NOW() WHERE id = $1 AND status = 'pending'`,
+                    [ransomId]
+                );
+                await client.query('COMMIT');
+                return res.status(409).json({ success: false, message: 'Este rescate ya no es válido: el personaje ya no está en manos de quien lo pidió.' });
             }
 
             // Verificar oro suficiente
@@ -1272,7 +1289,7 @@ class CharacterService {
 
             // Resolver solicitud
             await client.query(
-                `UPDATE ransom_requests SET status = 'accepted', resolved_at = NOW() WHERE id = $1`,
+                `UPDATE ransom_requests SET status = 'accepted', resolved_at = NOW() WHERE id = $1 AND status = 'pending'`,
                 [ransomId]
             );
 

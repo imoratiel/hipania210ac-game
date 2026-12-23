@@ -232,33 +232,41 @@ async function initializePlayer(player_id, { forceCultureId = null, randomBonus 
         }
 
         // ── 2. Claim capital hex ─────────────────────────────────────────────
-        await client.query(
-            'UPDATE h3_map SET player_id = $1, last_update = CURRENT_TIMESTAMP WHERE h3_index = $2',
+        // Only if still free: another player's initialisation may have taken it meanwhile
+        const capitalClaim = await client.query(
+            'UPDATE h3_map SET player_id = $1, last_update = CURRENT_TIMESTAMP WHERE h3_index = $2 AND player_id IS NULL',
             [player_id, capitalHex]
         );
+        if (capitalClaim.rowCount === 0) {
+            throw new Error('Otro jugador acaba de ocupar esa tierra. Vuelve a intentarlo.');
+        }
         await upsertTerritoryDetails(client, capitalHex);
 
         // ── 3. BFS expansion: claim up to 29 bonus hexes (total 30) ──────────
         //    Rivers and sea act as barriers; territory stays on one side of them.
         const { bonusHexes, hexInfo } = await bfsExpandTerritory(client, capitalHex, targetFiefCount);
 
-        // Lock rows we're about to claim
+        // Lock the rows we're about to claim; only those still free are claimed
+        // (the BFS read an unlocked snapshot, so some may have been taken since)
+        let claimedBonus = [];
         if (bonusHexes.length > 0) {
-            await client.query(
-                'SELECT 1 FROM h3_map WHERE h3_index = ANY($1::text[]) AND player_id IS NULL FOR UPDATE',
+            const { rows: freeRows } = await client.query(
+                'SELECT h3_index FROM h3_map WHERE h3_index = ANY($1::text[]) AND player_id IS NULL FOR UPDATE',
                 [bonusHexes]
             );
+            const stillFree = new Set(freeRows.map(r => r.h3_index));
+            claimedBonus = bonusHexes.filter(h => stillFree.has(h));
         }
 
-        for (const hex of bonusHexes) {
+        for (const hex of claimedBonus) {
             await client.query(
-                'UPDATE h3_map SET player_id = $1, last_update = CURRENT_TIMESTAMP WHERE h3_index = $2',
+                'UPDATE h3_map SET player_id = $1, last_update = CURRENT_TIMESTAMP WHERE h3_index = $2 AND player_id IS NULL',
                 [player_id, hex]
             );
             await upsertTerritoryDetails(client, hex);
         }
 
-        const allHexes = [capitalHex, ...bonusHexes];
+        const allHexes = [capitalHex, ...claimedBonus];
 
         // ── 4. Set capital ───────────────────────────────────────────────────
         await client.query(
@@ -308,10 +316,10 @@ async function initializePlayer(player_id, { forceCultureId = null, randomBonus 
             const t = hexInfo.get(hex)?.terrain_type_id;
             return t !== undefined && t !== RIVER_TERRAIN_ID && t !== SEA_TERRAIN_ID;
         };
-        const ownBonus = new Set(bonusHexes);
+        const ownBonus = new Set(claimedBonus);
         const candidate = (radius) =>
             h3.gridDisk(capitalHex, radius).find(h => h !== capitalHex && ownBonus.has(h) && isLand(h));
-        const armyHex = candidate(1) ?? candidate(2) ?? bonusHexes.find(isLand) ?? capitalHex;
+        const armyHex = candidate(1) ?? candidate(2) ?? claimedBonus.find(isLand) ?? capitalHex;
 
         const armyResult = await ArmyModel.CreateArmy(
             client, NameGenerator.generate(cultureId), player_id, armyHex, false

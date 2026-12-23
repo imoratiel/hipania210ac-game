@@ -522,8 +522,11 @@ class KingdomService {
 
     async InitializePlayer(req, res) {
         const player_id      = req.user.player_id;
-        const forceCultureId = req.query?.culture_id ? parseInt(req.query.culture_id, 10) : null;
         const randomBonus    = req.query?.random_bonus === 'true';
+        // The random-character bonus is only for players who let the server pick the culture:
+        // with the bonus, a requested culture is ignored (it is assigned by location)
+        const requestedCulture = req.query?.culture_id ? parseInt(req.query.culture_id, 10) : null;
+        const forceCultureId = randomBonus || !Number.isInteger(requestedCulture) ? null : requestedCulture;
         const linaje         = (req.query?.linaje ?? '').trim().replace(/\p{L}+/gu, w => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase());
         const gender         = req.query?.gender === 'F' ? 'F' : 'M';
 

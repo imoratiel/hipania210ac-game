@@ -580,7 +580,8 @@ class ArmyModel {
     async GetTroopGroup(client, army_id, unit_type_id) {
         const result = await client.query(
             `SELECT troop_id, quantity, experience, morale, stamina, force_rest
-             FROM troops WHERE army_id = $1 AND unit_type_id = $2`,
+             FROM troops WHERE army_id = $1 AND unit_type_id = $2
+             FOR UPDATE`,
             [army_id, unit_type_id]
         );
         return result.rows[0] || null;
@@ -591,6 +592,10 @@ class ArmyModel {
      * Applies weighted average stats. Both armies must be fetched before calling.
      */
     async TransferTroops(client, fromArmyId, toArmyId, unitTypeId, quantity) {
+        quantity = Number(quantity);
+        if (!Number.isSafeInteger(quantity) || quantity <= 0) {
+            throw new Error('Cantidad de tropas no válida');
+        }
         // Get source troop row
         const src = await this.GetTroopGroup(client, fromArmyId, unitTypeId);
         if (!src || parseInt(src.quantity) < quantity) {

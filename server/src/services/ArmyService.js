@@ -10,7 +10,7 @@ const GAME_CONFIG = require('../config/constants.js');
 const { getArmyLimit, getPopulationCap } = require('../config/gameFunctions.js');
 const NameGenerator = require('../logic/NameGenerator.js');
 const recruitmentNetwork = require('../logic/recruitmentNetwork.js');
-const { executeRecruitment, GameActionError } = require('./gameActions.js');
+const { executeRecruitment, inheritCooldowns, GameActionError } = require('./gameActions.js');
 const { executeMoveOrder, statusFor } = require('./territoryActions.js');
 const NotificationService = require('./NotificationService.js');
 const { validateName, NAME_RULES } = require('../utils/nameValidator');
@@ -545,6 +545,9 @@ class ArmyService {
                 }
             }
 
+            // 4b. The host keeps the cooldowns of the armies it absorbs
+            await inheritCooldowns(client, dissolveIds, army_id);
+
             // 5. Eliminar las tropas restantes de los ejércitos disueltos
             //    (las transferidas ya tienen army_id = host, así que no se borran)
             await client.query('DELETE FROM troops WHERE army_id = ANY($1::int[])', [dissolveIds]);
@@ -652,7 +655,9 @@ class ArmyService {
                 `SELECT army_id, name, h3_index, destination, is_garrison,
                         gold_provisions, food_provisions, wood_provisions, stone_provisions, iron_provisions
                  FROM armies
-                 WHERE army_id = ANY($1::int[]) AND player_id = $2`,
+                 WHERE army_id = ANY($1::int[]) AND player_id = $2
+                 ORDER BY army_id
+                 FOR UPDATE`,
                 [[from_army_id, to_army_id], player_id]
             );
 
@@ -678,10 +683,14 @@ class ArmyService {
             }
 
             // Transfer troops
+            let movedTroops = false;
             for (const { unit_type_id, quantity } of troops) {
                 if (!unit_type_id || !quantity || quantity <= 0) continue;
                 await ArmyModel.TransferTroops(client, from_army_id, to_army_id, unit_type_id, quantity);
+                movedTroops = true;
             }
+            // The moved troops keep the source army's attack/conquest cooldowns
+            if (movedTroops) await inheritCooldowns(client, [from_army_id], to_army_id);
 
             // Transfer provisions
             const PROV_FIELDS = ['gold', 'food', 'wood', 'stone', 'iron'];
@@ -1154,9 +1163,16 @@ class ArmyService {
                 troopsToDischarge = allTroops.rows.map(r => ({ ...r, currentTotal: r.quantity }));
             } else {
                 if (!troops || !troops.length) { await client.query('ROLLBACK'); return res.status(400).json({ success: false, message: 'Indica las tropas a licenciar' }); }
-                troopsToDischarge = [];
+                // One entry per unit type: repeated entries are added up, so the same
+                // soldiers cannot be checked (and returned to the population) several times
+                const requested = new Map();
                 for (const t of troops) {
-                    if (!t.quantity || t.quantity <= 0) continue;
+                    if (!t || !t.quantity || t.quantity <= 0) continue;
+                    requested.set(t.unit_type_id, (requested.get(t.unit_type_id) ?? 0) + t.quantity);
+                }
+                troopsToDischarge = [];
+                for (const [unit_type_id, quantity] of requested) {
+                    const t = { unit_type_id, quantity };
                     const current = await client.query(
                         'SELECT COALESCE(SUM(quantity),0)::int AS total FROM troops WHERE army_id = $1 AND unit_type_id = $2',
                         [army_id, t.unit_type_id]
