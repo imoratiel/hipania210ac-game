@@ -28,6 +28,7 @@ const NotificationService               = require('./NotificationService.js');
 const GAME_CONFIG                       = require('../config/constants.js');
 const { canPerformAction, applyCooldown } = require('./gameActions.js');
 const { isCampaignSeason }               = require('../utils/gameCalendar.js');
+const RelationService                   = require('./RelationService.js');
 
 class CombatService {
     // ─────────────────────────────────────────────────────────────────────────
@@ -106,6 +107,11 @@ class CombatService {
                 'SELECT current_turn FROM world_state LIMIT 1'
             );
             const turn = worldResult.rows[0]?.current_turn ?? 0;
+
+            // Attacking a lord we are not at war with declares war and ends every treaty
+            await RelationService.declareWarOnAttack(client, player_id, defender.player_id, {
+                target: `al ejército ${defender.name}`, turn,
+            });
 
             // 5. Resolver combate — el atacante NO recibe el bono defensivo
             const battle = await this.resolveCombat(
@@ -195,7 +201,7 @@ class CombatService {
 
             // 3. Verificar que el objetivo es enemigo (incluye rebeldes con player_id NULL)
             const defenderResult = await client.query(
-                'SELECT army_id, name, h3_index FROM armies WHERE army_id = $1 AND (player_id != $2 OR player_id IS NULL)',
+                'SELECT army_id, name, h3_index, player_id FROM armies WHERE army_id = $1 AND (player_id != $2 OR player_id IS NULL)',
                 [targetArmyId, player_id]
             );
             if (defenderResult.rows.length === 0) {
@@ -226,6 +232,11 @@ class CombatService {
             // 5. Turno actual
             const worldResult = await client.query('SELECT current_turn FROM world_state LIMIT 1');
             const turn = worldResult.rows[0]?.current_turn ?? 0;
+
+            // Attacking a lord we are not at war with declares war and ends every treaty
+            await RelationService.declareWarOnAttack(client, player_id, defender.player_id, {
+                target: `al ejército ${defender.name}`, turn,
+            });
 
             // 6. Resolver combate — defensor recibe +10% de PC
             const battle = await this.resolveCombat(

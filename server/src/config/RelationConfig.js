@@ -33,6 +33,8 @@ const DEVOTIO_TROOP_LOSS_FRACTION = 0.10;  // 10% tropas del seguidor mueren
 // ── Reputación ───────────────────────────────────────────────
 const REPUTATION_BREAK_PENALTY = -10;  // perder reputación al romper unilateralmente
 const REPUTATION_BREAK_DEVOTIO = -25;  // devotio es irrompible; si se fuerza, penalización mayor
+const REPUTATION_WAR_BY_ATTACK = -10;        // attacking a lord without declaring war first
+const REPUTATION_WAR_BREAKING_TREATIES = -30; // same, while bound to them by an active treaty
 const REPUTATION_MIN = -100;
 const REPUTATION_MAX = 100;
 
@@ -60,6 +62,8 @@ module.exports = {
     DEVOTIO_TROOP_LOSS_FRACTION,
     REPUTATION_BREAK_PENALTY,
     REPUTATION_BREAK_DEVOTIO,
+    REPUTATION_WAR_BY_ATTACK,
+    REPUTATION_WAR_BREAKING_TREATIES,
     REPUTATION_MIN,
     REPUTATION_MAX,
     TURNS_PER_MONTH,

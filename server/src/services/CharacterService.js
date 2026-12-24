@@ -882,6 +882,12 @@ class CharacterService {
             const turnResult = await client.query('SELECT current_turn FROM world_state WHERE id = 1');
             const currentTurn = turnResult.rows[0]?.current_turn ?? 0;
 
+            // Trying to seize another lord's character when not at war with them declares war
+            const RelationService = require('./RelationService.js');
+            await RelationService.declareWarOnAttack(client, playerId, char.player_id, {
+                target: `al personaje ${char.name}`, turn: currentTurn,
+            });
+
             // 5. Roll de muerte (3%)
             if (Math.random() < 0.03) {
                 await this._killWithSuccession(client, char, currentTurn);

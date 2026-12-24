@@ -263,6 +263,44 @@ class RelationModel {
         return rows[0];
     }
 
+    /**
+     * Ends every active or pending relation between two players, in both directions.
+     * @returns {Promise<Array<{relation_id:number, code:string, type_name:string, previous_status:string}>>}
+     */
+    async endAllBetween(client, playerA, playerB, reason) {
+        const { rows } = await client.query(`
+            WITH target AS (
+                SELECT pr.relation_id, pr.status AS previous_status, rt.code, rt.name AS type_name
+                FROM player_relations pr
+                JOIN relation_types rt ON rt.id = pr.type_id
+                WHERE pr.status IN ('active', 'pending')
+                  AND ((pr.from_player_id = $1 AND pr.to_player_id = $2) OR
+                       (pr.from_player_id = $2 AND pr.to_player_id = $1))
+                FOR UPDATE OF pr
+            )
+            UPDATE player_relations pr
+            SET status = 'ended', ended_at = NOW(), end_reason = $3
+            FROM target
+            WHERE pr.relation_id = target.relation_id
+            RETURNING target.relation_id, target.code, target.type_name, target.previous_status
+        `, [playerA, playerB, reason]);
+        return rows;
+    }
+
+    /**
+     * Creates a relation that is active from the start (no proposal), e.g. a war
+     * declared by an attack.
+     */
+    async createActive(client, { type_id, from_player_id, to_player_id }) {
+        const { rows } = await client.query(`
+            INSERT INTO player_relations
+                (type_id, from_player_id, to_player_id, status, proposed_at, started_at)
+            VALUES ($1, $2, $3, 'active', NOW(), NOW())
+            RETURNING *
+        `, [type_id, from_player_id, to_player_id]);
+        return rows[0];
+    }
+
     // ── Eventos ────────────────────────────────────────────────
 
     /**

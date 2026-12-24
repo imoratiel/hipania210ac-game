@@ -127,6 +127,7 @@ Archivo: `services/CombatService.js`.
 - **Ataque a un ejército concreto** (`attackSpecificArmy`): exige la ventana de campaña y no haber actuado ese turno (cooldown de 1 turno).
 - **Ataque manual** (`manualAttack`): solo exige el cooldown.
 - **Conquista de feudos:** ver la sección 8.
+- **Declaración de guerra:** atacar a otro señor con el que no hay guerra la declara (ver sección 11).
 - **Coaliciones:** los ejércitos del mismo jugador en el hexágono se suman. Se suman también terceros con alianza, mercenariado, clientela o devotio con uno de los bandos.
 
 ### Fórmula
@@ -313,10 +314,15 @@ Tratados en `sql/062`. Los pagos se hacen el día 10, de `from` a `to`.
 | Rehenes | 2 % | coalición en un solo sentido |
 | Tributo | 5–10 % de los impuestos | paga quien propone (invertido) |
 | Hospitium | — | ninguno |
-| Guerra | — | solo bloquea nuevos tratados |
+| Guerra | — | bloquea nuevos tratados. Se declara por propuesta o atacando |
 
 - Romper un tratado cuesta −10 de reputación; la reputación no se usa para nada.
-- Antes de un combate **no se comprueba** la relación entre los jugadores.
+- **Atacar es declarar la guerra.** Si no hay guerra activa entre los dos señores, atacar a un ejército (`attackSpecificArmy`, `manualAttack`), conquistar un feudo (`executeFiefConquest`) o intentar capturar un personaje (`AttemptCapture`) hace esto antes del combate (`RelationService.declareWarOnAttack`):
+  - se terminan todos los tratados y propuestas entre ambos (`end_reason = 'war_declared'`);
+  - el atacante pierde 10 de reputación, o 30 si tenía algún tratado activo con el atacado (una propuesta pendiente no cuenta);
+  - empieza una relación de guerra activa, del atacante al atacado;
+  - los dos reciben una notificación militar.
+  Como los tratados terminan antes del combate, un antiguo aliado no entra en coalición. Los rebeldes y la tierra libre no declaran guerra. Los aliados no entran solos: declaran la guerra a mano si quieren.
 
 ---
 
@@ -340,7 +346,7 @@ Archivo: `services/AIManagerService.js`. Actúan cada 5 turnos, una acción por 
 - **Construir:** necesitan un constructor en el feudo. Lo contratan en la capital y lo envían andando (`buyWorker`, `executeWorkerDestination`).
 - **Granjas, fortaleza y comarcas:** `executeFarmUpgrade`, `executeBuildingUpgrade` y `executeProclaimDivision`. El rango lo decide el cálculo mensual, como a todos.
 - **Sus personajes** envejecen, tienen hijos y mueren como los de cualquier jugador.
-- No atacan ejércitos enemigos. Como el jugador, pueden conquistar feudos de humanos sin estar en guerra (la regla de guerra está pendiente para todos).
+- No atacan ejércitos enemigos. Como el jugador, pueden conquistar feudos de humanos sin estar en guerra previa; al hacerlo la declaran, igual que el jugador.
 
 ---
 

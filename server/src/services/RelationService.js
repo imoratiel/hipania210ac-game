@@ -92,6 +92,7 @@ const {
     TRIBUTO_MIN_MONTHS, TRIBUTO_MAX_MONTHS,
     MERCENARIOS_MIN_MONTHS, MERCENARIOS_MAX_MONTHS, MERCENARIOS_MIN_PAY,
     REPUTATION_BREAK_PENALTY,
+    REPUTATION_WAR_BY_ATTACK, REPUTATION_WAR_BREAKING_TREATIES,
     TURNS_PER_MONTH,
 } = require('../config/RelationConfig.js');
 
@@ -584,6 +585,107 @@ class RelationService {
         } finally {
             client.release();
         }
+    }
+
+    // ── Hook: ataque a un señor con el que no hay guerra ──────
+
+    /**
+     * Any attack on another lord (army, fief or character) is a declaration of war if the
+     * two are not at war yet: every treaty or proposal between them ends, an active
+     * "guerra" relation starts, and both get a military notice. Runs inside the attack's
+     * transaction, before combat, so a broken alliance no longer joins a coalition.
+     *
+     * @param {object} client       - pg client with an open transaction
+     * @param {number} attackerId
+     * @param {number|null} defenderId - null (rebels, free land) does nothing
+     * @param {{ target: string, turn?: number }} opts - target: how the attack reads in the
+     *        notice, e.g. "el ejército Legio I"
+     * @returns {Promise<null | { relation_id: number, cancelled: string[] }>} null if no war was declared
+     */
+    async declareWarOnAttack(client, attackerId, defenderId, { target, turn } = {}) {
+        if (!defenderId || !attackerId || Number(defenderId) === Number(attackerId)) return null;
+
+        // Lock both lords (fixed order) so two simultaneous attacks declare only one war
+        await client.query(
+            'SELECT player_id FROM players WHERE player_id = ANY($1::int[]) ORDER BY player_id FOR UPDATE',
+            [[attackerId, defenderId]]
+        );
+        const between = await RelationModel.getActiveBetween(client, attackerId, defenderId);
+        if (between.some(r => r.code === 'guerra')) return null;
+
+        const warType = await RelationModel.getType(client, 'guerra');
+        if (!warType) throw new Error('Tipo de relación "guerra" no encontrado');
+
+        let currentTurn = turn;
+        if (currentTurn === undefined || currentTurn === null) {
+            const { rows: ws } = await client.query('SELECT current_turn FROM world_state WHERE id = 1');
+            currentTurn = ws[0]?.current_turn ?? 0;
+        }
+
+        const ended = await RelationModel.endAllBetween(client, attackerId, defenderId, 'war_declared');
+        for (const rel of ended) {
+            await RelationModel.logEvent(client, {
+                relation_id:     rel.relation_id,
+                event_type:      'broken',
+                actor_player_id: attackerId,
+                turn_number:     currentTurn,
+                details:         { reason: 'attack' },
+            });
+        }
+
+        // Attacking without declaring war costs reputation; more if it betrays an active treaty
+        // (a pending proposal is not a treaty yet)
+        const brokeTreaties = ended.some(r => r.previous_status === 'active');
+        const reputationLoss = brokeTreaties ? REPUTATION_WAR_BREAKING_TREATIES : REPUTATION_WAR_BY_ATTACK;
+        await client.query(
+            'UPDATE players SET reputation = GREATEST(-100, reputation + $1) WHERE player_id = $2',
+            [reputationLoss, attackerId]
+        );
+
+        const war = await RelationModel.createActive(client, {
+            type_id: warType.id, from_player_id: attackerId, to_player_id: defenderId,
+        });
+        await RelationModel.logEvent(client, {
+            relation_id:     war.relation_id,
+            event_type:      'declared_by_attack',
+            actor_player_id: attackerId,
+            turn_number:     currentTurn,
+            details:         { target },
+        });
+
+        const { rows: nameRows } = await client.query(
+            'SELECT player_id, display_name FROM players WHERE player_id = ANY($1::int[])',
+            [[attackerId, defenderId]]
+        );
+        const nameOf = id => nameRows.find(r => r.player_id === Number(id))?.display_name ?? `#${id}`;
+        const attackerName = nameOf(attackerId);
+        const defenderName = nameOf(defenderId);
+
+        // Active treaties and pending proposals, each named once
+        const cancelled = [...new Set(ended.map(r =>
+            r.previous_status === 'pending' ? `la propuesta de ${r.type_name.toLowerCase()}` : r.type_name.toLowerCase()
+        ))];
+        const treatiesLine = cancelled.length
+            ? `\n\nQuedan rotos los tratados entre ambos clanes: ${cancelled.join(', ')}.`
+            : '';
+        const what = target ? ` ${target}` : '';
+
+        await NotificationService.createInTransaction(client, defenderId, 'Militar',
+            `**El clan ${attackerName} os ha declarado la guerra**\n\n`
+            + `Sus tropas han atacado${what} sin previo aviso. Desde ahora vuestros clanes están en guerra.`
+            + treatiesLine,
+            currentTurn);
+        await NotificationService.createInTransaction(client, attackerId, 'Militar',
+            `**Habéis declarado la guerra al clan ${defenderName}**\n\n`
+            + `Al atacar${what}, vuestro clan ha entrado en guerra con el suyo.`
+            + treatiesLine
+            + `\n\nAtacar sin declarar antes la guerra${brokeTreaties ? ' y traicionar vuestros tratados' : ''} os cuesta ${Math.abs(reputationLoss)} puntos de reputación.`,
+            currentTurn);
+
+        Logger.action(`Player ${attackerId} declara la guerra a player ${defenderId} al atacar${what}`, {
+            relation_id: war.relation_id, cancelled: ended.map(r => r.relation_id),
+        });
+        return { relation_id: war.relation_id, cancelled, reputation_loss: reputationLoss };
     }
 
     // ── Hook: muerte del personaje principal ──────────────────

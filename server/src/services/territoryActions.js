@@ -250,6 +250,14 @@ async function executeFiefConquest(client, playerId, { army_id, h3_index }, meta
         throw new GameActionError('Hay ejércitos enemigos en este hexágono. Atácalos primero.');
     }
 
+    // Taking another lord's fief when not at war with them declares war and ends every treaty
+    if (ownedByOther) {
+        const RelationService = require('./RelationService.js');
+        await RelationService.declareWarOnAttack(client, playerId, hex.player_id, {
+            target: `el feudo ${hex.fief_name}`,
+        });
+    }
+
     const troopsBefore = await client.query(
         `SELECT t.troop_id, t.quantity, t.morale, t.stamina, t.force_rest,
                 ut.unit_type_id, ut.name AS unit_name, ut.attack
