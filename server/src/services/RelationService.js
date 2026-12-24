@@ -85,6 +85,8 @@ const { Logger } = require('../utils/logger');
 const cache = require('./CacheService.js');
 const RelationModel = require('../models/RelationModel.js');
 const NotificationService = require('./NotificationService.js');
+const CharacterModel = require('../models/CharacterModel.js');
+const DynastyService = require('./DynastyService.js');
 const {
     TRIBUTO_MIN_RATE, TRIBUTO_MAX_RATE,
     TRIBUTO_MIN_MONTHS, TRIBUTO_MAX_MONTHS,
@@ -602,11 +604,15 @@ class RelationService {
         const { DEVOTIO_TROOP_LOSS_FRACTION } = require('../config/RelationConfig.js');
 
         for (const { relation_id, follower_id } of followers) {
-            // 1. Matar al main_character del seguidor
-            await client.query(`
-                UPDATE characters SET health = 0
+            // 1. Kill the follower's leader; the dynasty moves on as with any other death
+            const { rows: leaders } = await client.query(`
+                SELECT id FROM characters
                 WHERE player_id = $1 AND is_main_character = TRUE AND health > 0
             `, [follower_id]);
+            for (const { id } of leaders) {
+                await CharacterModel.killCharacter(client, id);
+                await DynastyService.handleSuccession(client, follower_id, id, currentTurn);
+            }
 
             // 2. Quitar DEVOTIO_TROOP_LOSS_FRACTION de sus tropas
             await client.query(`

@@ -333,7 +333,7 @@ class CharacterService {
 
             // Verificar que el padre pertenece al jugador
             const parentResult = await client.query(
-                'SELECT * FROM characters WHERE id = $1 AND player_id = $2',
+                'SELECT * FROM characters WHERE id = $1 AND player_id = $2 AND health > 0',
                 [parentId, playerId]
             );
             if (!parentResult.rows[0]) {
@@ -510,7 +510,7 @@ class CharacterService {
 
             // Verificar propiedad del personaje
             const charResult = await client.query(
-                'SELECT * FROM characters WHERE id = $1 AND player_id = $2',
+                'SELECT * FROM characters WHERE id = $1 AND player_id = $2 AND health > 0',
                 [character_id, playerId]
             );
             const character = charResult.rows[0];
@@ -577,7 +577,7 @@ class CharacterService {
         try {
             // Verificar propiedad y que no sea el personaje principal
             const charResult = await pool.query(
-                'SELECT * FROM characters WHERE id = $1 AND player_id = $2',
+                'SELECT * FROM characters WHERE id = $1 AND player_id = $2 AND health > 0',
                 [id, playerId]
             );
             const character = charResult.rows[0];
@@ -618,7 +618,7 @@ class CharacterService {
 
         try {
             const charResult = await pool.query(
-                'SELECT * FROM characters WHERE id = $1 AND player_id = $2',
+                'SELECT * FROM characters WHERE id = $1 AND player_id = $2 AND health > 0',
                 [id, playerId]
             );
             const character = charResult.rows[0];
@@ -802,9 +802,9 @@ class CharacterService {
 
             // 1. Cargar personaje objetivo
             const charResult = await client.query(
-                `SELECT c.id, c.name, c.level, c.age, c.player_id, c.army_id,
+                `SELECT c.id, c.name, c.level, c.age, c.player_id, c.army_id, c.health,
                         c.is_captive, c.is_imprisoned, c.h3_index, c.personal_guard,
-                        c.capture_cooldown, p.capital_h3
+                        c.capture_cooldown, c.is_main_character, c.is_heir, p.capital_h3
                  FROM characters c
                  JOIN players p ON p.player_id = c.player_id
                  WHERE c.id = $1`,
@@ -817,6 +817,10 @@ class CharacterService {
             const char = charResult.rows[0];
 
             // 2. Validaciones
+            if (!(char.health > 0)) {
+                await client.query('ROLLBACK');
+                return res.status(400).json({ success: false, message: 'Este personaje ha muerto.' });
+            }
             if (char.player_id === playerId) {
                 await client.query('ROLLBACK');
                 return res.status(400).json({ success: false, message: 'No puedes capturar a tu propio personaje.' });
@@ -861,7 +865,7 @@ class CharacterService {
 
             // 5. Roll de muerte (3%)
             if (Math.random() < 0.03) {
-                await CharacterModel.killCharacter(client, char.id);
+                await this._killWithSuccession(client, char, currentTurn);
                 await NotificationService.createSystemNotification(
                     char.player_id, 'Captura',
                     `☠️ **${char.name} ha muerto**\n\nDurante el asalto enemigo, ${char.name} encontró la muerte. Que los dioses guíen su alma.`,
@@ -963,6 +967,21 @@ class CharacterService {
     }
 
     /**
+     * Violent death (execution, or dying while being captured): the character dies and,
+     * as with a natural death, the dynasty moves on: a dead leader is succeeded and a dead
+     * heir replaced. `char` must carry player_id, is_main_character and is_heir as read
+     * before the death.
+     */
+    async _killWithSuccession(client, char, currentTurn) {
+        await CharacterModel.killCharacter(client, char.id);
+        if (char.is_main_character) {
+            await DynastyService.handleSuccession(client, char.player_id, char.id, currentTurn);
+        } else if (char.is_heir) {
+            await DynastyService.handleHeirDeath(client, char.player_id, char.id, currentTurn);
+        }
+    }
+
+    /**
      * DELETE /api/characters/:id/execute
      * El captor ejecuta al personaje cautivo.
      */
@@ -976,6 +995,7 @@ class CharacterService {
 
             const charResult = await client.query(
                 `SELECT c.id, c.name, c.player_id, c.is_captive, c.age, c.captured_by_army_id,
+                        c.is_main_character, c.is_heir,
                         a.player_id AS captor_player_id
                  FROM characters c
                  LEFT JOIN armies a ON a.army_id = c.captured_by_army_id
@@ -999,7 +1019,7 @@ class CharacterService {
             const turnResult = await client.query('SELECT current_turn FROM world_state WHERE id = 1');
             const currentTurn = turnResult.rows[0]?.current_turn ?? 0;
 
-            await CharacterModel.killCharacter(client, char.id);
+            await this._killWithSuccession(client, char, currentTurn);
             // Cancelar solicitudes de rescate pendientes
             await client.query(
                 `UPDATE ransom_requests SET status = 'cancelled', resolved_at = NOW()

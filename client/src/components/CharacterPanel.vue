@@ -403,6 +403,7 @@ const executeCaptive = (c) => askConfirm({
     try {
       await executeCharacter(c.id);
       await load();
+      emit('refresh');
     } catch (e) {
       showNotice('error', e?.response?.data?.message ?? 'No se pudo ejecutar al cautivo.');
     }

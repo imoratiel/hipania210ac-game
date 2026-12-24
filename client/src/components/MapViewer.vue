@@ -911,7 +911,7 @@
           <button class="overlay-close" @click="closeOverlay" aria-label="Cerrar" v-html="uiIcon('close')"></button>
         </div>
         <div class="overlay-content">
-          <CharacterPanel :armies="armies" @refresh="fetchArmyData" @focus-hex="focusOnCharacterHex" />
+          <CharacterPanel :armies="armies" @refresh="fetchArmyData(); fetchAndRenderCharacters()" @focus-hex="focusOnCharacterHex" />
         </div>
       </div>
     </div>
@@ -5754,6 +5754,7 @@ const attachArmyListeners = (army, h3_index) => {
         showToast(`${cap.name} ha sido ejecutado`, 'success');
         map.closePopup();
         fetchArmyData();
+        fetchAndRenderCharacters();
       } catch (e) {
         showToast(e?.response?.data?.message ?? 'Error al ejecutar', 'error');
       }
