@@ -58,7 +58,7 @@ module.exports = function () {
     router.post('/auth/stop-impersonation', authenticateToken, (req, res) => LoginService.StopImpersonation(req, res));
     router.put('/auth/profile', authenticateToken, (req, res) => LoginService.UpdateProfile(req, res));
     router.post('/profile/avatar', authenticateToken, (req, res) => ProfileService.UploadAvatar(req, res));
-    router.post('/bug-report', authenticateToken, BugReportService.uploadMiddleware, (req, res) => BugReportService.Submit(req, res));
+    router.post('/bug-report', authenticateToken, byPlayer('BUG_REPORT'), BugReportService.uploadMiddleware, (req, res) => BugReportService.Submit(req, res));
 
     // OAuth — Google
     router.get('/auth/google',          OAuthService.redirectToGoogle);
@@ -115,9 +115,9 @@ module.exports = function () {
     router.get('/fiefs/farms/upgrade-all', authenticateToken, (req, res) => KingdomService.QuoteUpgradeAllFarms(req, res));
     router.post('/fiefs/farms/upgrade-all', authenticateToken, (req, res) => KingdomService.UpgradeAllFarms(req, res));
     router.get('/territory/buildings', authenticateToken, (req, res) => KingdomService.GetBuildings(req, res));
-    router.post('/territory/construct', authenticateToken, (req, res) => KingdomService.ConstructBuilding(req, res));
-    router.post('/territory/upgrade-building', authenticateToken, (req, res) => KingdomService.UpgradeFiefBuilding(req, res));
-    router.post('/territory/repair-building', authenticateToken, (req, res) => KingdomService.RepairBuilding(req, res));
+    router.post('/territory/construct', authenticateToken, byPlayer('WRITE_NORMAL'), (req, res) => KingdomService.ConstructBuilding(req, res));
+    router.post('/territory/upgrade-building', authenticateToken, byPlayer('WRITE_NORMAL'), (req, res) => KingdomService.UpgradeFiefBuilding(req, res));
+    router.post('/territory/repair-building', authenticateToken, byPlayer('WRITE_NORMAL'), (req, res) => KingdomService.RepairBuilding(req, res));
 
     // ============================================
     // MILITARY RECRUITMENT
@@ -128,7 +128,7 @@ module.exports = function () {
     router.get('/military/armies', authenticateToken, (req, res) => ArmyService.GetArmies(req, res));
     router.get('/military/armies/:id', authenticateToken, (req, res) => ArmyService.GetArmyDetail(req, res));
     router.get('/military/capacity', authenticateToken, (req, res) => ArmyService.GetCapacity(req, res));
-    router.post('/military/bulk-recruit', authenticateToken, (req, res) => ArmyService.BulkRecruit(req, res));
+    router.post('/military/bulk-recruit', authenticateToken, byPlayer('WRITE_MILITARY'), (req, res) => ArmyService.BulkRecruit(req, res));
     router.post('/military/move-army', authenticateToken, byPlayer('WRITE_MILITARY'), ArmyService.MoveArmy);
     router.get('/military/my-routes', authenticateToken, ArmyService.GetMyRoutes);
     router.patch('/military/rename', authenticateToken, (req, res) => ArmyService.renameArmy(req, res));
@@ -143,9 +143,9 @@ module.exports = function () {
     router.get('/military/recruitable-pool', authenticateToken, (req, res) => ArmyService.GetRecruitablePool(req, res));
     router.post('/military/scout',           authenticateToken, (req, res) => ScoutingService.scoutArmy(req, res));
     router.post('/military/scout-colocated', authenticateToken, (req, res) => ScoutingService.scoutColocated(req, res));
-    router.post('/military/dismiss', authenticateToken, (req, res) => ArmyService.DismissTroops(req, res));
-    router.post('/military/reinforce', authenticateToken, (req, res) => ArmyService.ReinforceArmy(req, res));
-    router.post('/military/discharge', authenticateToken, (req, res) => ArmyService.Discharge(req, res));
+    router.post('/military/dismiss', authenticateToken, byPlayer('WRITE_MILITARY'), (req, res) => ArmyService.DismissTroops(req, res));
+    router.post('/military/reinforce', authenticateToken, byPlayer('WRITE_MILITARY'), (req, res) => ArmyService.ReinforceArmy(req, res));
+    router.post('/military/discharge', authenticateToken, byPlayer('WRITE_MILITARY'), (req, res) => ArmyService.Discharge(req, res));
     router.post('/military/supply',   authenticateToken, (req, res) => ArmyService.Supply(req, res));
 
     // ============================================
@@ -157,16 +157,16 @@ module.exports = function () {
     router.get('/naval/capacity',                authenticateToken, (req, res) => NavalService.GetCapacity(req, res));
     router.get('/naval/embarkable/:fleet_id',    authenticateToken, (req, res) => NavalService.GetEmbarkable(req, res));
     router.get('/naval/landing-hexes/:fleet_id', authenticateToken, (req, res) => NavalService.GetLandingHexes(req, res));
-    router.post('/naval/create-fleet',           authenticateToken, (req, res) => NavalService.CreateFleet(req, res));
-    router.post('/naval/recruit-ships',          authenticateToken, (req, res) => NavalService.RecruitShips(req, res));
-    router.post('/naval/embark',                 authenticateToken, (req, res) => NavalService.EmbarkArmy(req, res));
-    router.post('/naval/embark-character',       authenticateToken, (req, res) => NavalService.EmbarkCharacter(req, res));
-    router.post('/naval/embark-worker',          authenticateToken, (req, res) => NavalService.EmbarkWorkerDirect(req, res));
-    router.post('/naval/disembark',              authenticateToken, (req, res) => NavalService.DisembarkArmy(req, res));
-    router.post('/naval/disembark-character',    authenticateToken, (req, res) => NavalService.DisembarkStandaloneChar(req, res));
-    router.post('/naval/disembark-worker',       authenticateToken, (req, res) => NavalService.DisembarkStandaloneWorker(req, res));
-    router.post('/naval/move-fleet',             authenticateToken, (req, res) => NavalService.MoveFleet(req, res));
-    router.post('/naval/stop-fleet',             authenticateToken, (req, res) => NavalService.StopFleet(req, res));
+    router.post('/naval/create-fleet',           authenticateToken, byPlayer('NAVAL'), (req, res) => NavalService.CreateFleet(req, res));
+    router.post('/naval/recruit-ships',          authenticateToken, byPlayer('NAVAL'), (req, res) => NavalService.RecruitShips(req, res));
+    router.post('/naval/embark',                 authenticateToken, byPlayer('NAVAL'), (req, res) => NavalService.EmbarkArmy(req, res));
+    router.post('/naval/embark-character',       authenticateToken, byPlayer('NAVAL'), (req, res) => NavalService.EmbarkCharacter(req, res));
+    router.post('/naval/embark-worker',          authenticateToken, byPlayer('NAVAL'), (req, res) => NavalService.EmbarkWorkerDirect(req, res));
+    router.post('/naval/disembark',              authenticateToken, byPlayer('NAVAL'), (req, res) => NavalService.DisembarkArmy(req, res));
+    router.post('/naval/disembark-character',    authenticateToken, byPlayer('NAVAL'), (req, res) => NavalService.DisembarkStandaloneChar(req, res));
+    router.post('/naval/disembark-worker',       authenticateToken, byPlayer('NAVAL'), (req, res) => NavalService.DisembarkStandaloneWorker(req, res));
+    router.post('/naval/move-fleet',             authenticateToken, byPlayer('NAVAL'), (req, res) => NavalService.MoveFleet(req, res));
+    router.post('/naval/stop-fleet',             authenticateToken, byPlayer('NAVAL'), (req, res) => NavalService.StopFleet(req, res));
 
     // ============================================
     // ECONOMY
@@ -193,7 +193,7 @@ module.exports = function () {
     router.get('/relations/my',              authenticateToken, (req, res) => RelationService.getMy(req, res));
     router.get('/relations/pending',         authenticateToken, (req, res) => RelationService.getPending(req, res));
     router.get('/relations/:playerId',       (req, res) => RelationService.getByPlayer(req, res));
-    router.post('/relations/propose',        authenticateToken, (req, res) => RelationService.propose(req, res));
+    router.post('/relations/propose',        authenticateToken, byPlayer('PROPOSE'), (req, res) => RelationService.propose(req, res));
     router.post('/relations/:id/accept',     authenticateToken, (req, res) => RelationService.accept(req, res));
     router.post('/relations/:id/break',      authenticateToken, (req, res) => RelationService.breakRelation(req, res));
 
@@ -280,7 +280,7 @@ module.exports = function () {
     // ============================================
 
     router.get('/messages', authenticateToken,  MessageService.GetMessagesByUserId );
-    router.post('/messages', authenticateToken, MessageService.SendMessage );
+    router.post('/messages', authenticateToken, byPlayer('MESSAGES'), MessageService.SendMessage );
 
     // Mark message as read
     router.put('/messages/:id/read', authenticateToken, MessageService.MarkMessageAsRead );
@@ -293,7 +293,7 @@ module.exports = function () {
     // ============================================
     router.get('/workers/types', (req, res) => WorkerService.GetTypes(req, res));
     router.get('/workers/hire-locations', authenticateToken, (req, res) => WorkerService.GetHireLocations(req, res));
-    router.post('/workers/buy', authenticateToken, (req, res) => WorkerService.Buy(req, res));
+    router.post('/workers/buy', authenticateToken, byPlayer('WRITE_NORMAL'), (req, res) => WorkerService.Buy(req, res));
     router.get('/map/workers', authenticateToken, byPlayer('MAP_READ'), (req, res) => WorkerService.GetInRegion(req, res));
     router.get('/workers/my', authenticateToken, (req, res) => WorkerService.GetMyWorkers(req, res));
     router.post('/workers/set-hex-destination', authenticateToken, (req, res) => WorkerService.SetHexDestination(req, res));

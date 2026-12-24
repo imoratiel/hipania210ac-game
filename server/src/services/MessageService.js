@@ -3,6 +3,9 @@ const MessageModel = require('../models/MessageModel.js');
 const PlayerModel = require('../models/PlayerModel.js');
 const pool = require('../../db.js');
 
+const MAX_SUBJECT_LENGTH = 120;
+const MAX_BODY_LENGTH    = 5000;
+
 class MessageService {
     async GetMessagesByUserId(req,res) {
         try {
@@ -23,19 +26,37 @@ class MessageService {
     async SendMessage(req, res) {
         try {
             const { recipient_display_name, subject, body, parent_id } = req.body;
+            const senderId = req.user.player_id;
+
+            if (typeof subject !== 'string' || typeof body !== 'string' || !subject.trim() || !body.trim()) {
+                return res.status(400).json({ success: false, message: 'El asunto y el mensaje son obligatorios.' });
+            }
+            if (subject.length > MAX_SUBJECT_LENGTH || body.length > MAX_BODY_LENGTH) {
+                return res.status(400).json({ success: false, message: `El asunto admite ${MAX_SUBJECT_LENGTH} caracteres y el mensaje ${MAX_BODY_LENGTH.toLocaleString('es-ES', { useGrouping: 'always' })}.` });
+            }
 
             const receiver = await PlayerModel.GetPlayerIdByDisplayName(recipient_display_name);
             if (receiver.rows.length === 0)
                 return res.status(404).json({ success: false, message: 'Destinatario no encontrado' });
+            const receiverId = receiver.rows[0].player_id;
 
-            // Si es una respuesta, heredar el thread_id del mensaje padre
+            // Si es una respuesta, heredar el thread_id del mensaje padre — solo de una
+            // conversación entre estos dos jugadores
             let thread_id = null;
             if (parent_id) {
-                const parent = await pool.query('SELECT thread_id FROM messages WHERE id = $1', [parent_id]);
-                thread_id = parent.rows[0]?.thread_id ?? null;
+                const parent = await pool.query(
+                    `SELECT thread_id FROM messages
+                     WHERE id = $1
+                       AND ((sender_id = $2 AND receiver_id = $3) OR (sender_id = $3 AND receiver_id = $2))`,
+                    [parent_id, senderId, receiverId]
+                );
+                if (parent.rows.length === 0) {
+                    return res.status(400).json({ success: false, message: 'Solo puedes responder a una conversación tuya con ese jugador.' });
+                }
+                thread_id = parent.rows[0].thread_id ?? null;
             }
 
-            await MessageModel.SendMessage(req.user.player_id, receiver.rows[0].player_id, subject, body, thread_id);
+            await MessageModel.SendMessage(senderId, receiverId, subject.trim(), body.trim(), thread_id);
 
             res.json({ success: true, message: 'Mensaje enviado' });
         } catch (error) {

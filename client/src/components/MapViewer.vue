@@ -787,11 +787,11 @@
               </div>
               <div class="msgx-field">
                 <label for="msg-subject">Asunto <span class="msgx-optional">(opcional)</span></label>
-                <input id="msg-subject" v-model="messageSubject" type="text" />
+                <input id="msg-subject" v-model="messageSubject" type="text" maxlength="120" />
               </div>
               <div class="msgx-field msgx-field-grow">
                 <label for="msg-body">Mensaje</label>
-                <textarea id="msg-body" v-model="messageBody" rows="10" required></textarea>
+                <textarea id="msg-body" v-model="messageBody" rows="10" required maxlength="5000"></textarea>
               </div>
               <button type="submit" class="msgx-btn msgx-btn-primary msgx-btn-wide" :disabled="sendingMessage">
                 {{ sendingMessage ? 'Enviando…' : 'Enviar carta' }}

@@ -93,6 +93,8 @@ const {
     TURNS_PER_MONTH,
 } = require('../config/RelationConfig.js');
 
+const MAX_PENDING_PROPOSALS = 5;
+
 class RelationService {
 
     // ── Helpers privados ──────────────────────────────────────
@@ -246,6 +248,23 @@ class RelationService {
             if (!validation.ok) {
                 await client.query('ROLLBACK');
                 return res.status(400).json({ success: false, message: validation.message });
+            }
+
+            // No repeated proposals, and a cap on how many can wait at once
+            const { rows: pendingRows } = await client.query(
+                `SELECT COUNT(*)::int AS total,
+                        COUNT(*) FILTER (WHERE to_player_id = $2 AND type_id = $3)::int AS same
+                 FROM player_relations
+                 WHERE from_player_id = $1 AND status = 'pending'`,
+                [from_player_id, to_player_id, type.id]
+            );
+            if (pendingRows[0].same > 0) {
+                await client.query('ROLLBACK');
+                return res.status(400).json({ success: false, message: 'Ya le has hecho esta propuesta y está pendiente de respuesta.' });
+            }
+            if (pendingRows[0].total >= MAX_PENDING_PROPOSALS) {
+                await client.query('ROLLBACK');
+                return res.status(400).json({ success: false, message: `Tienes ${MAX_PENDING_PROPOSALS} propuestas sin responder. Espera a que contesten o retira alguna.` });
             }
 
             const relation = await RelationModel.create(client, {
@@ -406,16 +425,20 @@ class RelationService {
                 return res.status(403).json({ success: false, message: 'No eres parte de esta relación.' });
             }
 
+            // A pending proposal can always be withdrawn or rejected, at no cost;
+            // the breakable_by_* rules and the reputation penalty are for active relations
+            const isPending = rel.status === 'pending';
+
             // Devotio: irrompible por cualquiera
-            if (!rel.breakable_by_payer && !rel.breakable_by_receiver) {
+            if (!isPending && !rel.breakable_by_payer && !rel.breakable_by_receiver) {
                 await client.query('ROLLBACK');
                 return res.status(403).json({ success: false, message: 'Esta relación no puede romperse unilateralmente. Solo termina por muerte del patrón en combate.' });
             }
-            if (isPayer && !rel.breakable_by_payer) {
+            if (!isPending && isPayer && !rel.breakable_by_payer) {
                 await client.query('ROLLBACK');
                 return res.status(403).json({ success: false, message: 'No tienes permiso para romper esta relación.' });
             }
-            if (isReceiver && !rel.breakable_by_receiver) {
+            if (!isPending && isReceiver && !rel.breakable_by_receiver) {
                 await client.query('ROLLBACK');
                 return res.status(403).json({ success: false, message: 'El receptor no puede romper esta relación unilateralmente.' });
             }
@@ -429,13 +452,15 @@ class RelationService {
                 details:         { reason },
             });
 
-            // Penalización de reputación al que rompe
-            await client.query(
-                `UPDATE players
-                 SET reputation = GREATEST(-100, reputation + $1)
-                 WHERE player_id = $2`,
-                [REPUTATION_BREAK_PENALTY, player_id]
-            );
+            // Penalización de reputación al que rompe (no al que rechaza o retira una propuesta)
+            if (!isPending) {
+                await client.query(
+                    `UPDATE players
+                     SET reputation = GREATEST(-100, reputation + $1)
+                     WHERE player_id = $2`,
+                    [REPUTATION_BREAK_PENALTY, player_id]
+                );
+            }
 
             // Notificaciones a ambas partes — diferenciar rechazo (pending) de ruptura (active)
             const otherPlayerId = isPayer ? rel.to_player_id   : rel.from_player_id;

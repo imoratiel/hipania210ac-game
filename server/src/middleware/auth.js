@@ -141,6 +141,11 @@ const authenticateToken = async (req, res, next) => {
         };
 
         if (WRITE_METHODS.has(req.method)) {
+            const { withinWriteBudget } = require('./rateLimiter');
+            if (!withinWriteBudget(req, player.player_id)) {
+                res.set('Retry-After', '60');
+                return res.status(429).json({ success: false, message: 'Demasiadas acciones seguidas. Espera un momento antes de continuar.' });
+            }
             const release = await acquirePlayerWriteLock(player.player_id);
             res.on('finish', release);
             res.on('close', release);

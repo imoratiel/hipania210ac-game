@@ -10,6 +10,11 @@
  *   AUTH           — login: 5 intentos / 60s (por IP)
  *   READ_FAST      — world-state, economy summary: 30 req / 10s (por jugador)
  *   MAP_READ       — zonas del mapa (region, armies, buildings, workers): 60 req / 10s
+ *   WRITE_ANY      — cualquier escritura autenticada: 60 req / 60s (en authenticateToken)
+ *   NAVAL          — flotas, embarques y desembarques: 20 req / 60s
+ *   MESSAGES       — enviar mensajes: 6 req / 60s
+ *   PROPOSE        — propuestas diplomáticas: 5 req / 10 min
+ *   BUG_REPORT     — informes de error: 3 req / 10 min
  *   WRITE_NORMAL   — construct, workers, economy settings: 10 req / 60s
  *   WRITE_MILITARY — recruit, move, merge, dismiss, reinforce: 8 req / 60s
  *   WRITE_CONQUER  — conquer, claim: 4 req / 60s
@@ -21,6 +26,11 @@ const LIMITS = {
     AUTH:           { max: 5,  windowMs: 60_000 },
     READ_FAST:      { max: 30, windowMs: 10_000 },
     MAP_READ:       { max: 60, windowMs: 10_000 },
+    WRITE_ANY:      { max: 60, windowMs: 60_000 },
+    NAVAL:          { max: 20, windowMs: 60_000 },
+    MESSAGES:       { max: 6,  windowMs: 60_000 },
+    PROPOSE:        { max: 5,  windowMs: 600_000 },
+    BUG_REPORT:     { max: 3,  windowMs: 600_000 },
     WRITE_NORMAL:   { max: 10, windowMs: 60_000 },
     WRITE_MILITARY: { max: 8,  windowMs: 60_000 },
     WRITE_CONQUER:  { max: 4,  windowMs: 60_000 },
@@ -95,4 +105,16 @@ function byIp(category) {
     };
 }
 
-module.exports = { byPlayer, byIp, LIMITS };
+/**
+ * Overall write budget per player, checked in authenticateToken for every write.
+ * Marking notifications or messages as read is left out (the client can send many).
+ * @returns {boolean} true if the request may go on
+ */
+const WRITE_BUDGET_EXEMPT = [/^\/api\/notifications\//, /^\/api\/messages\/\d+\/read$/];
+function withinWriteBudget(req, playerId) {
+    const path = req.originalUrl.split('?')[0];
+    if (WRITE_BUDGET_EXEMPT.some(re => re.test(path))) return true;
+    return checkLimit('WRITE_ANY', playerId);
+}
+
+module.exports = { byPlayer, byIp, withinWriteBudget, LIMITS };
