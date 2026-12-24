@@ -62,6 +62,14 @@
         <p>{{ error }}</p>
       </div>
       <div id="map" ref="mapContainer"></div>
+      <!-- Patterns used by the map's SVG layers (fill: url(#…)) -->
+      <svg class="map-svg-defs" width="0" height="0" aria-hidden="true" focusable="false">
+        <defs>
+          <pattern id="no-division-hatch" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+            <line x1="0" y1="0" x2="0" y2="7" stroke="#241c16" stroke-width="2.2" stroke-opacity="0.45" />
+          </pattern>
+        </defs>
+      </svg>
 
       <!-- H3 Search Widget (flotante sobre el mapa, esquina superior izquierda) -->
       <div class="h3-search-widget">
@@ -302,6 +310,14 @@
                 <span class="lyr-switch-desc">Dibuja el borde de cada hexágono</span>
               </span>
               <input type="checkbox" role="switch" v-model="showH3Layer" @change="toggleH3Layer" />
+              <span class="lyr-switch-track" aria-hidden="true"></span>
+            </label>
+            <label class="lyr-switch">
+              <span class="lyr-switch-text">
+                <span class="lyr-switch-name">Nombres de comarcas</span>
+                <span class="lyr-switch-desc">Rotula cada comarca con zoom medio</span>
+              </span>
+              <input type="checkbox" role="switch" v-model="showDivisionNames" @change="toggleDivisionNames" />
               <span class="lyr-switch-track" aria-hidden="true"></span>
             </label>
           </section>
@@ -1368,6 +1384,7 @@ const currentResolution = ref(7); // H3 resolution
 const terrainTypes = ref([]);
 const showH3Layer = ref(true);
 const showTerrainLayer = ref(false); // Terreno mostrado vía tile layer, no por hexágonos
+const showDivisionNames = ref(localStorage.getItem('show_division_names') !== 'false');
 const isPoliticalView = ref(true); // Vista política para resaltar territorios de jugadores (activada por defecto)
 const mouseH3Index = ref(''); // H3 index under cursor
 
@@ -2163,7 +2180,11 @@ let buildingDemolitionLayer = null;   // Layer for active building demolition co
 let hexStackerLayer = null;           // Layer for combined HexStacker markers (owner+building+troops)
 let highlightLayer = null; // Temporary highlight polygon for navigation
 let divisionHighlightLayer = null; // Gold overlay for division fief selection
-let divisionBoundaryLayer = null;  // Political division borders (GeoJSON)
+let divisionBoundaryLayer = null;
+let divisionLabelLayer = null;     // Comarca names (one divIcon per comarca)
+const NO_DIVISION_FILL_FACTOR = 0.65;          // fill of fiefs outside any comarca
+const DIVISION_LABEL_MIN_ZOOM = 9;             // names shown from this zoom…
+const DIVISION_LABEL_MAX_ZOOM = 13;            // …up to this one (closer, icons take over)  // Political division borders (GeoJSON)
 let characterMarkersLayer = null;  // Character icons on the map
 let debounceTimer = null;
 let lastLoadedBounds = null; // bounds at the time of last data fetch
@@ -2348,7 +2369,13 @@ const initMap = async () => {
 
   // Division Border Pane — above hex borders (450), below all icons (650)
   map.createPane('divisionBorderPane');
-  map.getPane('divisionBorderPane').style.zIndex = 460;
+  // Below the realm outline (borderPane, 450): where a comarca edge is also the realm's
+  // edge, the thicker realm outline covers it, so the double line marks inner limits only
+  map.getPane('divisionBorderPane').style.zIndex = 445;
+  // Comarca names: above the borders, never catching clicks
+  map.createPane('divisionLabelPane');
+  map.getPane('divisionLabelPane').style.zIndex = 470;
+  map.getPane('divisionLabelPane').style.pointerEvents = 'none';
   map.getPane('divisionBorderPane').style.pointerEvents = 'auto';
 
   // Inicializar visualizador de rutas (crea su propio pane routePane z-600)
@@ -2387,6 +2414,7 @@ const initMap = async () => {
   hexStackerLayer = L.layerGroup().addTo(map);
   divisionHighlightLayer = L.layerGroup().addTo(map);
   divisionBoundaryLayer = L.layerGroup().addTo(map);
+  divisionLabelLayer = L.layerGroup().addTo(map);
 
   // Character pane — above armies (680) so the icon is always visible
   map.createPane('characterPane');
@@ -2507,6 +2535,7 @@ const handleMapMove = () => {
 const handleZoomChange = () => {
   const previousZoom = currentZoom.value;
   currentZoom.value = map.getZoom();
+  updateDivisionLabelVisibility();
 
   // Verificar si cruzamos el umbral de visualización de asentamientos
   const wasShowingSettlements = previousZoom >= MIN_ZOOM_SETTLEMENTS;
@@ -4221,7 +4250,9 @@ const renderHexagons = (hexagons) => {
         isHighRes
       });
 
-      const { fillColor, fillOpacity, borderColor, borderWeight, borderOpacity } = styles;
+      const { fillColor, borderColor, borderWeight, borderOpacity } = styles;
+      // Fiefs outside any comarca are lighter, with a hatch on top (renderTerritoryOutlines)
+      const fillOpacity = hex.no_division ? styles.fillOpacity * NO_DIVISION_FILL_FACTOR : styles.fillOpacity;
       const isCapital = hex.is_capital === true;
 
       // Apply user's opacity slider on top of semantic opacity
@@ -4362,10 +4393,27 @@ const renderHexagons = (hexagons) => {
  */
 const renderTerritoryOutlines = (hexagons) => {
   const cellsByOwner = new Map();
+  const noDivisionByOwner = new Map();
   for (const hex of hexagons) {
     if (!hex.player_id) continue;
     if (!cellsByOwner.has(hex.player_id)) cellsByOwner.set(hex.player_id, []);
     cellsByOwner.get(hex.player_id).push(hex.h3_index);
+    if (hex.no_division) {
+      if (!noDivisionByOwner.has(hex.player_id)) noDivisionByOwner.set(hex.player_id, []);
+      noDivisionByOwner.get(hex.player_id).push(hex.h3_index);
+    }
+  }
+  // Fiefs outside any comarca: one hatched shape per owner, above the cell fills.
+  // Non-interactive, so clicks still reach the cells below.
+  for (const [ownerId, cells] of noDivisionByOwner) {
+    try {
+      L.polygon(cellsToMultiPolygon(cells, false), {
+        pane: 'territoryPane', stroke: false, fill: true,
+        fillColor: 'url(#no-division-hatch)', fillOpacity: 1, interactive: false,
+      }).addTo(hexagonLayer);
+    } catch (err) {
+      console.error(`Error drawing fiefs without comarca for player ${ownerId}:`, err);
+    }
   }
   for (const [ownerId, cells] of cellsByOwner) {
     try {
@@ -4632,7 +4680,16 @@ const fetchDivisionBoundaries = async () => {
   try {
     const fc = await mapApi.getDivisionBoundaries();
     divisionBoundaryLayer.clearLayers();
+    divisionLabelLayer?.clearLayers();
     if (!fc || !fc.features || fc.features.length === 0) return;
+    renderDivisionLabels(fc);
+
+    // Under-stroke of the double line (dark, wide); the light filet goes on top below
+    L.geoJSON(fc, {
+      pane: 'divisionBorderPane',
+      interactive: false,
+      style: () => ({ color: '#241c16', weight: 5.5, opacity: 0.6, fill: false, lineJoin: 'round', lineCap: 'round' }),
+    }).addTo(divisionBoundaryLayer);
 
     // Fill layer — non-interactive so clicks pass through to the hexagons below
     L.geoJSON(fc, {
@@ -4648,12 +4705,11 @@ const fetchDivisionBoundaries = async () => {
     // Border layer — interactive only on the stroke line, no fill area to block clicks
     L.geoJSON(fc, {
       pane: 'divisionBorderPane',
-      // Señorío: dashed bronze line, inside the realm outline
+      // Comarca: light filet over the dark under-stroke (solid double line)
       style: () => ({
-        color: '#d9a75a',
-        weight: 2,
-        opacity: 0.95,
-        dashArray: '8 6',
+        color: '#f3e6c2',
+        weight: 1.8,
+        opacity: 1,
         fill: false,
         lineJoin: 'round',
         lineCap: 'round',
@@ -4685,6 +4741,135 @@ const fetchDivisionBoundaries = async () => {
   } catch (err) {
     console.error('[Fronteras] Error al cargar fronteras de divisiones:', err);
   }
+};
+
+/**
+ * Signed distance from a point to a polygon with holes: positive inside, negative outside.
+ * Coordinates are already projected to a locally isotropic plane.
+ */
+const pointToPolygonDistance = (x, y, rings) => {
+  let inside = false;
+  let minSq = Infinity;
+  for (const ring of rings) {
+    for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+      const [ax, ay] = ring[i];
+      const [bx, by] = ring[j];
+      if ((ay > y) !== (by > y) && x < ((bx - ax) * (y - ay)) / (by - ay) + ax) inside = !inside;
+      let px = bx, py = by, dx = ax - bx, dy = ay - by;
+      if (dx !== 0 || dy !== 0) {
+        const t = ((x - bx) * dx + (y - by) * dy) / (dx * dx + dy * dy);
+        if (t > 1) { px = ax; py = ay; } else if (t > 0) { px += dx * t; py += dy * t; }
+      }
+      const ex = x - px, ey = y - py;
+      minSq = Math.min(minSq, ex * ex + ey * ey);
+    }
+  }
+  return (inside ? 1 : -1) * Math.sqrt(minSq);
+};
+
+/**
+ * Pole of inaccessibility (polylabel): the interior point farthest from every edge,
+ * holes included, so a ring-shaped comarca gets its name on its own land, not in the hole.
+ * @returns {{ x: number, y: number, d: number } | null}
+ */
+const polygonPoleOfInaccessibility = (rings) => {
+  const outer = rings[0];
+  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+  for (const [x, y] of outer) {
+    if (x < minX) minX = x; if (y < minY) minY = y;
+    if (x > maxX) maxX = x; if (y > maxY) maxY = y;
+  }
+  const size = Math.min(maxX - minX, maxY - minY);
+  if (!(size > 0)) return { x: outer[0][0], y: outer[0][1], d: 0 };
+  const precision = size / 200;
+  const makeCell = (x, y, h) => {
+    const d = pointToPolygonDistance(x, y, rings);
+    return { x, y, h, d, max: d + h * Math.SQRT2 };
+  };
+  const queue = [];
+  let h = size / 2;
+  for (let x = minX; x < maxX; x += size) {
+    for (let y = minY; y < maxY; y += size) queue.push(makeCell(x + h, y + h, h));
+  }
+  let best = makeCell((minX + maxX) / 2, (minY + maxY) / 2, 0);
+  for (const c of queue) if (c.d > best.d) best = c;
+  let guard = 0;
+  while (queue.length && guard++ < 20000) {
+    // Small polygons: a sorted pop is cheap enough and avoids a heap implementation
+    let idx = 0;
+    for (let i = 1; i < queue.length; i++) if (queue[i].max > queue[idx].max) idx = i;
+    const cell = queue[idx];
+    queue[idx] = queue[queue.length - 1];
+    queue.pop();
+    if (cell.d > best.d) best = cell;
+    if (cell.max - best.d <= precision) continue;
+    h = cell.h / 2;
+    queue.push(
+      makeCell(cell.x - h, cell.y - h, h), makeCell(cell.x + h, cell.y - h, h),
+      makeCell(cell.x - h, cell.y + h, h), makeCell(cell.x + h, cell.y + h, h)
+    );
+  }
+  return best;
+};
+
+/**
+ * Point to write a comarca's name: the pole of inaccessibility of whichever of its polygons
+ * leaves the most room around the label.
+ * @param {object} geometry - GeoJSON Polygon or MultiPolygon ([lng, lat] coordinates)
+ * @returns {[number, number] | null} [lat, lng]
+ */
+const divisionLabelPoint = (geometry) => {
+  const polygons = geometry?.type === 'Polygon' ? [geometry.coordinates]
+    : geometry?.type === 'MultiPolygon' ? geometry.coordinates : [];
+  let best = null;
+  for (const poly of polygons) {
+    const outer = poly[0];
+    if (!outer || outer.length < 4) continue;
+    // Shrink longitude by cos(lat) so distances are comparable in both axes
+    const k = Math.cos((outer[0][1] * Math.PI) / 180);
+    const rings = poly.map(ring => ring.map(([lng, lat]) => [lng * k, lat]));
+    const pole = polygonPoleOfInaccessibility(rings);
+    if (pole && (!best || pole.d > best.d)) best = { d: pole.d, lat: pole.y, lng: pole.x / k };
+  }
+  return best ? [best.lat, best.lng] : null;
+};
+
+/** One name per comarca; own comarcas stand out, other lords' are smaller and fainter */
+const renderDivisionLabels = (fc) => {
+  if (!divisionLabelLayer) return;
+  divisionLabelLayer.clearLayers();
+  for (const feature of fc.features) {
+    const point = divisionLabelPoint(feature.geometry);
+    const name = feature.properties?.name;
+    if (!point || !name) continue;
+    const own = feature.properties.player_id == playerId.value;
+    L.marker(point, {
+      pane: 'divisionLabelPane',
+      interactive: false,
+      keyboard: false,
+      icon: L.divIcon({
+        className: 'division-label-icon',
+        html: `<span class="division-label${own ? ' division-label--own' : ''}">${escapeHtml(name)}</span>`,
+        iconSize: null,
+      }),
+    }).addTo(divisionLabelLayer);
+  }
+  updateDivisionLabelVisibility();
+};
+
+/** Names only at medium zoom, and only if the player has them on */
+const updateDivisionLabelVisibility = () => {
+  if (!map) return;
+  const pane = map.getPane('divisionLabelPane');
+  if (!pane) return;
+  const zoom = map.getZoom();
+  const visible = showDivisionNames.value && zoom >= DIVISION_LABEL_MIN_ZOOM && zoom <= DIVISION_LABEL_MAX_ZOOM;
+  pane.style.display = visible ? '' : 'none';
+};
+
+const toggleDivisionNames = () => {
+  localStorage.setItem('show_division_names', String(showDivisionNames.value));
+  updateDivisionLabelVisibility();
 };
 
 /**

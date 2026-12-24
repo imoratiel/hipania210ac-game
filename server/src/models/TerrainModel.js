@@ -3,10 +3,14 @@ const pool = require('../../db.js');
 class TerrainModel {    
     async GetRegion(h3CellsArray) {
         const query = `
-            SELECT h3_index, terrain_type_id, terrain_color, has_road, is_capital,
-                   player_id, player_color, location_name, settlement_type, coord_x, coord_y
-            FROM v_map_display
-            WHERE h3_index = ANY($1::text[])
+            SELECT v.h3_index, v.terrain_type_id, v.terrain_color, v.has_road, v.is_capital,
+                   v.player_id, v.player_color, v.location_name, v.settlement_type, v.coord_x, v.coord_y,
+                   -- In a comarca of its own owner (a fief kept from another lord's comarca does not count)
+                   (pd.id IS NOT NULL) AS in_division
+            FROM v_map_display v
+            LEFT JOIN territory_details td ON td.h3_index = v.h3_index
+            LEFT JOIN political_divisions pd ON pd.id = td.division_id AND pd.player_id = v.player_id
+            WHERE v.h3_index = ANY($1::text[])
         `;
         const result = await pool.query(query, [h3CellsArray]);
         return result;

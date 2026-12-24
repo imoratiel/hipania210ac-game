@@ -88,6 +88,7 @@ class TerrainService {
                 if (row.player_id)               hex.player_id       = row.player_id;
                 if (row.player_color)            hex.player_color    = row.player_color;
                 if (row.is_capital)              hex.is_capital      = true;
+                if (row.player_id && !row.in_division) hex.no_division = true;
                 if (row.location_name)           hex.location_name   = row.location_name;
                 if (row.settlement_type)         hex.settlement_type = row.settlement_type;
                 if (row.terrain_type_id === 15)  hex.is_bridge       = true;

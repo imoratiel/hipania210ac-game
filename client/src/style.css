@@ -761,6 +761,38 @@ button {
   color: #a08060;
 }
 
+/* Comarca names (divIcon in divisionLabelPane); the icon box is centred on the point */
+.division-label-icon {
+  background: none;
+  border: none;
+}
+.division-label {
+  display: block;
+  transform: translate(-50%, -50%);
+  white-space: nowrap;
+  font-family: 'Cinzel', serif;
+  font-weight: 600;
+  font-size: 12px;
+  letter-spacing: 0.12em;
+  color: rgba(243, 230, 194, 0.78);
+  /* Dark halo so the name reads over any terrain */
+  text-shadow: 0 0 3px #241c16, 0 0 3px #241c16, 0 0 6px rgba(36, 28, 22, 0.8);
+  pointer-events: none;
+  user-select: none;
+}
+.division-label--own {
+  font-size: 15px;
+  color: #f3e6c2;
+}
+
+/* Holds the map's SVG patterns: takes no space */
+.map-svg-defs {
+  position: absolute;
+  width: 0;
+  height: 0;
+  overflow: hidden;
+}
+
 .btn-fueros {
   background: linear-gradient(135deg, #3a2a0a 0%, #8a6020 100%) !important;
   color: #e9dcc4 !important;
