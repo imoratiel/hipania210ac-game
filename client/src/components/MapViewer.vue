@@ -1329,7 +1329,7 @@ import 'leaflet/dist/leaflet.css';
 import { getHexagonStyles, getTerritoryOutlineStyle } from '@/utils/mapStyles.js';
 import { iconSvg } from '@/utils/icons.js';
 const uiIcon = iconSvg;
-import { generateCellPopupContent, generateArmyPopup, generateWorkerPopup, escapeHtml, jsArg } from '@/utils/PopupGenerator.js';
+import { generateCellPopupContent, generateArmyPopup, generateWorkerPopup, escapeHtml, popupAction, installPopupActions } from '@/utils/PopupGenerator.js';
 import { quoteBuy, quoteSell } from '@/utils/marketPricing.js';
 import MapInteractionController from '@/utils/MapInteractionController.js';
 import RouteVisualizer from '@/utils/RouteVisualizer.js';
@@ -5859,9 +5859,9 @@ const _generateCharacterItemHTML = (char, totalItems, globalIndex) => {
 
   // Nav bar
   html += `<div style="display:flex;align-items:center;justify-content:space-between;padding:5px 10px;background:rgba(0,0,0,0.45);border-bottom:1px solid #2d2d4a;margin-bottom:4px;">`;
-  html += `<button onclick="event.stopPropagation();window.armyPopupNavigate(-1)" ${prevDis ? 'disabled' : ''} style="${prevDis ? btnDisStyle : btnStyle}">◀</button>`;
+  html += `<button ${popupAction('armyPopupNavigate', [-1], true)} ${prevDis ? 'disabled' : ''} style="${prevDis ? btnDisStyle : btnStyle}">◀</button>`;
   html += `<span style="font-family:'Alegreya Sans', 'Segoe UI', sans-serif;font-size:0.72rem;color:#8a7e6c;letter-spacing:1.5px;text-transform:uppercase;">${icon} ${role} · ${globalIndex + 1}/${totalItems}</span>`;
-  html += `<button onclick="event.stopPropagation();window.armyPopupNavigate(1)" ${nextDis ? 'disabled' : ''} style="${nextDis ? btnDisStyle : btnStyle}">▶</button>`;
+  html += `<button ${popupAction('armyPopupNavigate', [1], true)} ${nextDis ? 'disabled' : ''} style="${nextDis ? btnDisStyle : btnStyle}">▶</button>`;
   html += `</div>`;
 
   // Character card
@@ -5926,9 +5926,9 @@ const _generateFleetItemHTML = (fleet, totalItems, globalIndex) => {
 
   // Nav bar
   html += `<div style="display:flex;align-items:center;justify-content:space-between;padding:5px 10px;background:rgba(0,0,0,0.45);border-bottom:1px solid #2d2d4a;margin-bottom:4px;">`;
-  html += `<button onclick="event.stopPropagation();window.armyPopupNavigate(-1)" ${prevDis ? 'disabled' : ''} style="${prevDis ? btnDisStyle : btnStyle}">◀</button>`;
+  html += `<button ${popupAction('armyPopupNavigate', [-1], true)} ${prevDis ? 'disabled' : ''} style="${prevDis ? btnDisStyle : btnStyle}">◀</button>`;
   html += `<span style="font-family:'Alegreya Sans', 'Segoe UI', sans-serif;font-size:0.72rem;color:#8a7e6c;letter-spacing:1.5px;text-transform:uppercase;">⛵ Flota · ${globalIndex + 1}/${totalItems}</span>`;
-  html += `<button onclick="event.stopPropagation();window.armyPopupNavigate(1)" ${nextDis ? 'disabled' : ''} style="${nextDis ? btnDisStyle : btnStyle}">▶</button>`;
+  html += `<button ${popupAction('armyPopupNavigate', [1], true)} ${nextDis ? 'disabled' : ''} style="${nextDis ? btnDisStyle : btnStyle}">▶</button>`;
   html += `</div>`;
 
   // Fleet card
@@ -5996,7 +5996,7 @@ const attachFleetListeners = (fleet) => {
           if (a.char_count  > 0) parts.push(`👑 ${a.char_count}`);
           const label = escapeHtml(parts.length ? `${a.name} (${parts.join(' ')})` : a.name);
           return `<div style="${rowStyle}"><span style="font-size:12px;">${label}</span>
-            <button onclick="window.doFleetEmbark(${fid},${a.army_id},${jsArg(a.name)},this)" style="${btnGreen}">Embarcar</button></div>`;
+            <button ${popupAction('doFleetEmbark', [fid, a.army_id, a.name])} style="${btnGreen}">Embarcar</button></div>`;
         }).join('');
       }
 
@@ -6004,7 +6004,7 @@ const attachFleetListeners = (fleet) => {
         html += `<div style="font-size:10px;color:#9b8f7d;margin:4px 0 2px;">👑 Personajes sueltos</div>`;
         html += chars.map(c =>
           `<div style="${rowStyle}"><span style="font-size:12px;">👑 ${escapeHtml(c.name)}</span>
-            <button onclick="window.doFleetEmbarkChar(${fid},${c.id},${jsArg(c.name)},this)" style="${btnGreen}">Embarcar</button></div>`
+            <button ${popupAction('doFleetEmbarkChar', [fid, c.id, c.name])} style="${btnGreen}">Embarcar</button></div>`
         ).join('');
       }
 
@@ -6012,7 +6012,7 @@ const attachFleetListeners = (fleet) => {
         html += `<div style="font-size:10px;color:#9b8f7d;margin:4px 0 2px;">⛏️ Constructores (${workers.length})</div>`;
         html += workers.map(w =>
           `<div style="${rowStyle}"><span style="font-size:12px;">⛏️ Constructor #${w.id}</span>
-            <button onclick="window.doFleetEmbarkWorker(${fid},${w.id},this)" style="${btnGreen}">Embarcar</button></div>`
+            <button ${popupAction('doFleetEmbarkWorker', [fid, w.id])} style="${btnGreen}">Embarcar</button></div>`
         ).join('');
       }
 
@@ -6038,7 +6038,7 @@ const attachFleetListeners = (fleet) => {
         html += `<div style="font-size:10px;color:#9b8f7d;margin:4px 0 2px;">⚔️ Ejércitos</div>`;
         html += armies.map(a => `<div style="${rowStyle}">
           <span>⚔️ ${escapeHtml(a.name)} (${a.troop_count})</span>
-          <button onclick="window.doFleetDisembark(${a.army_id},${jsArg(a.name)},${fid},this)" style="${btnRed}">Desembarcar</button>
+          <button ${popupAction('doFleetDisembark', [a.army_id, a.name, fid])} style="${btnRed}">Desembarcar</button>
         </div>`).join('');
       }
 
@@ -6046,7 +6046,7 @@ const attachFleetListeners = (fleet) => {
         html += `<div style="font-size:10px;color:#9b8f7d;margin:4px 0 2px;">👑 Personajes</div>`;
         html += chars.map(c => `<div style="${rowStyle}">
           <span>👑 ${escapeHtml(c.name)}</span>
-          <button onclick="window.doFleetDisembarkChar(${c.id},${jsArg(c.name)},${fid},this)" style="${btnRed}">Desembarcar</button>
+          <button ${popupAction('doFleetDisembarkChar', [c.id, c.name, fid])} style="${btnRed}">Desembarcar</button>
         </div>`).join('');
       }
 
@@ -6054,7 +6054,7 @@ const attachFleetListeners = (fleet) => {
         html += `<div style="font-size:10px;color:#9b8f7d;margin:4px 0 2px;">⛏️ Constructores</div>`;
         html += workers.map(w => `<div style="${rowStyle}">
           <span>⛏️ ${escapeHtml(w.type_name)} #${w.id}</span>
-          <button onclick="window.doFleetDisembarkWorker(${w.id},${fid},this)" style="${btnRed}">Desembarcar</button>
+          <button ${popupAction('doFleetDisembarkWorker', [w.id, fid])} style="${btnRed}">Desembarcar</button>
         </div>`).join('');
       }
 
@@ -7488,7 +7488,7 @@ const setupMapInteractionController = () => {
           if (panel) {
             const btnStyle = 'margin:2px;padding:3px 8px;border:none;border-radius:3px;background:#7c2d12;color:#fff;font-size:11px;cursor:pointer;';
             panel.innerHTML = `<div style="font-size:11px;color:#d1d5db;margin-bottom:4px;">⚓ Elige celda de desembarco:</div>` +
-              hexes.map(hx => `<button onclick="window.doFleetDisembarkAt(${armyId},${jsArg(armyName)},${jsArg(hx.h3_index)},${jsArg(hx.terrain_name)},this)"
+              hexes.map(hx => `<button ${popupAction('doFleetDisembarkAt', [armyId, armyName, hx.h3_index, hx.terrain_name])}
                 style="${btnStyle}">🏖️ ${escapeHtml(hx.terrain_name)} <span style="font-size:9px;opacity:0.6;">${escapeHtml(hx.h3_index.slice(0,8))}…</span></button>`
               ).join('');
           } else {
@@ -7535,7 +7535,7 @@ const setupMapInteractionController = () => {
           const btnRed = 'padding:2px 8px;border:none;border-radius:3px;background:#7c2d12;color:#fff;font-size:11px;cursor:pointer;margin:2px;';
           panel.innerHTML = `<div style="font-size:11px;color:#9b8f7d;margin-bottom:4px;">Elige dónde desembarcar a ${escapeHtml(charName)}:</div>` +
             landing.landing_hexes.map(hx =>
-              `<button onclick="window.doFleetDisembarkCharAt(${charId},${jsArg(charName)},${fleetId},${jsArg(hx.h3_index)},${jsArg(hx.terrain_name)},this)" style="${btnRed}">${escapeHtml(hx.terrain_name)}</button>`
+              `<button ${popupAction('doFleetDisembarkCharAt', [charId, charName, fleetId, hx.h3_index, hx.terrain_name])} style="${btnRed}">${escapeHtml(hx.terrain_name)}</button>`
             ).join('');
         }
         if (btn) btn.disabled = false;
@@ -7582,7 +7582,7 @@ const setupMapInteractionController = () => {
           const btnRed = 'padding:2px 8px;border:none;border-radius:3px;background:#7c2d12;color:#fff;font-size:11px;cursor:pointer;margin:2px;';
           panel.innerHTML = `<div style="font-size:11px;color:#9b8f7d;margin-bottom:4px;">Elige dónde desembarcar el constructor:</div>` +
             landing.landing_hexes.map(hx =>
-              `<button onclick="window.doFleetDisembarkWorkerAt(${workerId},${fleetId},${jsArg(hx.h3_index)},${jsArg(hx.terrain_name)},this)" style="${btnRed}">${escapeHtml(hx.terrain_name)}</button>`
+              `<button ${popupAction('doFleetDisembarkWorkerAt', [workerId, fleetId, hx.h3_index, hx.terrain_name])} style="${btnRed}">${escapeHtml(hx.terrain_name)}</button>`
             ).join('');
         }
         if (btn) btn.disabled = false;
@@ -7854,6 +7854,7 @@ const handleKeyDown = (event) => {
 
 // Lifecycle hooks
 onMounted(() => {
+  installPopupActions();
   if (!localStorage.getItem('staging_notice_seen')) {
     showStagingNotice.value = true;
     localStorage.setItem('staging_notice_seen', '1');

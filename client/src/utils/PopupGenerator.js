@@ -13,9 +13,40 @@ export function escapeHtml(value) {
     .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 }
 
-/** A string as a JS literal inside an inline handler attribute: onclick="fn(${jsArg(name)})" */
-export function jsArg(value) {
-  return escapeHtml(JSON.stringify(String(value ?? '')));
+// Popup buttons are plain HTML strings, so they cannot bind listeners themselves, and the
+// Content-Security-Policy forbids inline onclick. A button names its action instead
+// (data-act + JSON data-args), and one document listener calls it with the button as the
+// last argument. Only the actions listed here can be called.
+const POPUP_ACTIONS = new Set([
+  'closeLeafletPopup', 'armyPopupNavigate',
+  'doFleetEmbark', 'doFleetEmbarkChar', 'doFleetEmbarkWorker',
+  'doFleetDisembark', 'doFleetDisembarkAt',
+  'doFleetDisembarkChar', 'doFleetDisembarkCharAt',
+  'doFleetDisembarkWorker', 'doFleetDisembarkWorkerAt',
+]);
+
+/** Attributes that make a button run window[action](...args, button) when clicked. */
+export function popupAction(action, args = [], stopPropagation = false) {
+  return `data-act="${action}" data-args="${escapeHtml(JSON.stringify(args))}"${stopPropagation ? ' data-stop="1"' : ''}`;
+}
+
+let popupActionsInstalled = false;
+export function installPopupActions() {
+  if (popupActionsInstalled) return;
+  popupActionsInstalled = true;
+  // Capture phase, so data-stop keeps the click from reaching the popup's own handlers,
+  // as the old inline event.stopPropagation() did.
+  document.addEventListener('click', (event) => {
+    const button = event.target instanceof Element ? event.target.closest('[data-act]') : null;
+    if (!button || !POPUP_ACTIONS.has(button.dataset.act)) return;
+    const handler = window[button.dataset.act];
+    if (typeof handler !== 'function') return;
+    let args;
+    try { args = JSON.parse(button.dataset.args || '[]'); } catch { return; }
+    if (!Array.isArray(args)) return;
+    if (button.dataset.stop) event.stopPropagation();
+    handler(...args, button);
+  }, true);
 }
 
 const fmt = (n) => Number(n || 0).toLocaleString('es-ES', { useGrouping: 'always' });
@@ -212,7 +243,7 @@ export function generateCellPopupContent(cell, config) {
   }
   if (danger) html += `<div class="cip-actions cip-actions--danger">${danger}</div>`;
 
-  html += '<button type="button" class="cip-close" onclick="window.closeLeafletPopup()">Cerrar</button>';
+  html += '<button type="button" class="cip-close" data-act="closeLeafletPopup">Cerrar</button>';
   html += '</div>';
   return html;
 }
@@ -302,9 +333,9 @@ export function generateArmyPopup(armyData, config) {
     const prevDis = navIndex === 0;
     const nextDis = navIndex === navTotal - 1;
     popupContent += `<div style="display:flex;align-items:center;justify-content:space-between;padding:6px 10px;background:rgba(0,0,0,0.35);border-bottom:1px solid rgba(255,255,255,0.08);margin-bottom:6px;gap:8px;">`;
-    popupContent += `<button onclick="event.stopPropagation();window.armyPopupNavigate(-1)" ${prevDis ? 'disabled' : ''} style="${prevDis ? btnDisStyle : btnStyle}">◀</button>`;
+    popupContent += `<button ${popupAction('armyPopupNavigate', [-1], true)} ${prevDis ? 'disabled' : ''} style="${prevDis ? btnDisStyle : btnStyle}">◀</button>`;
     popupContent += `<span style="font-family:'Alegreya Sans', 'Segoe UI', sans-serif;font-size:0.7rem;color:#94a3b8;letter-spacing:0.08em;text-transform:uppercase;flex:1;text-align:center;">${navIndex + 1} <span style="color:#475569;">de</span> ${navTotal}</span>`;
-    popupContent += `<button onclick="event.stopPropagation();window.armyPopupNavigate(1)" ${nextDis ? 'disabled' : ''} style="${nextDis ? btnDisStyle : btnStyle}">▶</button>`;
+    popupContent += `<button ${popupAction('armyPopupNavigate', [1], true)} ${nextDis ? 'disabled' : ''} style="${nextDis ? btnDisStyle : btnStyle}">▶</button>`;
     popupContent += `</div>`;
   }
 
@@ -536,7 +567,7 @@ export function generateArmyPopup(armyData, config) {
     popupContent += '<p class="army-empty">⚠️ No se encontraron ejércitos en esta ubicación</p>';
   }
 
-  popupContent += `<button class="btn-popup btn-close-popup" onclick="window.closeLeafletPopup()" style="margin:6px 10px 4px;">✖ Cerrar</button>`;
+  popupContent += `<button class="btn-popup btn-close-popup" data-act="closeLeafletPopup" style="margin:6px 10px 4px;">✖ Cerrar</button>`;
 
   popupContent += '</div>';
 
