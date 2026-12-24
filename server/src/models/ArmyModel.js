@@ -1,4 +1,5 @@
 const db = require('../../db.js'); // Tu conexión a DB
+const { publicError } = require('../utils/publicError');
 const { CHARACTERS: { COMBAT_BUFF_BASE, COMBAT_BUFF_PER_LEVEL } } = require('../config/constants');
 
 class ArmyModel {
@@ -594,12 +595,12 @@ class ArmyModel {
     async TransferTroops(client, fromArmyId, toArmyId, unitTypeId, quantity) {
         quantity = Number(quantity);
         if (!Number.isSafeInteger(quantity) || quantity <= 0) {
-            throw new Error('Cantidad de tropas no válida');
+            throw publicError('Cantidad de tropas no válida');
         }
         // Get source troop row
         const src = await this.GetTroopGroup(client, fromArmyId, unitTypeId);
         if (!src || parseInt(src.quantity) < quantity) {
-            throw new Error(`Tropas insuficientes para transferir (tipo ${unitTypeId})`);
+            throw publicError('No hay tropas suficientes de ese tipo para transferir');
         }
 
         const srcExp     = parseFloat(src.experience);

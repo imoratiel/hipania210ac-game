@@ -117,7 +117,7 @@ export function generateCellPopupContent(cell, config) {
         <span class="cip-meter-val">${pct}</span>
       </div>`;
     }
-  } else if (cell.territory && cell.player_id) {
+  } else if (cell.player_id && !isOwn) {
     html += '<p class="cip-note">Para ver su población y reservas necesitas espiar este territorio.</p>';
   }
 
@@ -351,10 +351,15 @@ export function generateArmyPopup(armyData, config) {
             </svg>
           </span>`;
           popupContent += `<button id="char-army-btn-${army.army_id}" data-char-id="${escapeHtml(c.id)}" class="popup-char-link" style="flex:1;text-align:left;" title="Ver ficha del personaje">${escapeHtml(c.full_title || c.name)}</button>`;
-          popupContent += `<span class="troop-quantity" style="color:#b8863b;font-size:0.72rem;" title="Bono de combate al ejército">⚔️+${c.combat_buff_pct}%</span>`;
-          popupContent += `<div class="guard-bar-mini" title="Guardia ${c.personal_guard}/25">
+          // Bonus and guard only for own commanders (the server hides them for enemies)
+          if (c.combat_buff_pct != null) {
+            popupContent += `<span class="troop-quantity" style="color:#b8863b;font-size:0.72rem;" title="Bono de combate al ejército">⚔️+${c.combat_buff_pct}%</span>`;
+          }
+          if (c.personal_guard != null) {
+            popupContent += `<div class="guard-bar-mini" title="Guardia ${c.personal_guard}/25">
             <div style="width:${guardFill}%;background:${guardColor};height:100%;border-radius:2px;"></div>
           </div>`;
+          }
           popupContent += `</div>`;
         }
 

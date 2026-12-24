@@ -343,7 +343,8 @@ class CharacterModel {
                AND army_id IS NULL
                AND is_captive = FALSE
                AND transported_by IS NULL
-               AND h3_index IS NOT NULL`,
+               AND h3_index IS NOT NULL
+               AND health > 0`,
             [playerId]
         );
         return r.rows.map(row => row.h3_index);

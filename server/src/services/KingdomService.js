@@ -1,4 +1,5 @@
 const { Logger, logGameEvent } = require('../utils/logger');
+const { publicError, isPublic, publicMessage } = require('../utils/publicError');
 const { initializePlayer } = require('../logic/playerInit.js');
 const { isProfane } = require('../utils/profanityFilter.js');
 const KingdomModel = require('../models/KingdomModel.js');
@@ -62,7 +63,7 @@ class KingdomService {
         } catch (error) {
             await client.query('ROLLBACK');
             Logger.error(error, { endpoint: '/territory/explore', method: 'POST', userId: req.user?.player_id, payload: req.body });
-            res.status(500).json({ success: false, error: error.message });
+            res.status(500).json({ success: false, message: 'Error al explorar el territorio' });
         } finally {
             client.release();
         }
@@ -558,7 +559,7 @@ class KingdomService {
             res.json({ success: true, capital_h3: result.capitalHex, bonus_hexes: result.allHexes });
         } catch (error) {
             Logger.error(error, { endpoint: '/game/initialize', method: 'POST', userId: player_id });
-            res.status(500).json({ success: false, message: 'Error al inicializar jugador: ' + error.message });
+            res.status(isPublic(error) ? 409 : 500).json({ success: false, message: publicMessage(error, 'Error al inicializar el jugador') });
         }
     }
 }

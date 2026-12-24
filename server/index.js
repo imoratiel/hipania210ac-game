@@ -104,7 +104,7 @@ app.get('/tiles/meta', (req, res) => {
     res.json({ minZoom: zooms[0], maxZoom: zooms[zooms.length - 1], format });
   } catch (err) {
     Logger.error(err, { endpoint: '/tiles/meta', method: 'GET' });
-    res.status(500).json({ minZoom: null, maxZoom: null, error: err.message });
+    res.status(500).json({ minZoom: null, maxZoom: null });
   }
 });
 

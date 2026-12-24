@@ -98,7 +98,7 @@ class TerrainService {
             res.json(hexagons);
         } catch (error) {
             console.error('❌ Error fetching map data:', error);
-            res.status(500).json({ error: 'Failed to fetch map data', message: error.message });
+            res.status(500).json({ error: 'Error al cargar el mapa' });
         }
     }
     async GetTerrainTypes(req,res){
@@ -116,7 +116,7 @@ class TerrainService {
             cache.set(CACHE_KEY, terrainTypes, 0);
             res.json(terrainTypes);
         } catch (error) {
-            res.status(500).json({ error: 'Failed to fetch terrain types', message: error.message });
+            res.status(500).json({ error: 'Error al cargar los tipos de terreno' });
         }
     }
     async GetBuildingsInBounds(req, res) {
@@ -131,7 +131,7 @@ class TerrainService {
             res.json({ success: true, buildings: result.rows });
         } catch (error) {
             Logger.error(error, { endpoint: '/map/buildings', method: 'GET' });
-            res.status(500).json({ success: false, message: error.message });
+            res.status(500).json({ success: false, message: 'Error interno del servidor' });
         }
     }
     async GetCellDetails(req, res) {
@@ -273,7 +273,7 @@ class TerrainService {
                     turns_left:       cell.fief_building_constructing ? cell.fief_building_turns_left : null,
                     conservation:     cell.fief_building_conservation ?? 100,
                     construction_time_turns: cell.fief_building_construction_time ?? 0,
-                    upgrade: (!cell.fief_building_constructing && cell.upgrade_building_id) ? {
+                    upgrade: (isOwnFief && !cell.fief_building_constructing && cell.upgrade_building_id) ? {
                         id:        cell.upgrade_building_id,
                         name:      cell.upgrade_building_name,
                         gold_cost: cell.upgrade_gold_cost,
@@ -296,7 +296,9 @@ class TerrainService {
                 can_demolish_building,
                 rebellion,
                 comarca_potential,
-                territory: cell.population ? {
+                // Population, stores and improvements of a fief are its owner's secret
+                // (other players learn them by spying)
+                territory: (isOwnFief && cell.population) ? {
                     population: cell.population,
                     happiness: cell.division_id
                         ? Math.min(100, Math.floor((cell.happiness || 0) * 1.10))
@@ -316,7 +318,7 @@ class TerrainService {
             });
         } catch (error) {
             Logger.error(error, { endpoint: '/map/cell-details', h3_index: req.params?.h3_index });
-            res.status(500).json({ error: 'Error al obtener detalles de celda', message: error.message });
+            res.status(500).json({ error: 'Error al obtener detalles de celda' });
         }
     }
 
@@ -476,7 +478,7 @@ class TerrainService {
             res.json({ success: true, demolitions: result.rows });
         } catch (error) {
             Logger.error(error, { endpoint: '/map/building-demolitions' });
-            res.status(500).json({ success: false, message: error.message });
+            res.status(500).json({ success: false, message: 'Error interno del servidor' });
         }
     }
 
