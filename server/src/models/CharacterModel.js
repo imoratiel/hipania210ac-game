@@ -317,7 +317,12 @@ class CharacterModel {
         const r = await pool.query(
             `SELECT c.id, c.name, c.h3_index, c.is_main_character, c.is_captive, c.is_imprisoned,
                     c.personal_guard, c.level,
-                    p.display_name AS player_name, p.color AS player_color
+                    p.display_name AS player_name, p.color AS player_color,
+                    -- Protected by an army of their own lord on the same cell (as AttemptCapture)
+                    EXISTS (SELECT 1 FROM armies a
+                            WHERE a.player_id = c.player_id AND a.h3_index = c.h3_index
+                              AND EXISTS (SELECT 1 FROM troops t WHERE t.army_id = a.army_id AND t.quantity > 0)
+                    ) AS is_protected
              FROM characters c
              JOIN players p ON p.player_id = c.player_id
              WHERE c.player_id != $1

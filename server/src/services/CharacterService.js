@@ -804,7 +804,8 @@ class CharacterService {
             const charResult = await client.query(
                 `SELECT c.id, c.name, c.level, c.age, c.player_id, c.army_id, c.health,
                         c.is_captive, c.is_imprisoned, c.h3_index, c.personal_guard,
-                        c.capture_cooldown, c.is_main_character, c.is_heir, p.capital_h3
+                        c.capture_cooldown, c.is_main_character, c.is_heir, c.transported_by,
+                        p.capital_h3
                  FROM characters c
                  JOIN players p ON p.player_id = c.player_id
                  WHERE c.id = $1`,
@@ -836,6 +837,24 @@ class CharacterService {
             if ((char.capture_cooldown ?? 0) > 0) {
                 await client.query('ROLLBACK');
                 return res.status(400).json({ success: false, message: `Debes esperar ${char.capture_cooldown} turno(s) antes de intentarlo de nuevo.` });
+            }
+            // A commander or a passenger is protected by their army or ship: defeat it first
+            if (char.army_id || char.transported_by || !char.h3_index) {
+                await client.query('ROLLBACK');
+                return res.status(400).json({ success: false, message: 'Este personaje está al mando de un ejército o embarcado. Derrota primero a sus tropas.' });
+            }
+            // Any army of the character's lord on the same cell protects them, even if they
+            // do not command it (garrisons included)
+            const guardResult = await client.query(
+                `SELECT 1 FROM armies a
+                 WHERE a.player_id = $1 AND a.h3_index = $2
+                   AND EXISTS (SELECT 1 FROM troops t WHERE t.army_id = a.army_id AND t.quantity > 0)
+                 LIMIT 1`,
+                [char.player_id, char.h3_index]
+            );
+            if (guardResult.rows.length > 0) {
+                await client.query('ROLLBACK');
+                return res.status(400).json({ success: false, message: 'Un ejército de su señor protege a este personaje en la misma casilla. Derrótalo primero.' });
             }
 
             // 3. Verificar ejército atacante en el mismo hex, sin movimiento activo.

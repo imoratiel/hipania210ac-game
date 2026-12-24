@@ -3509,8 +3509,12 @@ const openCharPopup = (charId, isEnemy, latlng) => {
     const guardInfo = char.personal_guard !== undefined ? `Guardia ${char.personal_guard}/25` : '';
     const levelInfo = char.level !== undefined ? `Nv.${Math.floor((char.level ?? 1) / 10)}` : '';
     const meta = [char.player_name, levelInfo, guardInfo].filter(Boolean).map(escapeHtml).join(' · ');
-    const captureBtn = !char.is_captive && !char.is_imprisoned
+    const canCapture = !char.is_captive && !char.is_imprisoned && !char.is_protected;
+    const captureBtn = canCapture
       ? `<button id="char-capture-${char.id}" class="army-action-icon" title="Capturar">⛓️</button>`
+      : '';
+    const protectedNote = !char.is_captive && !char.is_imprisoned && char.is_protected
+      ? `<div class="char-popup-meta" style="color:#9b8f7d">🛡️ Protegido por un ejército de su señor</div>`
       : '';
     popupHtml = `
       <div class="char-popup">
@@ -3521,6 +3525,7 @@ const openCharPopup = (charId, isEnemy, latlng) => {
             <div class="char-popup-meta" style="color:#9b8f7d">${meta}</div>
           </div>
         </div>
+        ${protectedNote}
         ${captureBtn ? `<div class="char-popup-actions">${captureBtn}</div>` : ''}
       </div>`;
   } else {

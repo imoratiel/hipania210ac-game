@@ -284,10 +284,12 @@ Archivos: `logic/character_lifecycle.js` y `services/CharacterService.js`. El ci
   - Padres de entre 18 y 45 años, con menos de 2 hijos menores.
   - Nacimiento forzado a los 40 años.
   - Familia máxima de 7 + nivel del rango.
-- **Sucesión:** con la muerte natural pasa al heredero. La ejecución y la muerte durante una captura **no** activan la sucesión.
+- **Sucesión:** cualquier muerte (natural, ejecución, muerte durante una captura o devotio) pasa el liderazgo al heredero y nombra uno nuevo. Un personaje muerto desaparece del mapa.
 - **Bono de combate:** floor(nivel/10) · 2 %, hasta un 20 %.
 - **Subir de nivel:** cuesta nivel · 10 XP.
 - **Captura:**
+  - Solo de un personaje suelto: no se puede capturar a quien manda un ejército o va embarcado (hay que derrotar a sus tropas).
+  - Cualquier ejército de su señor con tropas en la misma casilla lo protege, aunque no lo mande (también la guarnición).
   - 3 % de muerte en el intento.
   - Combate contra la guardia: tropas · ataque frente a guardia · 22.
   - Probabilidad de captura según las tropas atacantes: 40 % con más de 100, 10 % con más de 10.
