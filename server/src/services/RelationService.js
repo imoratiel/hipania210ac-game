@@ -92,7 +92,8 @@ const {
     TRIBUTO_MIN_MONTHS, TRIBUTO_MAX_MONTHS,
     MERCENARIOS_MIN_MONTHS, MERCENARIOS_MAX_MONTHS, MERCENARIOS_MIN_PAY,
     REPUTATION_BREAK_PENALTY,
-    REPUTATION_WAR_BY_ATTACK, REPUTATION_WAR_BREAKING_TREATIES,
+    REPUTATION_WAR_BY_ATTACK, REPUTATION_WAR_BREAKING_TREATIES, REPUTATION_WAR_DEFENDING_CLIENT,
+    REPUTATION_MIN, REPUTATION_MAX,
     TURNS_PER_MONTH,
 } = require('../config/RelationConfig.js');
 
@@ -141,6 +142,14 @@ class RelationService {
             proposed_at:    rel.proposed_at,
             can_break:      isPayer ? rel.breakable_by_payer : rel.breakable_by_receiver,
         };
+    }
+
+    /** Adds (or subtracts) reputation, kept within REPUTATION_MIN..REPUTATION_MAX */
+    async _changeReputation(client, playerId, delta) {
+        await client.query(
+            'UPDATE players SET reputation = LEAST($3, GREATEST($2, reputation + $1)) WHERE player_id = $4',
+            [delta, REPUTATION_MIN, REPUTATION_MAX, playerId]
+        );
     }
 
     // ── Validación ────────────────────────────────────────────
@@ -375,6 +384,18 @@ class RelationService {
                 event_type:      'accepted',
                 actor_player_id: player_id,
             });
+
+            // Declaring war on an enemy of one of your clients is honourable: +reputation
+            let defendedClient = null;
+            if (rel.code === 'guerra') {
+                defendedClient = await RelationModel.getClientAtWarWith(client, rel.from_player_id, rel.to_player_id);
+                if (defendedClient) {
+                    await this._changeReputation(client, rel.from_player_id, REPUTATION_WAR_DEFENDING_CLIENT);
+                    await NotificationService.createInTransaction(client, rel.from_player_id, 'Militar',
+                        `**Guerra en defensa de vuestro protegido**\n\nAl declarar la guerra al clan ${rel.to_display_name}, acudís en ayuda del clan ${defendedClient.client_name}. Ganáis ${REPUTATION_WAR_DEFENDING_CLIENT} puntos de reputación.`,
+                        currentTurn);
+                }
+            }
 
             // Notificaciones a ambas partes
             const rateVal2   = rel.terms_rate ? Math.round(rel.terms_rate * 100) : null;
@@ -633,14 +654,14 @@ class RelationService {
             });
         }
 
-        // Attacking without declaring war costs reputation; more if it betrays an active treaty
-        // (a pending proposal is not a treaty yet)
+        // Attacking without declaring war costs reputation, more if it betrays an active treaty
+        // (a pending proposal is not a treaty yet). Defending a client who is already at war
+        // with the defender is honourable instead, and earns reputation.
         const brokeTreaties = ended.some(r => r.previous_status === 'active');
-        const reputationLoss = brokeTreaties ? REPUTATION_WAR_BREAKING_TREATIES : REPUTATION_WAR_BY_ATTACK;
-        await client.query(
-            'UPDATE players SET reputation = GREATEST(-100, reputation + $1) WHERE player_id = $2',
-            [reputationLoss, attackerId]
-        );
+        const defendedClient = await RelationModel.getClientAtWarWith(client, attackerId, defenderId);
+        const reputationChange = defendedClient ? REPUTATION_WAR_DEFENDING_CLIENT
+            : brokeTreaties ? REPUTATION_WAR_BREAKING_TREATIES : REPUTATION_WAR_BY_ATTACK;
+        await this._changeReputation(client, attackerId, reputationChange);
 
         const war = await RelationModel.createActive(client, {
             type_id: warType.id, from_player_id: attackerId, to_player_id: defenderId,
@@ -679,13 +700,15 @@ class RelationService {
             `**Habéis declarado la guerra al clan ${defenderName}**\n\n`
             + `Al atacar${what}, vuestro clan ha entrado en guerra con el suyo.`
             + treatiesLine
-            + `\n\nAtacar sin declarar antes la guerra${brokeTreaties ? ' y traicionar vuestros tratados' : ''} os cuesta ${Math.abs(reputationLoss)} puntos de reputación.`,
+            + (defendedClient
+                ? `\n\nAcudís en defensa de vuestro protegido, el clan ${defendedClient.client_name}, que ya estaba en guerra con ellos. Ganáis ${reputationChange} puntos de reputación.`
+                : `\n\nAtacar sin declarar antes la guerra${brokeTreaties ? ' y traicionar vuestros tratados' : ''} os cuesta ${Math.abs(reputationChange)} puntos de reputación.`),
             currentTurn);
 
         Logger.action(`Player ${attackerId} declara la guerra a player ${defenderId} al atacar${what}`, {
             relation_id: war.relation_id, cancelled: ended.map(r => r.relation_id),
         });
-        return { relation_id: war.relation_id, cancelled, reputation_loss: reputationLoss };
+        return { relation_id: war.relation_id, cancelled, reputation_change: reputationChange };
     }
 
     // ── Hook: muerte del personaje principal ──────────────────

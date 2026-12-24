@@ -317,9 +317,11 @@ Tratados en `sql/062`. Los pagos se hacen el día 10, de `from` a `to`.
 | Guerra | — | bloquea nuevos tratados. Se declara por propuesta o atacando |
 
 - Romper un tratado cuesta −10 de reputación; la reputación no se usa para nada.
+- Declarar la guerra por propuesta a un señor que ya está en guerra con un protegido tuyo da +10 de reputación al aceptarse. La reputación va de −100 a 100.
 - **Atacar es declarar la guerra.** Si no hay guerra activa entre los dos señores, atacar a un ejército (`attackSpecificArmy`, `manualAttack`), conquistar un feudo (`executeFiefConquest`) o intentar capturar un personaje (`AttemptCapture`) hace esto antes del combate (`RelationService.declareWarOnAttack`):
   - se terminan todos los tratados y propuestas entre ambos (`end_reason = 'war_declared'`);
   - el atacante pierde 10 de reputación, o 30 si tenía algún tratado activo con el atacado (una propuesta pendiente no cuenta);
+  - excepción: si el atacado ya está en guerra con un protegido del atacante (clientela en la que el atacante es el patrón), el atacante **gana** 10 de reputación, haya o no tratados;
   - empieza una relación de guerra activa, del atacante al atacado;
   - los dos reciben una notificación militar.
   Como los tratados terminan antes del combate, un antiguo aliado no entra en coalición. Los rebeldes y la tierra libre no declaran guerra. Los aliados no entran solos: declaran la guerra a mano si quieren.

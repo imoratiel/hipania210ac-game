@@ -203,6 +203,33 @@ class RelationModel {
         return enemyBlock;
     }
 
+    /**
+     * One of the protector's clients (clientela, protector = receiver) that is at war
+     * with the given enemy, or null.
+     * @returns {Promise<{ client_id: number, client_name: string } | null>}
+     */
+    async getClientAtWarWith(client, protectorId, enemyId) {
+        const { rows } = await client.query(`
+            SELECT cl.from_player_id AS client_id, p.display_name AS client_name
+            FROM player_relations cl
+            JOIN relation_types ct ON ct.id = cl.type_id AND ct.code = 'clientela'
+            JOIN players p ON p.player_id = cl.from_player_id
+            WHERE cl.status = 'active'
+              AND cl.to_player_id = $1
+              AND cl.from_player_id <> $2
+              AND EXISTS (
+                  SELECT 1 FROM player_relations w
+                  JOIN relation_types wt ON wt.id = w.type_id AND wt.code = 'guerra'
+                  WHERE w.status = 'active'
+                    AND ((w.from_player_id = cl.from_player_id AND w.to_player_id = $2) OR
+                         (w.to_player_id = cl.from_player_id AND w.from_player_id = $2))
+              )
+            ORDER BY cl.relation_id
+            LIMIT 1
+        `, [protectorId, enemyId]);
+        return rows[0] ?? null;
+    }
+
     // ── Escritura ──────────────────────────────────────────────
 
     /**
