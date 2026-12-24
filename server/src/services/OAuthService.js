@@ -1,6 +1,6 @@
 const crypto = require('crypto');
 const { OAuth2Client } = require('google-auth-library');
-const { generateToken, sessionCookieOptions } = require('../middleware/auth');
+const { startSession, sessionCookieOptions } = require('../middleware/auth');
 const PlayerModel = require('../models/PlayerModel');
 const pool = require('../../db');
 const { Logger } = require('../utils/logger');
@@ -159,8 +159,8 @@ async function handleGoogleCallback(req, res) {
             return res.redirect(`${process.env.FRONTEND_URL || ''}/?error=oauth`);
         }
 
-        // 6. Generar JWT y setear cookie (igual que LoginService.Login)
-        const token = generateToken(player);
+        // 6. New session (closes the account's other devices) and cookie, as in LoginService.Login
+        const token = await startSession(pool, player);
 
         res.cookie('access_token', token, sessionCookieOptions());
 

@@ -24,7 +24,8 @@ axios.interceptors.response.use(
     if (err.response?.status === 401 && !_redirectingToLogin) {
       _redirectingToLogin = true;
       localStorage.removeItem('user');
-      window.location.replace('/');
+      // Opened on another device: the landing page explains why the session ended
+      window.location.replace(err.response?.data?.code === 'session_replaced' ? '/?error=otra_sesion' : '/');
     }
     if (err.response?.status === 503 && err.response?.data?.turn_processing) {
       // Propagar el error con flag especial para que la UI muestre mensaje amigable

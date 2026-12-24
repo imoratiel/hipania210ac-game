@@ -1,7 +1,7 @@
 const bcrypt = require('bcrypt');
 const { Logger, logAudit } = require('../utils/logger');
 const PlayerModel = require('../models/PlayerModel.js');
-const { generateToken, revokeSessions, sessionCookieOptions } = require('../middleware/auth');
+const { generateToken, revokeSessions, startSession, sessionCookieOptions } = require('../middleware/auth');
 
 // Compared against when the username does not exist, so both failures take the same time
 // and the response time does not reveal which usernames exist.
@@ -53,7 +53,8 @@ class LoginService {
                 return res.status(401).json({ success: false, message: 'Usuario o contraseña incorrectos' });
             }
 
-            const token = generateToken(user);
+            // One session per account: logging in here closes the other devices
+            const token = await startSession(require('../../db.js'), user);
 
             // Send token as HttpOnly cookie
             res.cookie('access_token', token, sessionCookieOptions());

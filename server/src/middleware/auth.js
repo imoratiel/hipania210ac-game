@@ -122,7 +122,13 @@ const authenticateToken = async (req, res, next) => {
                 || impersonator.role !== 'admin' || (decoded.imp_sv ?? 0) !== impersonator.session_version));
         if (sessionEnded) {
             res.clearCookie('access_token', sessionCookieOptions({ withMaxAge: false }));
-            return res.status(401).json({ success: false, message: 'Tu sesión ha terminado. Vuelve a iniciar sesión.' });
+            // A newer session_version means the account was opened (or closed) on another
+            // device: tell the player, so a shared account is noticed.
+            const replaced = player && !player.deleted && !decoded.imp
+                && (decoded.sv ?? 0) < player.session_version;
+            return res.status(401).json(replaced
+                ? { success: false, code: 'session_replaced', message: 'Tu sesión se ha cerrado porque la cuenta se ha abierto o cerrado en otro dispositivo.' }
+                : { success: false, message: 'Tu sesión ha terminado. Vuelve a iniciar sesión.' });
         }
         if (player.is_blocked && !impersonator) {
             return res.status(403).json({
@@ -266,11 +272,29 @@ const generateToken = (player, { impersonator } = {}) => {
 const revokeSessions = (db, playerId) =>
     db.query('UPDATE players SET session_version = session_version + 1 WHERE player_id = $1', [playerId]);
 
+/**
+ * Login: one open session per account. Ends the player's other sessions (another device
+ * or browser) and returns the token of the new one, so an account cannot be played from
+ * two places at once. Impersonation does not use this: it leaves the account's session open.
+ * @param {{ query: Function }} db
+ * @param {{ player_id: number }} player
+ * @returns {Promise<string>} Signed JWT
+ */
+async function startSession(db, player) {
+    const { rows } = await db.query(
+        'UPDATE players SET session_version = session_version + 1 WHERE player_id = $1 RETURNING session_version',
+        [player.player_id]
+    );
+    if (!rows.length) throw new Error(`startSession: player ${player.player_id} not found`);
+    return generateToken({ player_id: player.player_id, session_version: rows[0].session_version });
+}
+
 module.exports = {
     authenticateToken,
     requireAdmin,
     generateToken,
     revokeSessions,
+    startSession,
     acquirePlayerWriteLock,
     sessionCookieOptions,
     JWT_EXPIRES_IN

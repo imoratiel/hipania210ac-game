@@ -9,7 +9,8 @@ window.addEventListener('load', async () => {
     const messages = {
       multicuenta: 'Ya existe una cuenta registrada con ese correo de Google.',
       cancelado:   'Inicio de sesión cancelado.',
-      oauth:       'Error al conectar con Google. Inténtalo de nuevo.'
+      oauth:       'Error al conectar con Google. Inténtalo de nuevo.',
+      otra_sesion: 'Tu sesión se ha cerrado porque la cuenta se ha abierto en otro dispositivo. Solo puede haber una sesión abierta por cuenta.'
     };
     const el = document.getElementById('error-msg');
     el.textContent = messages[error] || 'Error al iniciar sesión.';

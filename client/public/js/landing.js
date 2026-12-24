@@ -19,6 +19,7 @@ if (err) {
     cancelado:   'Has cancelado el acceso con Google.',
     multicuenta: 'Este email ya está registrado con otra cuenta.',
     oauth:       'Error al conectar con Google. Inténtalo de nuevo.',
+    otra_sesion: 'Tu sesión se ha cerrado porque la cuenta se ha abierto en otro dispositivo. Solo puede haber una sesión abierta por cuenta.',
   };
   const banner = document.getElementById('errorBanner');
   banner.textContent = msgs[err] || 'Ha ocurrido un error. Inténtalo de nuevo.';
