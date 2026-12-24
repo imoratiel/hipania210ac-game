@@ -172,6 +172,7 @@ Los feudos sin ejército se defienden con una milicia (`calcMilitiaPower`, ±15 
 
 - **Colonizar un feudo libre:** 100 de oro. Tiene que ser adyacente a territorio propio; no hay tope.
 - **Conquistar:** con un ejército en el feudo enemigo, contra su guarnición o su milicia. `executeFiefConquest` aplica un enfriamiento de 3 turnos solo al conquistar (o intentarlo) el feudo de otro jugador; la tierra sin dueño se puede tomar turno tras turno. El popup del ejército muestra los turnos que faltan.
+- **Adyacencia de la conquista:** el feudo de otro señor solo se puede conquistar si linda con uno propio o con tierra libre (los ríos no cuentan), para que un dominio se vaya tomando desde el borde. La tierra libre no tiene esta regla: un ejército puede tomarla aunque esté rodeada por otro señor.
 - **Periodo de gracia (`grace_turns`):** hoy solo impide reforzar en ese feudo; no protege de la conquista.
 - **Capital:**
   - Conquistar la capital de un reino transfiere todas sus comarcas y feudos.

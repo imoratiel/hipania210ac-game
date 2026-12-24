@@ -226,15 +226,20 @@ async function executeFiefConquest(client, playerId, { army_id, h3_index }, meta
         throw new GameActionError('No se puede conquistar un río. Construye un puente primero.');
     }
 
-    // Adjacency: at least one neighbour is the attacker's or free land (rivers don't count)
-    const neighbors = h3.gridDisk(h3_index, 1).filter(n => n !== h3_index);
-    const adj = await client.query(`
-        SELECT COUNT(*)::int AS count FROM h3_map
-        WHERE h3_index = ANY($1::text[])
-          AND (player_id = $2 OR (player_id IS NULL AND terrain_type_id != $3))
-    `, [neighbors, playerId, GAME_CONFIG.MAP.RIVER_TERRAIN_TYPE_ID]);
-    if (adj.rows[0].count === 0) {
-        throw new GameActionError('Solo puedes conquistar territorios adyacentes a los tuyos o a tierra libre.');
+    // Adjacency, only for another lord's fief: at least one neighbour is the attacker's or
+    // free land (rivers don't count), so a domain is eaten from its edges, fief by fief.
+    // Free land has no such rule: an army standing on it can take it, even if it is an
+    // enclave surrounded by another lord.
+    if (ownedByOther) {
+        const neighbors = h3.gridDisk(h3_index, 1).filter(n => n !== h3_index);
+        const adj = await client.query(`
+            SELECT COUNT(*)::int AS count FROM h3_map
+            WHERE h3_index = ANY($1::text[])
+              AND (player_id = $2 OR (player_id IS NULL AND terrain_type_id != $3))
+        `, [neighbors, playerId, GAME_CONFIG.MAP.RIVER_TERRAIN_TYPE_ID]);
+        if (adj.rows[0].count === 0) {
+            throw new GameActionError('Solo puedes conquistar el feudo de otro señor si linda con uno tuyo o con tierra libre.');
+        }
     }
 
     const enemyCheck = await client.query(
