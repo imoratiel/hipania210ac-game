@@ -1,5 +1,35 @@
 # Changelog
 
+## [0.26.0](https://github.com/imoratiel/hipania210ac-game/compare/v0.25.0...v0.26.0) (2026-12-25)
+
+
+### Nuevas funcionalidades
+
+* **combat:** reglas tras la batalla ([fdc9498](https://github.com/imoratiel/hipania210ac-game/commit/fdc949832934098bdef368350759559814fa42a7))
+* **diplomacy:** +10 de reputación al ir a la guerra en defensa de un protegido ([1a3f2d2](https://github.com/imoratiel/hipania210ac-game/commit/1a3f2d240b127f5f42cd2de4d94525ab26350fb0))
+* **diplomacy:** atacar a un señor sin guerra la declara ([3e3624e](https://github.com/imoratiel/hipania210ac-game/commit/3e3624ed12f87106e2e0d9cc2d63089d4974f913))
+* **map:** comarcas más visibles: rayado sin comarca, borde doble y nombres ([d86cbbb](https://github.com/imoratiel/hipania210ac-game/commit/d86cbbb88bf7c139ea66fe45cdef9518d662295c))
+* **map:** opacidad por defecto de las casillas al 70 % ([1fa0bde](https://github.com/imoratiel/hipania210ac-game/commit/1fa0bdef805fcef7b6b07c7d046c9212981797e7))
+* **security:** cabecera CSP y cabeceras de seguridad en nginx ([e161814](https://github.com/imoratiel/hipania210ac-game/commit/e16181473cf9e6b0d2c9a12c8dca943ce503a206))
+* **security:** sesiones revocables, rol desde la BD y "Entrar como" para cuentas de prueba ([387cb5a](https://github.com/imoratiel/hipania210ac-game/commit/387cb5af2ed61b683df14decb41057e9a3f3977d))
+* **security:** una sesión abierta por cuenta ([8007335](https://github.com/imoratiel/hipania210ac-game/commit/800733574e99e5b413e293b49e1262b0e2e37559))
+
+
+### Correcciones
+
+* **characters:** un ejército de su señor protege al personaje de la captura ([d32ecc6](https://github.com/imoratiel/hipania210ac-game/commit/d32ecc6b700555671ae22c12438aff9c5eec6054))
+* **characters:** un personaje ejecutado muere de verdad y deja el mapa ([af79124](https://github.com/imoratiel/hipania210ac-game/commit/af79124721cd786153886764381b5d768dd1320b))
+* **conquest:** la tierra libre se conquista sin regla de adyacencia ([c9d3463](https://github.com/imoratiel/hipania210ac-game/commit/c9d346304b4469bd2549fd30ace5c6958d0e2ec4))
+* detalle de ejército usa la API relativa; quitar version de docker compose ([d62db4b](https://github.com/imoratiel/hipania210ac-game/commit/d62db4bc6c69d1164fef7b3dbf626491adade795))
+* **security:** actualizar multer, sharp y dependencias con avisos; Node 22 en el servidor ([3a9a320](https://github.com/imoratiel/hipania210ac-game/commit/3a9a320f00e5887f5876b51d41d75c71c62cc682))
+* **security:** cantidades como texto, carreras y enfriamientos heredados ([1e3d486](https://github.com/imoratiel/hipania210ac-game/commit/1e3d4863bb9eab67ca364354bec18eea6bda5cb4))
+* **security:** escapar nombres de jugadores en popups y validar nombres en el servidor ([b6cc9e5](https://github.com/imoratiel/hipania210ac-game/commit/b6cc9e5c763d2810e95dcfe66c585f5f845ed983))
+* **security:** limitar zonas del mapa, límite de peticiones e IP real tras el proxy ([dc79a0a](https://github.com/imoratiel/hipania210ac-game/commit/dc79a0ab96dfcb020f2abb0bbdd3d5de29d23275))
+* **security:** límites de volumen en mensajes, diplomacia, rutas e informes ([774dc70](https://github.com/imoratiel/hipania210ac-game/commit/774dc708b2cd0a811b1f41761cd2aa0149026b3c))
+* **security:** secreto JWT obligatorio y cookie de sesión Secure ([a6d7e94](https://github.com/imoratiel/hipania210ac-game/commit/a6d7e94d69a315ec433667c3f124ef444d357e18))
+* **security:** sin errores internos al cliente, datos de jugador privados y niebla de guerra ([3842cdb](https://github.com/imoratiel/hipania210ac-game/commit/3842cdb25921be15dbab0f22e3cfdc01f6de6d4f))
+* **security:** tregua en ataque y conquista, sin captura segura, rescate libera de prisión ([6eaa4bc](https://github.com/imoratiel/hipania210ac-game/commit/6eaa4bc420b4d93c5ac5a556708f025fc34f917c))
+
 ## [0.25.0](https://github.com/imoratiel/hipania210ac-game/compare/v0.24.0...v0.25.0) (2026-12-23)
 
 
