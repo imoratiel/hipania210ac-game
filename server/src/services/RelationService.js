@@ -350,10 +350,11 @@ class RelationService {
                 return res.status(400).json({ success: false, message: `La relación ya está en estado "${rel.status}".` });
             }
 
-            // Lock both players (fixed order, no deadlocks) so two accepts involving the same
+            // Lock both players (fixed order, no deadlocks; NO KEY UPDATE so pool notifications'
+            // FK checks are not blocked) so two accepts involving the same
             // payer run one after the other and the exclusivity/duplicate checks see each other
             await client.query(
-                'SELECT player_id FROM players WHERE player_id = ANY($1::int[]) ORDER BY player_id FOR UPDATE',
+                'SELECT player_id FROM players WHERE player_id = ANY($1::int[]) ORDER BY player_id FOR NO KEY UPDATE',
                 [[rel.from_player_id, rel.to_player_id]]
             );
 
@@ -626,9 +627,11 @@ class RelationService {
     async declareWarOnAttack(client, attackerId, defenderId, { target, turn } = {}) {
         if (!defenderId || !attackerId || Number(defenderId) === Number(attackerId)) return null;
 
-        // Lock both lords (fixed order) so two simultaneous attacks declare only one war
+        // Lock both lords (fixed order) so two simultaneous attacks declare only one war.
+        // NO KEY UPDATE, not UPDATE: pool notifications sent before COMMIT insert rows whose
+        // FK check takes KEY SHARE on these players; FOR UPDATE would block them forever.
         await client.query(
-            'SELECT player_id FROM players WHERE player_id = ANY($1::int[]) ORDER BY player_id FOR UPDATE',
+            'SELECT player_id FROM players WHERE player_id = ANY($1::int[]) ORDER BY player_id FOR NO KEY UPDATE',
             [[attackerId, defenderId]]
         );
         const between = await RelationModel.getActiveBetween(client, attackerId, defenderId);

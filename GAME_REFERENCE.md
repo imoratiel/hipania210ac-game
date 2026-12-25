@@ -127,6 +127,11 @@ Archivo: `services/CombatService.js`.
 - **Ataque a un ejército concreto** (`attackSpecificArmy`): exige la ventana de campaña y no haber actuado ese turno (cooldown de 1 turno).
 - **Ataque manual** (`manualAttack`): exige lo mismo, la ventana de campaña y el cooldown.
 - **Conquista de feudos:** ver la sección 8.
+- **Atacan todos tus ejércitos de la casilla**, guarniciones incluidas, elijas el que elijas (`_getAttackStack`):
+  - Hace falta que al menos uno no tenga enfriamiento de ataque. Ese ejército dirige el ataque y ocupa el puesto de atacante en la batalla: el de campo con más tropas; una guarnición solo si ningún ejército de campo puede.
+  - Los demás, aunque estén en enfriamiento, combaten a su lado como coalición.
+  - Después del ataque, todos los supervivientes reciben el enfriamiento, y cada uno que estuviera en recuperación paga la penalización de abandonar heridos.
+- **Se ataca a un señor, no a un ejército:** el ejército que pulsas en el popup (o, desde el panel de tropas, el señor con más tropas en la casilla) solo indica a quién atacas. Combaten todos sus ejércitos de tierra de la casilla, guarniciones incluidas. Hace de defensor principal su ejército de campo con más tropas (`_getDefenseLead`); una guarnición solo si no tiene ejército de campo con tropas.
 - **Declaración de guerra:** atacar a otro señor con el que no hay guerra la declara (ver sección 11).
 - **Coaliciones:** los ejércitos del mismo jugador en el hexágono se suman. Se suman también terceros con alianza, mercenariado, clientela o devotio con uno de los bandos.
 
