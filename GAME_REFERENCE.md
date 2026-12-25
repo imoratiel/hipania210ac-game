@@ -125,7 +125,7 @@ Archivo: `services/CombatService.js`.
 
 ### Cómo se inicia
 - **Ataque a un ejército concreto** (`attackSpecificArmy`): exige la ventana de campaña y no haber actuado ese turno (cooldown de 1 turno).
-- **Ataque manual** (`manualAttack`): solo exige el cooldown.
+- **Ataque manual** (`manualAttack`): exige lo mismo, la ventana de campaña y el cooldown.
 - **Conquista de feudos:** ver la sección 8.
 - **Declaración de guerra:** atacar a otro señor con el que no hay guerra la declara (ver sección 11).
 - **Coaliciones:** los ejércitos del mismo jugador en el hexágono se suman. Se suman también terceros con alianza, mercenariado, clientela o devotio con uno de los bandos.
@@ -149,14 +149,16 @@ Archivo: `services/CombatService.js`.
 - **Moral:** +5 el ganador, −5 el perdedor.
 - **XP de tropa:** se acumula, pero no afecta al combate.
 - **Estamina según el ratio de fuerzas:**
-  - ratio ≤ 1,5 (gran batalla): estamina como máximo 20, y se recupera durante 4 turnos;
-  - estamina ≥ 50: sin cambios;
-  - resto: −20.
+  - ratio ≤ 1,5 (gran batalla): la estamina de cada tropa baja hasta 20, pero nunca pierde más del 40 % (con 100 queda en 60; con 30, en 20; por debajo de 20 no cambia). Lo perdido se recupera en 4 turnos;
+  - ratio ≥ 50 (matanza): sin cambios;
+  - resto (escaramuza): −20, recuperado en 1 turno.
+  - **Abandonar heridos** (`CombatService.abandonWounded`): si un ejército en recuperación de batalla se mueve o ataca, pierde el 5 % de sus tropas y 10 de moral, y se cancela la recuperación rápida. Su dueño recibe una notificación militar. Al moverse, además, ese turno no recupera estamina.
+  - El cansancio no impide atacar: se puede atacar en recuperación pagando la penalización, que se aplica antes del combate.
 - **Retirada:**
   - El atacante derrotado se queda donde está y pierde su ruta.
   - El defensor derrotado se mueve a un hexágono adyacente libre, el más cercano a su capital.
   - Si está en la capital, la mantiene.
-  - Si no tiene a dónde ir, se destruye.
+  - Si no tiene ninguna casilla transitable, se queda donde está (no se destruye).
 - **Personajes:**
   - Comandante del ejército perdedor:
     - si el ejército se destruye, 25 % de captura;
