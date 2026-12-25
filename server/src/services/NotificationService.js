@@ -93,6 +93,17 @@ class NotificationService {
      * @param {string} content
      * @param {number} [turn_number] - If provided, skips the DB query for current turn
      */
+    /**
+     * Like createSystemNotification, but written with the caller's transaction client,
+     * so the notice disappears if the action that caused it is rolled back.
+     */
+    async createInTransaction(client, player_id, type, content, turn_number) {
+        await client.query(
+            'INSERT INTO notifications (player_id, turn_number, type, content) VALUES ($1, $2, $3, $4)',
+            [player_id, turn_number ?? 0, type, tidyNotificationContent(content)]
+        );
+    }
+
     async createSystemNotification(player_id, type, content, turn_number) {
         try {
             content = tidyNotificationContent(content);

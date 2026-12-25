@@ -332,6 +332,7 @@ const pages = [
           <div class="sb-time">De 00:00 a 12:00, hora de España</div>
           <ul>
             <li class="no">Sin combate</li>
+            <li class="no">Sin conquistar feudos de otros señores</li>
             <li class="no">Sin rebeliones</li>
             <li class="ok">Construir y reclutar</li>
             <li class="ok">Mover ejércitos</li>

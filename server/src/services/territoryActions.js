@@ -37,6 +37,8 @@ const { CONFIG }            = require('../config.js');
 const GAME_CONFIG           = require('../config/constants');
 const { Logger }            = require('../utils/logger');
 const { GameActionError, canPerformAction, applyCooldown, processConquestLoot } = require('./gameActions');
+const { validateName, NAME_RULES } = require('../utils/nameValidator');
+const { isCampaignSeason } = require('../utils/gameCalendar');
 
 // Gold cost of colonizing a free hex (the first fief and the exile refoundation are free)
 const CLAIM_COST_GOLD = 100;
@@ -210,6 +212,10 @@ async function executeFiefConquest(client, playerId, { army_id, h3_index }, meta
     const hex = hexResult.rows[0];
     if (hex.player_id === playerId) throw new GameActionError('Este territorio ya es tuyo.');
     const ownedByOther = hex.player_id !== null;
+    // Taking another lord's fief is war: not during the truce (free land can still be claimed)
+    if (ownedByOther && !isCampaignSeason()) {
+        throw new GameActionError('Es tiempo de tregua: no puedes conquistar feudos de otros señores hasta las 12:00 (hora de España), cuando empieza la campaña.');
+    }
     if (ownedByOther && !(await canPerformAction(client, army_id, 'conquer'))) {
         throw new GameActionError(
             'Este ejército no puede conquistar todavía el feudo de otro señor. Debe esperar a que pase el período de enfriamiento.',
@@ -220,15 +226,20 @@ async function executeFiefConquest(client, playerId, { army_id, h3_index }, meta
         throw new GameActionError('No se puede conquistar un río. Construye un puente primero.');
     }
 
-    // Adjacency: at least one neighbour is the attacker's or free land (rivers don't count)
-    const neighbors = h3.gridDisk(h3_index, 1).filter(n => n !== h3_index);
-    const adj = await client.query(`
-        SELECT COUNT(*)::int AS count FROM h3_map
-        WHERE h3_index = ANY($1::text[])
-          AND (player_id = $2 OR (player_id IS NULL AND terrain_type_id != $3))
-    `, [neighbors, playerId, GAME_CONFIG.MAP.RIVER_TERRAIN_TYPE_ID]);
-    if (adj.rows[0].count === 0) {
-        throw new GameActionError('Solo puedes conquistar territorios adyacentes a los tuyos o a tierra libre.');
+    // Adjacency, only for another lord's fief: at least one neighbour is the attacker's or
+    // free land (rivers don't count), so a domain is eaten from its edges, fief by fief.
+    // Free land has no such rule: an army standing on it can take it, even if it is an
+    // enclave surrounded by another lord.
+    if (ownedByOther) {
+        const neighbors = h3.gridDisk(h3_index, 1).filter(n => n !== h3_index);
+        const adj = await client.query(`
+            SELECT COUNT(*)::int AS count FROM h3_map
+            WHERE h3_index = ANY($1::text[])
+              AND (player_id = $2 OR (player_id IS NULL AND terrain_type_id != $3))
+        `, [neighbors, playerId, GAME_CONFIG.MAP.RIVER_TERRAIN_TYPE_ID]);
+        if (adj.rows[0].count === 0) {
+            throw new GameActionError('Solo puedes conquistar el feudo de otro señor si linda con uno tuyo o con tierra libre.');
+        }
     }
 
     const enemyCheck = await client.query(
@@ -237,6 +248,14 @@ async function executeFiefConquest(client, playerId, { army_id, h3_index }, meta
     );
     if (enemyCheck.rows[0].count > 0) {
         throw new GameActionError('Hay ejércitos enemigos en este hexágono. Atácalos primero.');
+    }
+
+    // Taking another lord's fief when not at war with them declares war and ends every treaty
+    if (ownedByOther) {
+        const RelationService = require('./RelationService.js');
+        await RelationService.declareWarOnAttack(client, playerId, hex.player_id, {
+            target: `el feudo ${hex.fief_name}`,
+        });
     }
 
     const troopsBefore = await client.query(
@@ -548,8 +567,10 @@ async function executeProclaimDivision(client, playerId, { capital_h3, fiefs = n
     }
 
     let baseName;
-    if (name && name.trim().length > 0) {
-        baseName = name.trim().slice(0, 100);
+    if (typeof name === 'string' && name.trim().length > 0) {
+        const nameError = validateName(name, NAME_RULES.division);
+        if (nameError) throw new GameActionError(nameError);
+        baseName = name.trim();
     } else {
         const terrainRows = await client.query(`
             SELECT t.name AS terrain_name, COUNT(*) AS cnt
@@ -572,7 +593,7 @@ async function executeProclaimDivision(client, playerId, { capital_h3, fiefs = n
     });
     if (!division) throw new GameActionError(`No se pudo crear la comarca "${divisionName}".`, 'CONFLICT');
 
-    await DivisionModel.AssignFiefsToDivision(client, division.id, fiefList);
+    await DivisionModel.AssignFiefsToDivision(client, division.id, fiefList, { onlyFree: true });
 
     Logger.action(`${actor(meta, playerId)} proclamó la comarca "${divisionName}" (capital ${capital_h3}, ${fiefList.length} feudos)`, playerId);
 

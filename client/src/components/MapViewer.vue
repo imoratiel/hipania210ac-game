@@ -62,6 +62,14 @@
         <p>{{ error }}</p>
       </div>
       <div id="map" ref="mapContainer"></div>
+      <!-- Patterns used by the map's SVG layers (fill: url(#…)) -->
+      <svg class="map-svg-defs" width="0" height="0" aria-hidden="true" focusable="false">
+        <defs>
+          <pattern id="no-division-hatch" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+            <line x1="0" y1="0" x2="0" y2="7" stroke="#241c16" stroke-width="2.2" stroke-opacity="0.45" />
+          </pattern>
+        </defs>
+      </svg>
 
       <!-- H3 Search Widget (flotante sobre el mapa, esquina superior izquierda) -->
       <div class="h3-search-widget">
@@ -302,6 +310,14 @@
                 <span class="lyr-switch-desc">Dibuja el borde de cada hexágono</span>
               </span>
               <input type="checkbox" role="switch" v-model="showH3Layer" @change="toggleH3Layer" />
+              <span class="lyr-switch-track" aria-hidden="true"></span>
+            </label>
+            <label class="lyr-switch">
+              <span class="lyr-switch-text">
+                <span class="lyr-switch-name">Nombres de comarcas</span>
+                <span class="lyr-switch-desc">Rotula cada comarca con zoom medio</span>
+              </span>
+              <input type="checkbox" role="switch" v-model="showDivisionNames" @change="toggleDivisionNames" />
               <span class="lyr-switch-track" aria-hidden="true"></span>
             </label>
           </section>
@@ -787,11 +803,11 @@
               </div>
               <div class="msgx-field">
                 <label for="msg-subject">Asunto <span class="msgx-optional">(opcional)</span></label>
-                <input id="msg-subject" v-model="messageSubject" type="text" />
+                <input id="msg-subject" v-model="messageSubject" type="text" maxlength="120" />
               </div>
               <div class="msgx-field msgx-field-grow">
                 <label for="msg-body">Mensaje</label>
-                <textarea id="msg-body" v-model="messageBody" rows="10" required></textarea>
+                <textarea id="msg-body" v-model="messageBody" rows="10" required maxlength="5000"></textarea>
               </div>
               <button type="submit" class="msgx-btn msgx-btn-primary msgx-btn-wide" :disabled="sendingMessage">
                 {{ sendingMessage ? 'Enviando…' : 'Enviar carta' }}
@@ -911,7 +927,7 @@
           <button class="overlay-close" @click="closeOverlay" aria-label="Cerrar" v-html="uiIcon('close')"></button>
         </div>
         <div class="overlay-content">
-          <CharacterPanel :armies="armies" @refresh="fetchArmyData" @focus-hex="focusOnCharacterHex" />
+          <CharacterPanel :armies="armies" @refresh="fetchArmyData(); fetchAndRenderCharacters()" @focus-hex="focusOnCharacterHex" />
         </div>
       </div>
     </div>
@@ -1045,6 +1061,12 @@
           >{{ isUpgrading ? 'Empezando…' : `Ampliar a ${upgradeModalBuilding?.name ?? ''}` }}</button>
         </footer>
       </div>
+    </div>
+
+    <!-- Administrator playing inside a test account -->
+    <div v-if="currentUser?.impersonated_by" class="impersonation-bar" role="status">
+      <span>Estás jugando como <strong>{{ currentUser.display_name || currentUser.username }}</strong>. Lo que hagas queda registrado a nombre de {{ currentUser.impersonator_name }}.</span>
+      <button type="button" class="impersonation-bar-btn" @click="handleStopImpersonation" :disabled="stoppingImpersonation">Volver a mi cuenta</button>
     </div>
 
     <!-- Toast Notifications Container -->
@@ -1323,7 +1345,7 @@ import 'leaflet/dist/leaflet.css';
 import { getHexagonStyles, getTerritoryOutlineStyle } from '@/utils/mapStyles.js';
 import { iconSvg } from '@/utils/icons.js';
 const uiIcon = iconSvg;
-import { generateCellPopupContent, generateArmyPopup, generateWorkerPopup, escapeHtml } from '@/utils/PopupGenerator.js';
+import { generateCellPopupContent, generateArmyPopup, generateWorkerPopup, escapeHtml, popupAction, installPopupActions } from '@/utils/PopupGenerator.js';
 import { quoteBuy, quoteSell } from '@/utils/marketPricing.js';
 import MapInteractionController from '@/utils/MapInteractionController.js';
 import RouteVisualizer from '@/utils/RouteVisualizer.js';
@@ -1356,12 +1378,13 @@ const mapContainer = ref(null);
 const loading = ref(false);
 const error = ref(null);
 const hexagonCount = ref(0);
-const hexagonOpacity = ref(parseInt(localStorage.getItem('feudos_transparency') ?? '40', 10));
+const hexagonOpacity = ref(parseInt(localStorage.getItem('feudos_transparency') ?? '70', 10));
 const currentZoom = ref(13);
 const currentResolution = ref(7); // H3 resolution
 const terrainTypes = ref([]);
 const showH3Layer = ref(true);
 const showTerrainLayer = ref(false); // Terreno mostrado vía tile layer, no por hexágonos
+const showDivisionNames = ref(localStorage.getItem('show_division_names') !== 'false');
 const isPoliticalView = ref(true); // Vista política para resaltar territorios de jugadores (activada por defecto)
 const mouseH3Index = ref(''); // H3 index under cursor
 
@@ -2157,7 +2180,11 @@ let buildingDemolitionLayer = null;   // Layer for active building demolition co
 let hexStackerLayer = null;           // Layer for combined HexStacker markers (owner+building+troops)
 let highlightLayer = null; // Temporary highlight polygon for navigation
 let divisionHighlightLayer = null; // Gold overlay for division fief selection
-let divisionBoundaryLayer = null;  // Political division borders (GeoJSON)
+let divisionBoundaryLayer = null;
+let divisionLabelLayer = null;     // Comarca names (one divIcon per comarca)
+const NO_DIVISION_FILL_FACTOR = 0.65;          // fill of fiefs outside any comarca
+const DIVISION_LABEL_MIN_ZOOM = 9;             // names shown from this zoom…
+const DIVISION_LABEL_MAX_ZOOM = 13;            // …up to this one (closer, icons take over)  // Political division borders (GeoJSON)
 let characterMarkersLayer = null;  // Character icons on the map
 let debounceTimer = null;
 let lastLoadedBounds = null; // bounds at the time of last data fetch
@@ -2342,7 +2369,13 @@ const initMap = async () => {
 
   // Division Border Pane — above hex borders (450), below all icons (650)
   map.createPane('divisionBorderPane');
-  map.getPane('divisionBorderPane').style.zIndex = 460;
+  // Below the realm outline (borderPane, 450): where a comarca edge is also the realm's
+  // edge, the thicker realm outline covers it, so the double line marks inner limits only
+  map.getPane('divisionBorderPane').style.zIndex = 445;
+  // Comarca names: above the borders, never catching clicks
+  map.createPane('divisionLabelPane');
+  map.getPane('divisionLabelPane').style.zIndex = 470;
+  map.getPane('divisionLabelPane').style.pointerEvents = 'none';
   map.getPane('divisionBorderPane').style.pointerEvents = 'auto';
 
   // Inicializar visualizador de rutas (crea su propio pane routePane z-600)
@@ -2381,6 +2414,7 @@ const initMap = async () => {
   hexStackerLayer = L.layerGroup().addTo(map);
   divisionHighlightLayer = L.layerGroup().addTo(map);
   divisionBoundaryLayer = L.layerGroup().addTo(map);
+  divisionLabelLayer = L.layerGroup().addTo(map);
 
   // Character pane — above armies (680) so the icon is always visible
   map.createPane('characterPane');
@@ -2501,6 +2535,7 @@ const handleMapMove = () => {
 const handleZoomChange = () => {
   const previousZoom = currentZoom.value;
   currentZoom.value = map.getZoom();
+  updateDivisionLabelVisibility();
 
   // Verificar si cruzamos el umbral de visualización de asentamientos
   const wasShowingSettlements = previousZoom >= MIN_ZOOM_SETTLEMENTS;
@@ -2868,7 +2903,7 @@ const renderBuildingDemolitionMarkers = (demolitions, currentPlayerId) => {
             display:flex;flex-direction:column;align-items:center;justify-content:center;
             background:${bg};border:2px solid ${border};border-radius:6px;
             box-shadow:0 2px 6px rgba(0,0,0,0.5);cursor:default;"
-            title="${d.player_name} · Derribo · ${d.turns_remaining} turnos restantes">
+            title="${escapeHtml(d.player_name)} · Derribo · ${d.turns_remaining} turnos restantes">
           <span style="font-size:14px;line-height:1;">🔨</span>
           <span style="font-size:9px;font-weight:700;color:#fff;line-height:1.1;margin-top:1px;">${d.turns_remaining}⏳</span>
         </div>`,
@@ -2881,8 +2916,8 @@ const renderBuildingDemolitionMarkers = (demolitions, currentPlayerId) => {
       marker.bindPopup(
         `<div style="font-family:'Alegreya Sans', 'Segoe UI', sans-serif;font-size:13px;min-width:160px;">
           <strong>🔨 Edificio en demolición</strong><br>
-          <span style="color:#8a7e6c;">🏛️ ${d.building_name}</span><br>
-          <span style="color:#8a7e6c;">👤 ${d.player_name}</span><br>
+          <span style="color:#8a7e6c;">🏛️ ${escapeHtml(d.building_name)}</span><br>
+          <span style="color:#8a7e6c;">👤 ${escapeHtml(d.player_name)}</span><br>
           <span style="color:#fdba74;font-weight:600;margin-top:4px;display:block;">${d.turns_remaining} turnos restantes</span>
         </div>`,
         { maxWidth: 220 }
@@ -2992,7 +3027,7 @@ const renderFleetMarkers = (fleets, hexesWithOwnTroops = new Set()) => {
           font-size:14px;line-height:1;
           box-shadow:0 1px 5px rgba(0,0,0,0.55);
           cursor:pointer;"
-          title="${fleet.name} · ${fleet.total_ships} barcos"><img src="/icons/ship.png" style="width:17px;height:17px;display:block;filter:drop-shadow(0 1px 1px rgba(0,0,0,0.7));" draggable="false"></div>`,
+          title="${escapeHtml(fleet.name)} · ${fleet.total_ships} barcos"><img src="/icons/ship.png" style="width:17px;height:17px;display:block;filter:drop-shadow(0 1px 1px rgba(0,0,0,0.7));" draggable="false"></div>`,
         iconSize: [26, 26],
         iconAnchor: [13, 13],
         pane: 'fleetPane',
@@ -3502,19 +3537,24 @@ const openCharPopup = (charId, isEnemy, latlng) => {
     const icon = char.is_main_character ? '' : char.is_imprisoned ? '' : char.is_captive ? '' : '';
     const guardInfo = char.personal_guard !== undefined ? `Guardia ${char.personal_guard}/25` : '';
     const levelInfo = char.level !== undefined ? `Nv.${Math.floor((char.level ?? 1) / 10)}` : '';
-    const meta = [char.player_name, levelInfo, guardInfo].filter(Boolean).join(' · ');
-    const captureBtn = !char.is_captive && !char.is_imprisoned
+    const meta = [char.player_name, levelInfo, guardInfo].filter(Boolean).map(escapeHtml).join(' · ');
+    const canCapture = !char.is_captive && !char.is_imprisoned && !char.is_protected;
+    const captureBtn = canCapture
       ? `<button id="char-capture-${char.id}" class="army-action-icon" title="Capturar">⛓️</button>`
+      : '';
+    const protectedNote = !char.is_captive && !char.is_imprisoned && char.is_protected
+      ? `<div class="char-popup-meta" style="color:#9b8f7d">🛡️ Protegido por un ejército de su señor</div>`
       : '';
     popupHtml = `
       <div class="char-popup">
         <div class="char-popup-header">
           <span class="char-popup-icon">${icon}</span>
           <div>
-            <div class="char-popup-name">${char.name} ${statusBadge}</div>
+            <div class="char-popup-name">${escapeHtml(char.name)} ${statusBadge}</div>
             <div class="char-popup-meta" style="color:#9b8f7d">${meta}</div>
           </div>
         </div>
+        ${protectedNote}
         ${captureBtn ? `<div class="char-popup-actions">${captureBtn}</div>` : ''}
       </div>`;
   } else {
@@ -3532,7 +3572,7 @@ const openCharPopup = (charId, isEnemy, latlng) => {
         <div class="char-popup-header">
           <span class="char-popup-icon">${popupIcon}</span>
           <div>
-            <div class="char-popup-name">${label} ${movingBadge}</div>
+            <div class="char-popup-name">${escapeHtml(label)} ${movingBadge}</div>
             <div class="char-popup-meta">Nv.${Math.floor((char.level ?? 1) / 10)} · +${char.combat_buff_pct}% combate · Guardia ${char.personal_guard}/25</div>
           </div>
         </div>
@@ -4210,7 +4250,9 @@ const renderHexagons = (hexagons) => {
         isHighRes
       });
 
-      const { fillColor, fillOpacity, borderColor, borderWeight, borderOpacity } = styles;
+      const { fillColor, borderColor, borderWeight, borderOpacity } = styles;
+      // Fiefs outside any comarca are lighter, with a hatch on top (renderTerritoryOutlines)
+      const fillOpacity = hex.no_division ? styles.fillOpacity * NO_DIVISION_FILL_FACTOR : styles.fillOpacity;
       const isCapital = hex.is_capital === true;
 
       // Apply user's opacity slider on top of semantic opacity
@@ -4351,10 +4393,27 @@ const renderHexagons = (hexagons) => {
  */
 const renderTerritoryOutlines = (hexagons) => {
   const cellsByOwner = new Map();
+  const noDivisionByOwner = new Map();
   for (const hex of hexagons) {
     if (!hex.player_id) continue;
     if (!cellsByOwner.has(hex.player_id)) cellsByOwner.set(hex.player_id, []);
     cellsByOwner.get(hex.player_id).push(hex.h3_index);
+    if (hex.no_division) {
+      if (!noDivisionByOwner.has(hex.player_id)) noDivisionByOwner.set(hex.player_id, []);
+      noDivisionByOwner.get(hex.player_id).push(hex.h3_index);
+    }
+  }
+  // Fiefs outside any comarca: one hatched shape per owner, above the cell fills.
+  // Non-interactive, so clicks still reach the cells below.
+  for (const [ownerId, cells] of noDivisionByOwner) {
+    try {
+      L.polygon(cellsToMultiPolygon(cells, false), {
+        pane: 'territoryPane', stroke: false, fill: true,
+        fillColor: 'url(#no-division-hatch)', fillOpacity: 1, interactive: false,
+      }).addTo(hexagonLayer);
+    } catch (err) {
+      console.error(`Error drawing fiefs without comarca for player ${ownerId}:`, err);
+    }
   }
   for (const [ownerId, cells] of cellsByOwner) {
     try {
@@ -4472,7 +4531,7 @@ const renderSettlementMarkers = (hexagons) => {
       });
 
       // Add permanent tooltip with enhanced halo effect
-      const tooltipContent = `<span class="settlement-label">${hex.settlement.name}</span>`;
+      const tooltipContent = `<span class="settlement-label">${escapeHtml(hex.settlement.name)}</span>`;
       marker.bindTooltip(tooltipContent, {
         permanent: true,
         direction: 'top',
@@ -4482,11 +4541,11 @@ const renderSettlementMarkers = (hexagons) => {
 
       // Add detailed popup on click with coordinates
       let popupContent = `<div style="font-family: 'Cinzel', Georgia, serif;">`;
-      popupContent += `<strong style="font-size: 16px; color: #2c1810;">${hex.settlement.name}</strong><br>`;
+      popupContent += `<strong style="font-size: 16px; color: #2c1810;">${escapeHtml(hex.settlement.name)}</strong><br>`;
       popupContent += `<div style="color: #666; font-size: 11px; margin: 5px 0; padding: 3px; background: #f0f0f0; border-radius: 3px;">`;
       popupContent += `📍 Lat: ${lat.toFixed(5)}, Lng: ${lng.toFixed(5)}`;
       popupContent += `</div>`;
-      popupContent += `<strong>Tipo:</strong> ${hex.settlement.type}<br>`;
+      popupContent += `<strong>Tipo:</strong> ${escapeHtml(hex.settlement.type)}<br>`;
       if (hex.settlement.population_rank) {
         popupContent += `<strong>Rango:</strong> ${hex.settlement.population_rank}/10<br>`;
       }
@@ -4621,7 +4680,16 @@ const fetchDivisionBoundaries = async () => {
   try {
     const fc = await mapApi.getDivisionBoundaries();
     divisionBoundaryLayer.clearLayers();
+    divisionLabelLayer?.clearLayers();
     if (!fc || !fc.features || fc.features.length === 0) return;
+    renderDivisionLabels(fc);
+
+    // Under-stroke of the double line (dark, wide); the light filet goes on top below
+    L.geoJSON(fc, {
+      pane: 'divisionBorderPane',
+      interactive: false,
+      style: () => ({ color: '#241c16', weight: 5.5, opacity: 0.6, fill: false, lineJoin: 'round', lineCap: 'round' }),
+    }).addTo(divisionBoundaryLayer);
 
     // Fill layer — non-interactive so clicks pass through to the hexagons below
     L.geoJSON(fc, {
@@ -4637,12 +4705,11 @@ const fetchDivisionBoundaries = async () => {
     // Border layer — interactive only on the stroke line, no fill area to block clicks
     L.geoJSON(fc, {
       pane: 'divisionBorderPane',
-      // Señorío: dashed bronze line, inside the realm outline
+      // Comarca: light filet over the dark under-stroke (solid double line)
       style: () => ({
-        color: '#d9a75a',
-        weight: 2,
-        opacity: 0.95,
-        dashArray: '8 6',
+        color: '#f3e6c2',
+        weight: 1.8,
+        opacity: 1,
         fill: false,
         lineJoin: 'round',
         lineCap: 'round',
@@ -4651,7 +4718,7 @@ const fetchDivisionBoundaries = async () => {
         const props = feature.properties;
 
         layer.bindTooltip(
-          `<div class="division-boundary-tooltip"><strong>⚜️ ${props.name}</strong><br><small>${props.territory_name}</small></div>`,
+          `<div class="division-boundary-tooltip"><strong>⚜️ ${escapeHtml(props.name)}</strong><br><small>${escapeHtml(props.territory_name)}</small></div>`,
           { sticky: true, className: 'leaflet-division-tooltip' }
         );
 
@@ -4665,8 +4732,8 @@ const fetchDivisionBoundaries = async () => {
 
         layer.bindPopup(
           `<div style="font-family: 'Alegreya Sans', 'Segoe UI', sans-serif; padding: 4px 2px;">
-            <strong style="color: #8a5a1f; font-size: 1rem;">${props.name}</strong><br>
-            <small style="color: #666;">${props.territory_name} de otro senor</small>
+            <strong style="color: #8a5a1f; font-size: 1rem;">${escapeHtml(props.name)}</strong><br>
+            <small style="color: #666;">${escapeHtml(props.territory_name)} de otro señor</small>
           </div>`
         );
       },
@@ -4674,6 +4741,135 @@ const fetchDivisionBoundaries = async () => {
   } catch (err) {
     console.error('[Fronteras] Error al cargar fronteras de divisiones:', err);
   }
+};
+
+/**
+ * Signed distance from a point to a polygon with holes: positive inside, negative outside.
+ * Coordinates are already projected to a locally isotropic plane.
+ */
+const pointToPolygonDistance = (x, y, rings) => {
+  let inside = false;
+  let minSq = Infinity;
+  for (const ring of rings) {
+    for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+      const [ax, ay] = ring[i];
+      const [bx, by] = ring[j];
+      if ((ay > y) !== (by > y) && x < ((bx - ax) * (y - ay)) / (by - ay) + ax) inside = !inside;
+      let px = bx, py = by, dx = ax - bx, dy = ay - by;
+      if (dx !== 0 || dy !== 0) {
+        const t = ((x - bx) * dx + (y - by) * dy) / (dx * dx + dy * dy);
+        if (t > 1) { px = ax; py = ay; } else if (t > 0) { px += dx * t; py += dy * t; }
+      }
+      const ex = x - px, ey = y - py;
+      minSq = Math.min(minSq, ex * ex + ey * ey);
+    }
+  }
+  return (inside ? 1 : -1) * Math.sqrt(minSq);
+};
+
+/**
+ * Pole of inaccessibility (polylabel): the interior point farthest from every edge,
+ * holes included, so a ring-shaped comarca gets its name on its own land, not in the hole.
+ * @returns {{ x: number, y: number, d: number } | null}
+ */
+const polygonPoleOfInaccessibility = (rings) => {
+  const outer = rings[0];
+  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+  for (const [x, y] of outer) {
+    if (x < minX) minX = x; if (y < minY) minY = y;
+    if (x > maxX) maxX = x; if (y > maxY) maxY = y;
+  }
+  const size = Math.min(maxX - minX, maxY - minY);
+  if (!(size > 0)) return { x: outer[0][0], y: outer[0][1], d: 0 };
+  const precision = size / 200;
+  const makeCell = (x, y, h) => {
+    const d = pointToPolygonDistance(x, y, rings);
+    return { x, y, h, d, max: d + h * Math.SQRT2 };
+  };
+  const queue = [];
+  let h = size / 2;
+  for (let x = minX; x < maxX; x += size) {
+    for (let y = minY; y < maxY; y += size) queue.push(makeCell(x + h, y + h, h));
+  }
+  let best = makeCell((minX + maxX) / 2, (minY + maxY) / 2, 0);
+  for (const c of queue) if (c.d > best.d) best = c;
+  let guard = 0;
+  while (queue.length && guard++ < 20000) {
+    // Small polygons: a sorted pop is cheap enough and avoids a heap implementation
+    let idx = 0;
+    for (let i = 1; i < queue.length; i++) if (queue[i].max > queue[idx].max) idx = i;
+    const cell = queue[idx];
+    queue[idx] = queue[queue.length - 1];
+    queue.pop();
+    if (cell.d > best.d) best = cell;
+    if (cell.max - best.d <= precision) continue;
+    h = cell.h / 2;
+    queue.push(
+      makeCell(cell.x - h, cell.y - h, h), makeCell(cell.x + h, cell.y - h, h),
+      makeCell(cell.x - h, cell.y + h, h), makeCell(cell.x + h, cell.y + h, h)
+    );
+  }
+  return best;
+};
+
+/**
+ * Point to write a comarca's name: the pole of inaccessibility of whichever of its polygons
+ * leaves the most room around the label.
+ * @param {object} geometry - GeoJSON Polygon or MultiPolygon ([lng, lat] coordinates)
+ * @returns {[number, number] | null} [lat, lng]
+ */
+const divisionLabelPoint = (geometry) => {
+  const polygons = geometry?.type === 'Polygon' ? [geometry.coordinates]
+    : geometry?.type === 'MultiPolygon' ? geometry.coordinates : [];
+  let best = null;
+  for (const poly of polygons) {
+    const outer = poly[0];
+    if (!outer || outer.length < 4) continue;
+    // Shrink longitude by cos(lat) so distances are comparable in both axes
+    const k = Math.cos((outer[0][1] * Math.PI) / 180);
+    const rings = poly.map(ring => ring.map(([lng, lat]) => [lng * k, lat]));
+    const pole = polygonPoleOfInaccessibility(rings);
+    if (pole && (!best || pole.d > best.d)) best = { d: pole.d, lat: pole.y, lng: pole.x / k };
+  }
+  return best ? [best.lat, best.lng] : null;
+};
+
+/** One name per comarca; own comarcas stand out, other lords' are smaller and fainter */
+const renderDivisionLabels = (fc) => {
+  if (!divisionLabelLayer) return;
+  divisionLabelLayer.clearLayers();
+  for (const feature of fc.features) {
+    const point = divisionLabelPoint(feature.geometry);
+    const name = feature.properties?.name;
+    if (!point || !name) continue;
+    const own = feature.properties.player_id == playerId.value;
+    L.marker(point, {
+      pane: 'divisionLabelPane',
+      interactive: false,
+      keyboard: false,
+      icon: L.divIcon({
+        className: 'division-label-icon',
+        html: `<span class="division-label${own ? ' division-label--own' : ''}">${escapeHtml(name)}</span>`,
+        iconSize: null,
+      }),
+    }).addTo(divisionLabelLayer);
+  }
+  updateDivisionLabelVisibility();
+};
+
+/** Names only at medium zoom, and only if the player has them on */
+const updateDivisionLabelVisibility = () => {
+  if (!map) return;
+  const pane = map.getPane('divisionLabelPane');
+  if (!pane) return;
+  const zoom = map.getZoom();
+  const visible = showDivisionNames.value && zoom >= DIVISION_LABEL_MIN_ZOOM && zoom <= DIVISION_LABEL_MAX_ZOOM;
+  pane.style.display = visible ? '' : 'none';
+};
+
+const toggleDivisionNames = () => {
+  localStorage.setItem('show_division_names', String(showDivisionNames.value));
+  updateDivisionLabelVisibility();
 };
 
 /**
@@ -5748,6 +5944,7 @@ const attachArmyListeners = (army, h3_index) => {
         showToast(`${cap.name} ha sido ejecutado`, 'success');
         map.closePopup();
         fetchArmyData();
+        fetchAndRenderCharacters();
       } catch (e) {
         showToast(e?.response?.data?.message ?? 'Error al ejecutar', 'error');
       }
@@ -5853,9 +6050,9 @@ const _generateCharacterItemHTML = (char, totalItems, globalIndex) => {
 
   // Nav bar
   html += `<div style="display:flex;align-items:center;justify-content:space-between;padding:5px 10px;background:rgba(0,0,0,0.45);border-bottom:1px solid #2d2d4a;margin-bottom:4px;">`;
-  html += `<button onclick="event.stopPropagation();window.armyPopupNavigate(-1)" ${prevDis ? 'disabled' : ''} style="${prevDis ? btnDisStyle : btnStyle}">◀</button>`;
+  html += `<button ${popupAction('armyPopupNavigate', [-1], true)} ${prevDis ? 'disabled' : ''} style="${prevDis ? btnDisStyle : btnStyle}">◀</button>`;
   html += `<span style="font-family:'Alegreya Sans', 'Segoe UI', sans-serif;font-size:0.72rem;color:#8a7e6c;letter-spacing:1.5px;text-transform:uppercase;">${icon} ${role} · ${globalIndex + 1}/${totalItems}</span>`;
-  html += `<button onclick="event.stopPropagation();window.armyPopupNavigate(1)" ${nextDis ? 'disabled' : ''} style="${nextDis ? btnDisStyle : btnStyle}">▶</button>`;
+  html += `<button ${popupAction('armyPopupNavigate', [1], true)} ${nextDis ? 'disabled' : ''} style="${nextDis ? btnDisStyle : btnStyle}">▶</button>`;
   html += `</div>`;
 
   // Character card
@@ -5863,7 +6060,7 @@ const _generateCharacterItemHTML = (char, totalItems, globalIndex) => {
   html += `<div style="display:flex;align-items:center;gap:10px;margin-bottom:10px;">`;
   html += `<span style="font-size:2rem;">${icon}</span>`;
   html += `<div>`;
-  html += `<div style="font-size:1rem;font-weight:700;color:#e9dcc4;">${char.full_title || char.name}</div>`;
+  html += `<div style="font-size:1rem;font-weight:700;color:#e9dcc4;">${escapeHtml(char.full_title || char.name)}</div>`;
   html += `<div style="font-size:0.75rem;color:#8a7a60;margin-top:2px;">${role} · ${char.age} años</div>`;
   html += `</div>`;
   html += `</div>`;
@@ -5920,14 +6117,14 @@ const _generateFleetItemHTML = (fleet, totalItems, globalIndex) => {
 
   // Nav bar
   html += `<div style="display:flex;align-items:center;justify-content:space-between;padding:5px 10px;background:rgba(0,0,0,0.45);border-bottom:1px solid #2d2d4a;margin-bottom:4px;">`;
-  html += `<button onclick="event.stopPropagation();window.armyPopupNavigate(-1)" ${prevDis ? 'disabled' : ''} style="${prevDis ? btnDisStyle : btnStyle}">◀</button>`;
+  html += `<button ${popupAction('armyPopupNavigate', [-1], true)} ${prevDis ? 'disabled' : ''} style="${prevDis ? btnDisStyle : btnStyle}">◀</button>`;
   html += `<span style="font-family:'Alegreya Sans', 'Segoe UI', sans-serif;font-size:0.72rem;color:#8a7e6c;letter-spacing:1.5px;text-transform:uppercase;">⛵ Flota · ${globalIndex + 1}/${totalItems}</span>`;
-  html += `<button onclick="event.stopPropagation();window.armyPopupNavigate(1)" ${nextDis ? 'disabled' : ''} style="${nextDis ? btnDisStyle : btnStyle}">▶</button>`;
+  html += `<button ${popupAction('armyPopupNavigate', [1], true)} ${nextDis ? 'disabled' : ''} style="${nextDis ? btnDisStyle : btnStyle}">▶</button>`;
   html += `</div>`;
 
   // Fleet card
   html += `<div style="padding:12px 14px;font-family:'Alegreya Sans', 'Segoe UI', sans-serif;font-size:13px;">`;
-  html += `<strong style="font-size:14px;">⛵ ${fleet.name}</strong><br>`;
+  html += `<strong style="font-size:14px;">⛵ ${escapeHtml(fleet.name)}</strong><br>`;
   html += `<div style="display:flex;gap:10px;font-size:11px;color:#8a7e6c;margin:4px 0 6px;">`;
   html += `<span>🚢 ${fleet.total_ships} barcos</span><span>📦 ${fleet.total_capacity} capacidad</span>`;
   html += `</div>`;
@@ -5988,17 +6185,17 @@ const attachFleetListeners = (fleet) => {
           const parts = [];
           if (a.troop_count > 0) parts.push(`⚔️ ${a.troop_count}`);
           if (a.char_count  > 0) parts.push(`👑 ${a.char_count}`);
-          const label = parts.length ? `${a.name} (${parts.join(' ')})` : a.name;
+          const label = escapeHtml(parts.length ? `${a.name} (${parts.join(' ')})` : a.name);
           return `<div style="${rowStyle}"><span style="font-size:12px;">${label}</span>
-            <button onclick="window.doFleetEmbark(${fid},${a.army_id},'${a.name.replace(/'/g, "\\'")}',this)" style="${btnGreen}">Embarcar</button></div>`;
+            <button ${popupAction('doFleetEmbark', [fid, a.army_id, a.name])} style="${btnGreen}">Embarcar</button></div>`;
         }).join('');
       }
 
       if (chars.length) {
         html += `<div style="font-size:10px;color:#9b8f7d;margin:4px 0 2px;">👑 Personajes sueltos</div>`;
         html += chars.map(c =>
-          `<div style="${rowStyle}"><span style="font-size:12px;">👑 ${c.name}</span>
-            <button onclick="window.doFleetEmbarkChar(${fid},${c.id},'${c.name.replace(/'/g, "\\'")}',this)" style="${btnGreen}">Embarcar</button></div>`
+          `<div style="${rowStyle}"><span style="font-size:12px;">👑 ${escapeHtml(c.name)}</span>
+            <button ${popupAction('doFleetEmbarkChar', [fid, c.id, c.name])} style="${btnGreen}">Embarcar</button></div>`
         ).join('');
       }
 
@@ -6006,7 +6203,7 @@ const attachFleetListeners = (fleet) => {
         html += `<div style="font-size:10px;color:#9b8f7d;margin:4px 0 2px;">⛏️ Constructores (${workers.length})</div>`;
         html += workers.map(w =>
           `<div style="${rowStyle}"><span style="font-size:12px;">⛏️ Constructor #${w.id}</span>
-            <button onclick="window.doFleetEmbarkWorker(${fid},${w.id},this)" style="${btnGreen}">Embarcar</button></div>`
+            <button ${popupAction('doFleetEmbarkWorker', [fid, w.id])} style="${btnGreen}">Embarcar</button></div>`
         ).join('');
       }
 
@@ -6031,24 +6228,24 @@ const attachFleetListeners = (fleet) => {
       if (armies.length) {
         html += `<div style="font-size:10px;color:#9b8f7d;margin:4px 0 2px;">⚔️ Ejércitos</div>`;
         html += armies.map(a => `<div style="${rowStyle}">
-          <span>⚔️ ${a.name} (${a.troop_count})</span>
-          <button onclick="window.doFleetDisembark(${a.army_id},'${a.name.replace(/'/g, "\\'")}',${fid},this)" style="${btnRed}">Desembarcar</button>
+          <span>⚔️ ${escapeHtml(a.name)} (${a.troop_count})</span>
+          <button ${popupAction('doFleetDisembark', [a.army_id, a.name, fid])} style="${btnRed}">Desembarcar</button>
         </div>`).join('');
       }
 
       if (chars.length) {
         html += `<div style="font-size:10px;color:#9b8f7d;margin:4px 0 2px;">👑 Personajes</div>`;
         html += chars.map(c => `<div style="${rowStyle}">
-          <span>👑 ${c.name}</span>
-          <button onclick="window.doFleetDisembarkChar(${c.id},'${c.name.replace(/'/g, "\\'")}',${fid},this)" style="${btnRed}">Desembarcar</button>
+          <span>👑 ${escapeHtml(c.name)}</span>
+          <button ${popupAction('doFleetDisembarkChar', [c.id, c.name, fid])} style="${btnRed}">Desembarcar</button>
         </div>`).join('');
       }
 
       if (workers.length) {
         html += `<div style="font-size:10px;color:#9b8f7d;margin:4px 0 2px;">⛏️ Constructores</div>`;
         html += workers.map(w => `<div style="${rowStyle}">
-          <span>⛏️ ${w.type_name} #${w.id}</span>
-          <button onclick="window.doFleetDisembarkWorker(${w.id},${fid},this)" style="${btnRed}">Desembarcar</button>
+          <span>⛏️ ${escapeHtml(w.type_name)} #${w.id}</span>
+          <button ${popupAction('doFleetDisembarkWorker', [w.id, fid])} style="${btnRed}">Desembarcar</button>
         </div>`).join('');
       }
 
@@ -7276,6 +7473,19 @@ const onGoldUpdated = (newGold) => {
   }
 };
 
+const stoppingImpersonation = ref(false);
+const handleStopImpersonation = async () => {
+  stoppingImpersonation.value = true;
+  try {
+    await mapApi.stopImpersonation();
+    localStorage.removeItem('user');
+    window.location.href = '/admin';
+  } catch (err) {
+    showToast(err.response?.data?.message || 'No se pudo volver a tu cuenta.', 'error');
+    stoppingImpersonation.value = false;
+  }
+};
+
 const handleLogout = async () => {
   try {
     console.log('[Auth] Logging out...');
@@ -7469,8 +7679,8 @@ const setupMapInteractionController = () => {
           if (panel) {
             const btnStyle = 'margin:2px;padding:3px 8px;border:none;border-radius:3px;background:#7c2d12;color:#fff;font-size:11px;cursor:pointer;';
             panel.innerHTML = `<div style="font-size:11px;color:#d1d5db;margin-bottom:4px;">⚓ Elige celda de desembarco:</div>` +
-              hexes.map(hx => `<button onclick="window.doFleetDisembarkAt(${armyId},'${armyName.replace(/'/g, "\\'")}','${hx.h3_index}','${hx.terrain_name}',this)"
-                style="${btnStyle}">🏖️ ${hx.terrain_name} <span style="font-size:9px;opacity:0.6;">${hx.h3_index.slice(0,8)}…</span></button>`
+              hexes.map(hx => `<button ${popupAction('doFleetDisembarkAt', [armyId, armyName, hx.h3_index, hx.terrain_name])}
+                style="${btnStyle}">🏖️ ${escapeHtml(hx.terrain_name)} <span style="font-size:9px;opacity:0.6;">${escapeHtml(hx.h3_index.slice(0,8))}…</span></button>`
               ).join('');
           } else {
             if (btn) btn.disabled = false;
@@ -7514,9 +7724,9 @@ const setupMapInteractionController = () => {
         const panel = btn?.closest('[id^="fl-panel-"]');
         if (panel) {
           const btnRed = 'padding:2px 8px;border:none;border-radius:3px;background:#7c2d12;color:#fff;font-size:11px;cursor:pointer;margin:2px;';
-          panel.innerHTML = `<div style="font-size:11px;color:#9b8f7d;margin-bottom:4px;">Elige dónde desembarcar a ${charName}:</div>` +
+          panel.innerHTML = `<div style="font-size:11px;color:#9b8f7d;margin-bottom:4px;">Elige dónde desembarcar a ${escapeHtml(charName)}:</div>` +
             landing.landing_hexes.map(hx =>
-              `<button onclick="window.doFleetDisembarkCharAt(${charId},'${charName.replace(/'/g, "\\'")}',${fleetId},'${hx.h3_index}','${hx.terrain_name}',this)" style="${btnRed}">${hx.terrain_name}</button>`
+              `<button ${popupAction('doFleetDisembarkCharAt', [charId, charName, fleetId, hx.h3_index, hx.terrain_name])} style="${btnRed}">${escapeHtml(hx.terrain_name)}</button>`
             ).join('');
         }
         if (btn) btn.disabled = false;
@@ -7563,7 +7773,7 @@ const setupMapInteractionController = () => {
           const btnRed = 'padding:2px 8px;border:none;border-radius:3px;background:#7c2d12;color:#fff;font-size:11px;cursor:pointer;margin:2px;';
           panel.innerHTML = `<div style="font-size:11px;color:#9b8f7d;margin-bottom:4px;">Elige dónde desembarcar el constructor:</div>` +
             landing.landing_hexes.map(hx =>
-              `<button onclick="window.doFleetDisembarkWorkerAt(${workerId},${fleetId},'${hx.h3_index}','${hx.terrain_name}',this)" style="${btnRed}">${hx.terrain_name}</button>`
+              `<button ${popupAction('doFleetDisembarkWorkerAt', [workerId, fleetId, hx.h3_index, hx.terrain_name])} style="${btnRed}">${escapeHtml(hx.terrain_name)}</button>`
             ).join('');
         }
         if (btn) btn.disabled = false;
@@ -7835,6 +8045,7 @@ const handleKeyDown = (event) => {
 
 // Lifecycle hooks
 onMounted(() => {
+  installPopupActions();
   if (!localStorage.getItem('staging_notice_seen')) {
     showStagingNotice.value = true;
     localStorage.setItem('staging_notice_seen', '1');
@@ -11120,6 +11331,38 @@ onBeforeUnmount(() => {
 }
 
 /* Toast Notifications - Bottom Right Corner */
+.impersonation-bar {
+  position: fixed;
+  left: 50%;
+  bottom: 16px;
+  transform: translateX(-50%);
+  z-index: 10001;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  max-width: calc(100vw - 32px);
+  padding: 8px 8px 8px 16px;
+  background: var(--umbra, #2a211a);
+  color: var(--bone, #e9dcc4);
+  border: 1px solid var(--minium, #b3392b);
+  border-radius: 6px;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.55);
+  font: 14px/1.4 'Alegreya Sans', sans-serif;
+}
+.impersonation-bar-btn {
+  flex-shrink: 0;
+  padding: 6px 12px;
+  border: 1px solid var(--minium, #b3392b);
+  border-radius: 4px;
+  background: var(--minium, #b3392b);
+  color: var(--bone, #e9dcc4);
+  font: 600 13px/1 'Alegreya Sans', sans-serif;
+  cursor: pointer;
+}
+.impersonation-bar-btn:hover:not(:disabled) { filter: brightness(1.12); }
+.impersonation-bar-btn:focus-visible { outline: 2px solid var(--gold, #e2b54a); outline-offset: 2px; }
+.impersonation-bar-btn:disabled { opacity: 0.6; cursor: default; }
+
 .selection-hint {
   position: fixed;
   top: 72px;

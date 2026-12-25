@@ -10,6 +10,7 @@ const GAME_CONFIG = require('../config/constants.js');
 const { buyWorker, GameActionError } = require('./gameActions.js');
 const { executeWorkerDestination, statusFor } = require('./territoryActions.js');
 const { Logger } = require('../utils/logger.js');
+const { parseBounds, cellsInBounds } = require('../utils/bbox');
 
 class WorkerService {
     /**
@@ -85,18 +86,9 @@ class WorkerService {
      */
     async GetInRegion(req, res) {
         try {
-            const { minLat, maxLat, minLng, maxLng } = req.query;
-            if (!minLat || !maxLat || !minLng || !maxLng) {
-                return res.status(400).json({ success: false, message: 'Parámetros de bounding box requeridos' });
-            }
-
-            const polygon = [
-                [parseFloat(minLat), parseFloat(minLng)],
-                [parseFloat(minLat), parseFloat(maxLng)],
-                [parseFloat(maxLat), parseFloat(maxLng)],
-                [parseFloat(maxLat), parseFloat(minLng)],
-            ];
-            const h3Cells = Array.from(h3.polygonToCells(polygon, 7)).slice(0, 50000);
+            const parsed = parseBounds(req.query);
+            if (parsed.error) return res.status(400).json({ success: false, message: parsed.error });
+            const h3Cells = parsed.tooLarge ? [] : cellsInBounds(parsed.bounds);
 
             if (h3Cells.length === 0) {
                 return res.json({ success: true, workers: [], current_player_id: req.user.player_id });

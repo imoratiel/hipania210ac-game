@@ -13,6 +13,42 @@ export function escapeHtml(value) {
     .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 }
 
+// Popup buttons are plain HTML strings, so they cannot bind listeners themselves, and the
+// Content-Security-Policy forbids inline onclick. A button names its action instead
+// (data-act + JSON data-args), and one document listener calls it with the button as the
+// last argument. Only the actions listed here can be called.
+const POPUP_ACTIONS = new Set([
+  'closeLeafletPopup', 'armyPopupNavigate',
+  'doFleetEmbark', 'doFleetEmbarkChar', 'doFleetEmbarkWorker',
+  'doFleetDisembark', 'doFleetDisembarkAt',
+  'doFleetDisembarkChar', 'doFleetDisembarkCharAt',
+  'doFleetDisembarkWorker', 'doFleetDisembarkWorkerAt',
+]);
+
+/** Attributes that make a button run window[action](...args, button) when clicked. */
+export function popupAction(action, args = [], stopPropagation = false) {
+  return `data-act="${action}" data-args="${escapeHtml(JSON.stringify(args))}"${stopPropagation ? ' data-stop="1"' : ''}`;
+}
+
+let popupActionsInstalled = false;
+export function installPopupActions() {
+  if (popupActionsInstalled) return;
+  popupActionsInstalled = true;
+  // Capture phase, so data-stop keeps the click from reaching the popup's own handlers,
+  // as the old inline event.stopPropagation() did.
+  document.addEventListener('click', (event) => {
+    const button = event.target instanceof Element ? event.target.closest('[data-act]') : null;
+    if (!button || !POPUP_ACTIONS.has(button.dataset.act)) return;
+    const handler = window[button.dataset.act];
+    if (typeof handler !== 'function') return;
+    let args;
+    try { args = JSON.parse(button.dataset.args || '[]'); } catch { return; }
+    if (!Array.isArray(args)) return;
+    if (button.dataset.stop) event.stopPropagation();
+    handler(...args, button);
+  }, true);
+}
+
 const fmt = (n) => Number(n || 0).toLocaleString('es-ES', { useGrouping: 'always' });
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 
@@ -112,7 +148,7 @@ export function generateCellPopupContent(cell, config) {
         <span class="cip-meter-val">${pct}</span>
       </div>`;
     }
-  } else if (cell.territory && cell.player_id) {
+  } else if (cell.player_id && !isOwn) {
     html += '<p class="cip-note">Para ver su población y reservas necesitas espiar este territorio.</p>';
   }
 
@@ -207,7 +243,7 @@ export function generateCellPopupContent(cell, config) {
   }
   if (danger) html += `<div class="cip-actions cip-actions--danger">${danger}</div>`;
 
-  html += '<button type="button" class="cip-close" onclick="window.closeLeafletPopup()">Cerrar</button>';
+  html += '<button type="button" class="cip-close" data-act="closeLeafletPopup">Cerrar</button>';
   html += '</div>';
   return html;
 }
@@ -297,9 +333,9 @@ export function generateArmyPopup(armyData, config) {
     const prevDis = navIndex === 0;
     const nextDis = navIndex === navTotal - 1;
     popupContent += `<div style="display:flex;align-items:center;justify-content:space-between;padding:6px 10px;background:rgba(0,0,0,0.35);border-bottom:1px solid rgba(255,255,255,0.08);margin-bottom:6px;gap:8px;">`;
-    popupContent += `<button onclick="event.stopPropagation();window.armyPopupNavigate(-1)" ${prevDis ? 'disabled' : ''} style="${prevDis ? btnDisStyle : btnStyle}">◀</button>`;
+    popupContent += `<button ${popupAction('armyPopupNavigate', [-1], true)} ${prevDis ? 'disabled' : ''} style="${prevDis ? btnDisStyle : btnStyle}">◀</button>`;
     popupContent += `<span style="font-family:'Alegreya Sans', 'Segoe UI', sans-serif;font-size:0.7rem;color:#94a3b8;letter-spacing:0.08em;text-transform:uppercase;flex:1;text-align:center;">${navIndex + 1} <span style="color:#475569;">de</span> ${navTotal}</span>`;
-    popupContent += `<button onclick="event.stopPropagation();window.armyPopupNavigate(1)" ${nextDis ? 'disabled' : ''} style="${nextDis ? btnDisStyle : btnStyle}">▶</button>`;
+    popupContent += `<button ${popupAction('armyPopupNavigate', [1], true)} ${nextDis ? 'disabled' : ''} style="${nextDis ? btnDisStyle : btnStyle}">▶</button>`;
     popupContent += `</div>`;
   }
 
@@ -316,8 +352,8 @@ export function generateArmyPopup(armyData, config) {
 
     // HEADER
     popupContent += `<div class="army-header ${armyClass}">`;
-    popupContent += `<h3 class="army-title">${isOwnArmy ? '🛡️ ' : '⚔️ '}${army.name || 'Ejército sin nombre'}</h3>`;
-    popupContent += `<p class="army-owner" style="border-bottom:2px solid ${army.player_color ?? '#e07a63'}">👤 ${army.player_name ?? 'Rebeldes'}</p>`;
+    popupContent += `<h3 class="army-title">${isOwnArmy ? '🛡️ ' : '⚔️ '}${escapeHtml(army.name || 'Ejército sin nombre')}</h3>`;
+    popupContent += `<p class="army-owner" style="border-bottom:2px solid ${escapeHtml(army.player_color ?? '#e07a63')}">👤 ${escapeHtml(army.player_name ?? 'Rebeldes')}</p>`;
     popupContent += `</div>`;
 
     // LOCATION
@@ -345,11 +381,16 @@ export function generateArmyPopup(armyData, config) {
               <path d="M12 13c-5 0-8 2.5-8 4v1h16v-1c0-1.5-3-4-8-4z"/>
             </svg>
           </span>`;
-          popupContent += `<button id="char-army-btn-${army.army_id}" data-char-id="${c.id}" class="popup-char-link" style="flex:1;text-align:left;" title="Ver ficha del personaje">${c.full_title || c.name}</button>`;
-          popupContent += `<span class="troop-quantity" style="color:#b8863b;font-size:0.72rem;" title="Bono de combate al ejército">⚔️+${c.combat_buff_pct}%</span>`;
-          popupContent += `<div class="guard-bar-mini" title="Guardia ${c.personal_guard}/25">
+          popupContent += `<button id="char-army-btn-${army.army_id}" data-char-id="${escapeHtml(c.id)}" class="popup-char-link" style="flex:1;text-align:left;" title="Ver ficha del personaje">${escapeHtml(c.full_title || c.name)}</button>`;
+          // Bonus and guard only for own commanders (the server hides them for enemies)
+          if (c.combat_buff_pct != null) {
+            popupContent += `<span class="troop-quantity" style="color:#b8863b;font-size:0.72rem;" title="Bono de combate al ejército">⚔️+${c.combat_buff_pct}%</span>`;
+          }
+          if (c.personal_guard != null) {
+            popupContent += `<div class="guard-bar-mini" title="Guardia ${c.personal_guard}/25">
             <div style="width:${guardFill}%;background:${guardColor};height:100%;border-radius:2px;"></div>
           </div>`;
+          }
           popupContent += `</div>`;
         }
 
@@ -358,7 +399,7 @@ export function generateArmyPopup(armyData, config) {
             const unitIcon = getUnitIcon(unit.unit_class);
             popupContent += `<div class="army-troop-item">`;
             popupContent += `<span class="troop-icon">${unitIcon}</span>`;
-            popupContent += `<span class="troop-name">${unit.unit_name}:</span>`;
+            popupContent += `<span class="troop-name">${escapeHtml(unit.unit_name)}:</span>`;
             popupContent += `<span class="troop-quantity">${fmt(unit.quantity)}</span>`;
             popupContent += `</div>`;
           });
@@ -403,7 +444,7 @@ export function generateArmyPopup(armyData, config) {
       const isGarrison = army.is_garrison === true;
       if (isGarrison) popupContent += `<p class="status-text">🏰 Guarnición</p>`;
       else if (isRecovering) popupContent += `<p class="status-text">🛌 Recuperando (${Number(army.recovering)}⏳)</p>`;
-      else if (isMoving) popupContent += `<p class="status-text">🏃 → ${army.destination}</p>`;
+      else if (isMoving) popupContent += `<p class="status-text">🏃 → ${escapeHtml(army.destination)}</p>`;
       else popupContent += `<p class="status-text">📍 Estacionado</p>`;
       // Conquest cooldown: only blocks conquering fiefs owned by another player
       const cooldownTurns = Number(army.conquer_cooldown_turns) || 0;
@@ -421,8 +462,8 @@ export function generateArmyPopup(armyData, config) {
         for (const cap of army.captives) {
           popupContent += `<div class="army-troop-item">`;
           popupContent += `<span class="troop-icon">⛓️</span>`;
-          popupContent += `<span class="troop-name" style="flex:1;">${cap.name}</span>`;
-          popupContent += `<span class="troop-quantity" style="color:#9b8f7d;font-size:0.7rem;margin-right:4px;">${cap.player_name}</span>`;
+          popupContent += `<span class="troop-name" style="flex:1;">${escapeHtml(cap.name)}</span>`;
+          popupContent += `<span class="troop-quantity" style="color:#9b8f7d;font-size:0.7rem;margin-right:4px;">${escapeHtml(cap.player_name)}</span>`;
           if (isOwnArmy && cap.age >= 16) {
             popupContent += `<button id="captive-execute-${cap.id}" style="background:#6b2a20;border:none;color:#fca5a5;border-radius:3px;padding:1px 5px;font-size:0.7rem;cursor:pointer;" title="Ejecutar">☠️</button>`;
           }
@@ -471,7 +512,7 @@ export function generateArmyPopup(armyData, config) {
         const canAssign = !!characterAtHex;
         const cmdClass = canAssign ? 'army-action-icon' : 'army-action-icon army-action-disabled';
         const cmdTitle = canAssign
-          ? `Asignar ${characterAtHex.name} como comandante`
+          ? `Asignar ${escapeHtml(characterAtHex.name)} como comandante`
           : 'No hay personaje disponible en este territorio';
         popupContent += `<button id="army-commander-${army.army_id}" class="${cmdClass}" ${!canAssign ? 'disabled' : ''} title="${cmdTitle}" aria-label="${cmdTitle}">${iconSvg('commander')}</button>`;
       }
@@ -526,7 +567,7 @@ export function generateArmyPopup(armyData, config) {
     popupContent += '<p class="army-empty">⚠️ No se encontraron ejércitos en esta ubicación</p>';
   }
 
-  popupContent += `<button class="btn-popup btn-close-popup" onclick="window.closeLeafletPopup()" style="margin:6px 10px 4px;">✖ Cerrar</button>`;
+  popupContent += `<button class="btn-popup btn-close-popup" data-act="closeLeafletPopup" style="margin:6px 10px 4px;">✖ Cerrar</button>`;
 
   popupContent += '</div>';
 

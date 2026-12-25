@@ -1,6 +1,7 @@
 const { Logger } = require('../utils/logger');
 const TerrainModel = require('../models/TerrainModel.js');
 const h3 = require('h3-js');
+const { parseBounds, cellsInBounds } = require('../utils/bbox');
 const { getTerrainColor } = require('../logic/territory.js');
 const pool = require('../../db.js');
 const cache = require('./CacheService.js');
@@ -64,15 +65,11 @@ function bridgeBanks(cell, neighbourCells, terrainOf, water, bridgeCells) {
 class TerrainService {
     async GetRegion(req,res){
         try {
-            const { minLat, maxLat, minLng, maxLng, res: resolution } = req.query;
-            if (!minLat || !maxLat || !minLng || !maxLng) return res.status(400).json({ error: 'Missing bounding box parameters' });
-
-            const bounds = { minLat: parseFloat(minLat), maxLat: parseFloat(maxLat), minLng: parseFloat(minLng), maxLng: parseFloat(maxLng) };
-            if (Object.values(bounds).some(isNaN)) return res.status(400).json({ error: 'Invalid bounding box parameters' });
-
-            const H3_RESOLUTION = resolution ? parseInt(resolution, 10) : 7;
-            const polygon = [[bounds.minLat, bounds.minLng], [bounds.minLat, bounds.maxLng], [bounds.maxLat, bounds.maxLng], [bounds.maxLat, bounds.minLng]];
-            const h3CellsArray = Array.from(h3.polygonToCells(polygon, H3_RESOLUTION)).slice(0, 50000);
+            // The resolution is fixed (h3_map holds resolution-7 cells); the `res` query value is ignored.
+            const parsed = parseBounds(req.query);
+            if (parsed.error) return res.status(400).json({ error: parsed.error });
+            if (parsed.tooLarge) return res.json([]);
+            const h3CellsArray = cellsInBounds(parsed.bounds);
 
             if (h3CellsArray.length === 0) return res.json([]);
 
@@ -91,6 +88,7 @@ class TerrainService {
                 if (row.player_id)               hex.player_id       = row.player_id;
                 if (row.player_color)            hex.player_color    = row.player_color;
                 if (row.is_capital)              hex.is_capital      = true;
+                if (row.player_id && !row.in_division) hex.no_division = true;
                 if (row.location_name)           hex.location_name   = row.location_name;
                 if (row.settlement_type)         hex.settlement_type = row.settlement_type;
                 if (row.terrain_type_id === 15)  hex.is_bridge       = true;
@@ -101,7 +99,7 @@ class TerrainService {
             res.json(hexagons);
         } catch (error) {
             console.error('❌ Error fetching map data:', error);
-            res.status(500).json({ error: 'Failed to fetch map data', message: error.message });
+            res.status(500).json({ error: 'Error al cargar el mapa' });
         }
     }
     async GetTerrainTypes(req,res){
@@ -119,27 +117,14 @@ class TerrainService {
             cache.set(CACHE_KEY, terrainTypes, 0);
             res.json(terrainTypes);
         } catch (error) {
-            res.status(500).json({ error: 'Failed to fetch terrain types', message: error.message });
+            res.status(500).json({ error: 'Error al cargar los tipos de terreno' });
         }
     }
     async GetBuildingsInBounds(req, res) {
         try {
-            const { minLat, maxLat, minLng, maxLng } = req.query;
-            if (!minLat || !maxLat || !minLng || !maxLng) {
-                return res.status(400).json({ success: false, message: 'Missing bounding box parameters' });
-            }
-            const bounds = {
-                minLat: parseFloat(minLat), maxLat: parseFloat(maxLat),
-                minLng: parseFloat(minLng), maxLng: parseFloat(maxLng)
-            };
-            if (Object.values(bounds).some(isNaN)) {
-                return res.status(400).json({ success: false, message: 'Invalid bounding box parameters' });
-            }
-            const polygon = [
-                [bounds.minLat, bounds.minLng], [bounds.minLat, bounds.maxLng],
-                [bounds.maxLat, bounds.maxLng], [bounds.maxLat, bounds.minLng]
-            ];
-            const h3CellsArray = Array.from(h3.polygonToCells(polygon, 7)).slice(0, 50000);
+            const parsed = parseBounds(req.query);
+            if (parsed.error) return res.status(400).json({ success: false, message: parsed.error });
+            const h3CellsArray = parsed.tooLarge ? [] : cellsInBounds(parsed.bounds);
             if (h3CellsArray.length === 0) {
                 return res.json({ success: true, buildings: [] });
             }
@@ -147,7 +132,7 @@ class TerrainService {
             res.json({ success: true, buildings: result.rows });
         } catch (error) {
             Logger.error(error, { endpoint: '/map/buildings', method: 'GET' });
-            res.status(500).json({ success: false, message: error.message });
+            res.status(500).json({ success: false, message: 'Error interno del servidor' });
         }
     }
     async GetCellDetails(req, res) {
@@ -289,7 +274,7 @@ class TerrainService {
                     turns_left:       cell.fief_building_constructing ? cell.fief_building_turns_left : null,
                     conservation:     cell.fief_building_conservation ?? 100,
                     construction_time_turns: cell.fief_building_construction_time ?? 0,
-                    upgrade: (!cell.fief_building_constructing && cell.upgrade_building_id) ? {
+                    upgrade: (isOwnFief && !cell.fief_building_constructing && cell.upgrade_building_id) ? {
                         id:        cell.upgrade_building_id,
                         name:      cell.upgrade_building_name,
                         gold_cost: cell.upgrade_gold_cost,
@@ -312,7 +297,9 @@ class TerrainService {
                 can_demolish_building,
                 rebellion,
                 comarca_potential,
-                territory: cell.population ? {
+                // Population, stores and improvements of a fief are its owner's secret
+                // (other players learn them by spying)
+                territory: (isOwnFief && cell.population) ? {
                     population: cell.population,
                     happiness: cell.division_id
                         ? Math.min(100, Math.floor((cell.happiness || 0) * 1.10))
@@ -332,7 +319,7 @@ class TerrainService {
             });
         } catch (error) {
             Logger.error(error, { endpoint: '/map/cell-details', h3_index: req.params?.h3_index });
-            res.status(500).json({ error: 'Error al obtener detalles de celda', message: error.message });
+            res.status(500).json({ error: 'Error al obtener detalles de celda' });
         }
     }
 
@@ -492,7 +479,7 @@ class TerrainService {
             res.json({ success: true, demolitions: result.rows });
         } catch (error) {
             Logger.error(error, { endpoint: '/map/building-demolitions' });
-            res.status(500).json({ success: false, message: error.message });
+            res.status(500).json({ success: false, message: 'Error interno del servidor' });
         }
     }
 

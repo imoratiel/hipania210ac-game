@@ -23,6 +23,8 @@ class CombatModel {
                    food_provisions, gold_provisions, wood_provisions
             FROM armies
             WHERE h3_index = $1
+            ORDER BY army_id
+            FOR UPDATE
         `, [h3Index]);
 
         const armies = armiesResult.rows;

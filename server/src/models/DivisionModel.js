@@ -170,11 +170,14 @@ class DivisionModel {
     async LockAndVerifyFiefs(client, h3_indices, player_id) {
         if (h3_indices.length === 0) throw new Error('Lista de feudos vacia');
 
-        // Verify ownership via h3_map (source of truth)
+        // Verify ownership via h3_map (source of truth), locking the rows so a conquest
+        // cannot change the owner before the division is created
         const ownerResult = await client.query(`
             SELECT h3_index, player_id AS owner_id
             FROM h3_map
             WHERE h3_index = ANY($1::text[])
+            ORDER BY h3_index
+            FOR UPDATE
         `, [h3_indices]);
 
         if (ownerResult.rows.length !== h3_indices.length) {
@@ -187,16 +190,18 @@ class DivisionModel {
             }
         }
 
-        // Check division_id only for fiefs that have a territory_details row
+        // Lock every existing territory_details row of the list, then check none has a division
         const divResult = await client.query(`
             SELECT h3_index, division_id
             FROM territory_details
-            WHERE h3_index = ANY($1::text[]) AND division_id IS NOT NULL
+            WHERE h3_index = ANY($1::text[])
+            ORDER BY h3_index
             FOR UPDATE
         `, [h3_indices]);
 
-        if (divResult.rows.length > 0) {
-            throw new Error(`El feudo ${divResult.rows[0].h3_index} ya fue asignado a otra division`);
+        const taken = divResult.rows.find(r => r.division_id !== null);
+        if (taken) {
+            throw new Error(`El feudo en ${cellLabel(taken.h3_index)} ya pertenece a otra comarca`);
         }
 
         return ownerResult.rows;
@@ -276,14 +281,19 @@ class DivisionModel {
      * Asigna masivamente un division_id a una lista de feudos.
      * Siempre sobreescribe — la validación de propiedad se hace en la capa de servicio.
      */
-    async AssignFiefsToDivision(client, division_id, h3_indices) {
+    async AssignFiefsToDivision(client, division_id, h3_indices, { onlyFree = false } = {}) {
         if (h3_indices.length === 0) return;
-        await client.query(`
+        // onlyFree: never take a fief from another division (proclamation); throws if any was taken
+        const result = await client.query(`
             INSERT INTO territory_details (h3_index, division_id)
             SELECT unnest($2::text[]), $1
             ON CONFLICT (h3_index) DO UPDATE
               SET division_id = EXCLUDED.division_id
+              ${onlyFree ? 'WHERE territory_details.division_id IS NULL' : ''}
         `, [division_id, h3_indices]);
+        if (onlyFree && result.rowCount !== h3_indices.length) {
+            throw new Error('Algún feudo ya pertenece a otra comarca');
+        }
     }
 }
 

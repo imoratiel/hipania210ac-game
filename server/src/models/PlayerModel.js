@@ -21,7 +21,7 @@ class PlayerModel {
         return result;
     }
     async GetPlayerByUsername(username){
-        const result = await pool.query('SELECT player_id, username, display_name, password, role, capital_h3, gold, is_initialized FROM players WHERE LOWER(username) = LOWER($1)', [username]);
+        const result = await pool.query('SELECT player_id, username, display_name, password, role, capital_h3, gold, is_initialized, deleted, session_version FROM players WHERE LOWER(username) = LOWER($1)', [username]);
         return result;
     }
 
@@ -51,7 +51,7 @@ class PlayerModel {
      */
     async GetPlayerById(playerId) {
         const result = await pool.query(
-            'SELECT player_id, username, display_name, role, capital_h3 FROM players WHERE player_id = $1',
+            'SELECT player_id, username, display_name, role, capital_h3, deleted, is_blocked, session_version FROM players WHERE player_id = $1',
             [playerId]
         );
         return result.rows[0] ?? null;

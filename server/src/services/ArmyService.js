@@ -1,4 +1,5 @@
 const { Logger } = require('../utils/logger');
+const { publicError, isPublic, publicMessage } = require('../utils/publicError');
 const cache = require('./CacheService.js');
 const ArmyModel = require('../models/ArmyModel.js');
 const CharacterModel = require('../models/CharacterModel.js');
@@ -10,9 +11,12 @@ const GAME_CONFIG = require('../config/constants.js');
 const { getArmyLimit, getPopulationCap } = require('../config/gameFunctions.js');
 const NameGenerator = require('../logic/NameGenerator.js');
 const recruitmentNetwork = require('../logic/recruitmentNetwork.js');
-const { executeRecruitment, GameActionError } = require('./gameActions.js');
+const { executeRecruitment, inheritCooldowns, GameActionError } = require('./gameActions.js');
 const { executeMoveOrder, statusFor } = require('./territoryActions.js');
 const NotificationService = require('./NotificationService.js');
+const { validateName, NAME_RULES } = require('../utils/nameValidator');
+const { parseBounds, cellsInBounds } = require('../utils/bbox');
+const { getVisibleHexes, isHexVisible } = require('../logic/visibility');
 
 class ArmyService {
     async GetArmyDetails(req, res) {
@@ -21,7 +25,13 @@ class ArmyService {
             const requestingPlayerId = req.user.player_id;
 
             const armiesResult = await ArmyModel.GetArmyDetailsByHex(h3_index);
-            const armies = armiesResult.rows;
+            let armies = armiesResult.rows;
+
+            // Fog of war: other players' armies only on a hex the player can see
+            if (armies.some(a => a.player_id !== requestingPlayerId)
+                && !(await isHexVisible(requestingPlayerId, h3_index))) {
+                armies = armies.filter(a => a.player_id === requestingPlayerId);
+            }
 
             for (const army of armies) {
                 const isOwn = army.player_id === requestingPlayerId;
@@ -53,6 +63,14 @@ class ArmyService {
                     army.gold_provisions = null;
                     army.wood_provisions = null;
                     army.conquer_cooldown_turns = null;
+                    army.destination = null;
+                    army.recovering = null;
+                    army.captives = [];
+                    army.last_colocated_scout_turn = null;
+                    if (army.commander) {
+                        // Who leads it is visible; their strength is not
+                        army.commander = { id: army.commander.id, name: army.commander.name, full_title: army.commander.full_title };
+                    }
                     army.is_enemy = true;
                 }
             }
@@ -87,7 +105,15 @@ class ArmyService {
 
             const cultureRow = await client.query('SELECT culture_id FROM players WHERE player_id = $1', [player_id]);
             const culture_id = cultureRow.rows[0]?.culture_id ?? null;
-            const army_name = req.body.army_name || NameGenerator.generate(culture_id);
+            let army_name = NameGenerator.generate(culture_id);
+            if (req.body.army_name != null && req.body.army_name !== '') {
+                const nameError = validateName(req.body.army_name, NAME_RULES.army);
+                if (nameError) {
+                    await client.query('ROLLBACK');
+                    return res.status(400).json({ success: false, message: nameError });
+                }
+                army_name = req.body.army_name.trim();
+            }
             const result = await executeRecruitment(client, player_id, { h3_index, unit_type_id, quantity, army_name });
             await client.query('COMMIT');
 
@@ -100,7 +126,7 @@ class ArmyService {
                 return res.status(400).json({ success: false, message: error.message });
             }
             Logger.error(error, { endpoint: '/military/recruit', method: 'POST', userId: req.user?.player_id, payload: req.body });
-            res.status(500).json({ success: false, message: 'Error al reclutar unidades', error: error.message });
+            res.status(500).json({ success: false, message: 'Error al reclutar unidades' });
         } finally {
             client.release();
         }
@@ -425,10 +451,11 @@ class ArmyService {
             if (!army_id || typeof new_name !== 'string') {
                 return res.status(400).json({ success: false, message: 'Faltan parámetros requeridos' });
             }
-            const trimmed = new_name.trim();
-            if (trimmed.length < 3 || trimmed.length > 25) {
-                return res.status(400).json({ success: false, message: 'El nombre debe tener entre 3 y 25 caracteres' });
+            const nameError = validateName(new_name, NAME_RULES.army);
+            if (nameError) {
+                return res.status(400).json({ success: false, message: nameError });
             }
+            const trimmed = new_name.trim();
 
             const updated = await ArmyModel.updateName(army_id, player_id, trimmed);
             if (!updated) {
@@ -533,6 +560,9 @@ class ArmyService {
                     );
                 }
             }
+
+            // 4b. The host keeps the cooldowns of the armies it absorbs
+            await inheritCooldowns(client, dissolveIds, army_id);
 
             // 5. Eliminar las tropas restantes de los ejércitos disueltos
             //    (las transferidas ya tienen army_id = host, así que no se borran)
@@ -641,7 +671,9 @@ class ArmyService {
                 `SELECT army_id, name, h3_index, destination, is_garrison,
                         gold_provisions, food_provisions, wood_provisions, stone_provisions, iron_provisions
                  FROM armies
-                 WHERE army_id = ANY($1::int[]) AND player_id = $2`,
+                 WHERE army_id = ANY($1::int[]) AND player_id = $2
+                 ORDER BY army_id
+                 FOR UPDATE`,
                 [[from_army_id, to_army_id], player_id]
             );
 
@@ -667,10 +699,14 @@ class ArmyService {
             }
 
             // Transfer troops
+            let movedTroops = false;
             for (const { unit_type_id, quantity } of troops) {
                 if (!unit_type_id || !quantity || quantity <= 0) continue;
                 await ArmyModel.TransferTroops(client, from_army_id, to_army_id, unit_type_id, quantity);
+                movedTroops = true;
             }
+            // The moved troops keep the source army's attack/conquest cooldowns
+            if (movedTroops) await inheritCooldowns(client, [from_army_id], to_army_id);
 
             // Transfer provisions
             const PROV_FIELDS = ['gold', 'food', 'wood', 'stone', 'iron'];
@@ -752,7 +788,7 @@ class ArmyService {
         } catch (error) {
             await client.query('ROLLBACK');
             Logger.error(error, { endpoint: '/military/transfer', method: 'POST', userId: req.user?.player_id, payload: req.body });
-            res.status(500).json({ success: false, message: error.message || 'Error al transferir tropas' });
+            res.status(isPublic(error) ? 400 : 500).json({ success: false, message: publicMessage(error, 'Error al transferir tropas') });
         } finally {
             client.release();
         }
@@ -760,67 +796,20 @@ class ArmyService {
 
     async GetArmiesInRegion(req, res) {
         try {
-            const { minLat, maxLat, minLng, maxLng } = req.query;
-
-            if (!minLat || !maxLat || !minLng || !maxLng) {
-                return res.status(400).json({ success: false, message: 'Missing bounding box parameters' });
-            }
-
-            const bounds = {
-                minLat: parseFloat(minLat),
-                maxLat: parseFloat(maxLat),
-                minLng: parseFloat(minLng),
-                maxLng: parseFloat(maxLng)
-            };
-
-            if (Object.values(bounds).some(isNaN)) {
-                return res.status(400).json({ success: false, message: 'Invalid bounding box parameters' });
-            }
+            const parsed = parseBounds(req.query);
+            if (parsed.error) return res.status(400).json({ success: false, message: parsed.error });
 
             const playerId = req.user.player_id;
-            const H3_RESOLUTION = 7;
-            const polygon = [
-                [bounds.minLat, bounds.minLng],
-                [bounds.minLat, bounds.maxLng],
-                [bounds.maxLat, bounds.maxLng],
-                [bounds.maxLat, bounds.minLng]
-            ];
-            const h3CellsArray = Array.from(h3.polygonToCells(polygon, H3_RESOLUTION)).slice(0, 50000);
+            const h3CellsArray = parsed.tooLarge ? [] : cellsInBounds(parsed.bounds);
 
             if (h3CellsArray.length === 0) {
                 return res.json({ success: true, armies: [], current_player_id: playerId });
             }
 
-            // Fetch armies in viewport + player's vision sources in parallel
-            const [armiesResult, ownArmyVision, ownFiefPositions, characterPositions, workerPositions, fleetPositions] = await Promise.all([
+            const [armiesResult, visibleHexes] = await Promise.all([
                 ArmyModel.GetArmiesInBounds(h3CellsArray),
-                ArmyModel.GetPlayerArmiesWithDetection(playerId),
-                ArmyModel.GetPlayerFiefPositions(playerId),
-                CharacterModel.getStandalonePositions(playerId),
-                WorkerModel.GetPlayerWorkerPositions(playerId),
-                ArmyModel.GetPlayerFleetPositions(playerId),
+                getVisibleHexes(playerId),
             ]);
-
-            const fiefRange      = GAME_CONFIG.MILITARY.FIEF_DETECTION_RANGE;
-            const characterRange = GAME_CONFIG.CHARACTERS.DETECTION_RANGE;
-            const FLEET_DETECTION_RANGE = 10;
-            const visibleHexes = new Set();
-
-            for (const army of ownArmyVision) {
-                h3.gridDisk(army.h3_index, army.detection_range).forEach(hex => visibleHexes.add(hex));
-            }
-            for (const fiefH3 of ownFiefPositions) {
-                h3.gridDisk(fiefH3, fiefRange).forEach(hex => visibleHexes.add(hex));
-            }
-            for (const charH3 of characterPositions) {
-                h3.gridDisk(charH3, characterRange).forEach(hex => visibleHexes.add(hex));
-            }
-            for (const w of workerPositions) {
-                h3.gridDisk(w.h3_index, w.detection_range).forEach(hex => visibleHexes.add(hex));
-            }
-            for (const fleetH3 of fleetPositions) {
-                h3.gridDisk(fleetH3, FLEET_DETECTION_RANGE).forEach(hex => visibleHexes.add(hex));
-            }
 
             // Own armies always visible; enemy armies only if in the visible zone
             const visibleArmies = armiesResult.rows
@@ -1164,9 +1153,16 @@ class ArmyService {
                 troopsToDischarge = allTroops.rows.map(r => ({ ...r, currentTotal: r.quantity }));
             } else {
                 if (!troops || !troops.length) { await client.query('ROLLBACK'); return res.status(400).json({ success: false, message: 'Indica las tropas a licenciar' }); }
-                troopsToDischarge = [];
+                // One entry per unit type: repeated entries are added up, so the same
+                // soldiers cannot be checked (and returned to the population) several times
+                const requested = new Map();
                 for (const t of troops) {
-                    if (!t.quantity || t.quantity <= 0) continue;
+                    if (!t || !t.quantity || t.quantity <= 0) continue;
+                    requested.set(t.unit_type_id, (requested.get(t.unit_type_id) ?? 0) + t.quantity);
+                }
+                troopsToDischarge = [];
+                for (const [unit_type_id, quantity] of requested) {
+                    const t = { unit_type_id, quantity };
                     const current = await client.query(
                         'SELECT COALESCE(SUM(quantity),0)::int AS total FROM troops WHERE army_id = $1 AND unit_type_id = $2',
                         [army_id, t.unit_type_id]

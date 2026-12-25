@@ -9,6 +9,9 @@ const { Logger } = require('../utils/logger');
 const UPLOAD_DIR = path.join(__dirname, '../../uploads/bug-reports');
 if (!fs.existsSync(UPLOAD_DIR)) fs.mkdirSync(UPLOAD_DIR, { recursive: true });
 
+const MAX_REPORTS_PER_DAY = 10;
+const MAX_REPORT_LENGTH   = 5000;
+
 const storage = multer.diskStorage({
     destination: (_req, _file, cb) => cb(null, UPLOAD_DIR),
     filename:    (_req, file, cb) => {
@@ -103,11 +106,28 @@ class BugReportService {
         const { message } = req.body;
         const image_path = req.file ? `/bug-reports/${req.file.filename}` : null;
 
+        // On any rejection, the uploaded image must not stay on disk
+        const discardUpload = () => { if (req.file?.path) fs.unlink(req.file.path, () => {}); };
+
+        if (typeof message === 'string' && message.length > MAX_REPORT_LENGTH) {
+            discardUpload();
+            return res.status(400).json({ success: false, message: `La descripción admite ${MAX_REPORT_LENGTH.toLocaleString('es-ES', { useGrouping: 'always' })} caracteres.` });
+        }
         if (!message?.trim() && !image_path) {
+            discardUpload();
             return res.status(400).json({ success: false, message: 'Añade una descripción o una captura de pantalla.' });
         }
 
         try {
+            const { rows } = await pool.query(
+                `SELECT COUNT(*)::int AS n FROM bug_reports
+                 WHERE player_id = $1 AND created_at > NOW() - INTERVAL '24 hours'`,
+                [player_id]
+            );
+            if (rows[0].n >= MAX_REPORTS_PER_DAY) {
+                discardUpload();
+                return res.status(429).json({ success: false, message: `Ya has enviado ${MAX_REPORTS_PER_DAY} informes hoy. Gracias; podrás enviar más mañana.` });
+            }
             await pool.query(
                 `INSERT INTO bug_reports (player_id, message, image_path) VALUES ($1, $2, $3)`,
                 [player_id, message?.trim() || '', image_path]
@@ -115,6 +135,7 @@ class BugReportService {
             Logger.action(`Bug report recibido de player ${player_id}`, player_id);
             return res.json({ success: true });
         } catch (err) {
+            discardUpload();
             Logger.error(err, { context: 'BugReportService.Submit', player_id });
             return res.status(500).json({ success: false, message: 'Error al guardar el reporte.' });
         }

@@ -34,9 +34,10 @@ const GAME_CONFIG = {
         COMBAT_DRAW_THRESHOLD: 0.02,    // Diferencia mínima de presión para no ser empate (2%)
         COMBAT_DEFENDER_BONUS: 1.15,    // Multiplicador de defensa para el ejército defensor (+15%)
         // 😴 Cansancio post-batalla
-        COMBAT_GREAT_BATTLE_RATIO:        1.5,  // ratio ≤ 1.5  → Gran Batalla (80% stamina perdida)
+        COMBAT_GREAT_BATTLE_RATIO:        1.5,  // ratio ≤ 1.5  → Gran Batalla (estamina hasta 20, perdiendo como mucho el 40%)
         COMBAT_MASSACRE_RATIO:           50,    // ratio ≥ 50   → Matanza (sin pérdida de stamina)
         COMBAT_GREAT_STAMINA_FLOOR:      20,    // stamina mínima tras Gran Batalla
+        COMBAT_GREAT_MAX_STAMINA_LOSS:  0.40,   // la Gran Batalla quita como mucho este % de la estamina de cada tropa
         COMBAT_GREAT_RECOVERY_TURNS:      4,    // turnos para recuperación completa (Gran Batalla)
         COMBAT_SKIRMISH_STAMINA_LOSS:    20,    // pérdida stamina en batalla intermedia (1 turno)
         COMBAT_EARLY_MOVE_MORALE_PENALTY: 10,   // % moral perdida/turno por moverse en recuperación

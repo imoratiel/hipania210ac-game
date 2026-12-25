@@ -47,7 +47,7 @@ class TurnService {
             res.json(withCountdown(payload));
         } catch (error) {
             Logger.error(error, { endpoint: '/game/world-state', method: 'GET', userId: req.user?.player_id });
-            res.status(500).json({ success: false, error: error.message });
+            res.status(500).json({ success: false, message: 'Error al obtener el estado del mundo' });
         }
     }
 

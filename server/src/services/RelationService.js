@@ -85,13 +85,19 @@ const { Logger } = require('../utils/logger');
 const cache = require('./CacheService.js');
 const RelationModel = require('../models/RelationModel.js');
 const NotificationService = require('./NotificationService.js');
+const CharacterModel = require('../models/CharacterModel.js');
+const DynastyService = require('./DynastyService.js');
 const {
     TRIBUTO_MIN_RATE, TRIBUTO_MAX_RATE,
     TRIBUTO_MIN_MONTHS, TRIBUTO_MAX_MONTHS,
     MERCENARIOS_MIN_MONTHS, MERCENARIOS_MAX_MONTHS, MERCENARIOS_MIN_PAY,
     REPUTATION_BREAK_PENALTY,
+    REPUTATION_WAR_BY_ATTACK, REPUTATION_WAR_BREAKING_TREATIES, REPUTATION_WAR_DEFENDING_CLIENT,
+    REPUTATION_MIN, REPUTATION_MAX,
     TURNS_PER_MONTH,
 } = require('../config/RelationConfig.js');
+
+const MAX_PENDING_PROPOSALS = 5;
 
 class RelationService {
 
@@ -136,6 +142,14 @@ class RelationService {
             proposed_at:    rel.proposed_at,
             can_break:      isPayer ? rel.breakable_by_payer : rel.breakable_by_receiver,
         };
+    }
+
+    /** Adds (or subtracts) reputation, kept within REPUTATION_MIN..REPUTATION_MAX */
+    async _changeReputation(client, playerId, delta) {
+        await client.query(
+            'UPDATE players SET reputation = LEAST($3, GREATEST($2, reputation + $1)) WHERE player_id = $4',
+            [delta, REPUTATION_MIN, REPUTATION_MAX, playerId]
+        );
     }
 
     // ── Validación ────────────────────────────────────────────
@@ -248,6 +262,23 @@ class RelationService {
                 return res.status(400).json({ success: false, message: validation.message });
             }
 
+            // No repeated proposals, and a cap on how many can wait at once
+            const { rows: pendingRows } = await client.query(
+                `SELECT COUNT(*)::int AS total,
+                        COUNT(*) FILTER (WHERE to_player_id = $2 AND type_id = $3)::int AS same
+                 FROM player_relations
+                 WHERE from_player_id = $1 AND status = 'pending'`,
+                [from_player_id, to_player_id, type.id]
+            );
+            if (pendingRows[0].same > 0) {
+                await client.query('ROLLBACK');
+                return res.status(400).json({ success: false, message: 'Ya le has hecho esta propuesta y está pendiente de respuesta.' });
+            }
+            if (pendingRows[0].total >= MAX_PENDING_PROPOSALS) {
+                await client.query('ROLLBACK');
+                return res.status(400).json({ success: false, message: `Tienes ${MAX_PENDING_PROPOSALS} propuestas sin responder. Espera a que contesten o retira alguna.` });
+            }
+
             const relation = await RelationModel.create(client, {
                 type_id: type.id,
                 from_player_id,
@@ -319,6 +350,13 @@ class RelationService {
                 return res.status(400).json({ success: false, message: `La relación ya está en estado "${rel.status}".` });
             }
 
+            // Lock both players (fixed order, no deadlocks) so two accepts involving the same
+            // payer run one after the other and the exclusivity/duplicate checks see each other
+            await client.query(
+                'SELECT player_id FROM players WHERE player_id = ANY($1::int[]) ORDER BY player_id FOR UPDATE',
+                [[rel.from_player_id, rel.to_player_id]]
+            );
+
             // Re-validar (las condiciones pueden haber cambiado mientras estaba pendiente)
             const type = await RelationModel.getType(client, rel.code);
             const recheck = await this._validateNewRelation(client, rel.from_player_id, rel.to_player_id, type, {
@@ -336,12 +374,28 @@ class RelationService {
             const currentTurn  = ws[0]?.current_turn ?? 0;
 
             const activated = await RelationModel.activate(client, relation_id, currentTurn, TURNS_PER_MONTH);
+            if (!activated) {
+                await client.query('ROLLBACK');
+                return res.status(409).json({ success: false, message: 'La propuesta ya no está pendiente.' });
+            }
 
             await RelationModel.logEvent(client, {
                 relation_id,
                 event_type:      'accepted',
                 actor_player_id: player_id,
             });
+
+            // Declaring war on an enemy of one of your clients is honourable: +reputation
+            let defendedClient = null;
+            if (rel.code === 'guerra') {
+                defendedClient = await RelationModel.getClientAtWarWith(client, rel.from_player_id, rel.to_player_id);
+                if (defendedClient) {
+                    await this._changeReputation(client, rel.from_player_id, REPUTATION_WAR_DEFENDING_CLIENT);
+                    await NotificationService.createInTransaction(client, rel.from_player_id, 'Militar',
+                        `**Guerra en defensa de vuestro protegido**\n\nAl declarar la guerra al clan ${rel.to_display_name}, acudís en ayuda del clan ${defendedClient.client_name}. Ganáis ${REPUTATION_WAR_DEFENDING_CLIENT} puntos de reputación.`,
+                        currentTurn);
+                }
+            }
 
             // Notificaciones a ambas partes
             const rateVal2   = rel.terms_rate ? Math.round(rel.terms_rate * 100) : null;
@@ -395,16 +449,20 @@ class RelationService {
                 return res.status(403).json({ success: false, message: 'No eres parte de esta relación.' });
             }
 
+            // A pending proposal can always be withdrawn or rejected, at no cost;
+            // the breakable_by_* rules and the reputation penalty are for active relations
+            const isPending = rel.status === 'pending';
+
             // Devotio: irrompible por cualquiera
-            if (!rel.breakable_by_payer && !rel.breakable_by_receiver) {
+            if (!isPending && !rel.breakable_by_payer && !rel.breakable_by_receiver) {
                 await client.query('ROLLBACK');
                 return res.status(403).json({ success: false, message: 'Esta relación no puede romperse unilateralmente. Solo termina por muerte del patrón en combate.' });
             }
-            if (isPayer && !rel.breakable_by_payer) {
+            if (!isPending && isPayer && !rel.breakable_by_payer) {
                 await client.query('ROLLBACK');
                 return res.status(403).json({ success: false, message: 'No tienes permiso para romper esta relación.' });
             }
-            if (isReceiver && !rel.breakable_by_receiver) {
+            if (!isPending && isReceiver && !rel.breakable_by_receiver) {
                 await client.query('ROLLBACK');
                 return res.status(403).json({ success: false, message: 'El receptor no puede romper esta relación unilateralmente.' });
             }
@@ -418,13 +476,15 @@ class RelationService {
                 details:         { reason },
             });
 
-            // Penalización de reputación al que rompe
-            await client.query(
-                `UPDATE players
-                 SET reputation = GREATEST(-100, reputation + $1)
-                 WHERE player_id = $2`,
-                [REPUTATION_BREAK_PENALTY, player_id]
-            );
+            // Penalización de reputación al que rompe (no al que rechaza o retira una propuesta)
+            if (!isPending) {
+                await client.query(
+                    `UPDATE players
+                     SET reputation = GREATEST(-100, reputation + $1)
+                     WHERE player_id = $2`,
+                    [REPUTATION_BREAK_PENALTY, player_id]
+                );
+            }
 
             // Notificaciones a ambas partes — diferenciar rechazo (pending) de ruptura (active)
             const otherPlayerId = isPayer ? rel.to_player_id   : rel.from_player_id;
@@ -548,6 +608,109 @@ class RelationService {
         }
     }
 
+    // ── Hook: ataque a un señor con el que no hay guerra ──────
+
+    /**
+     * Any attack on another lord (army, fief or character) is a declaration of war if the
+     * two are not at war yet: every treaty or proposal between them ends, an active
+     * "guerra" relation starts, and both get a military notice. Runs inside the attack's
+     * transaction, before combat, so a broken alliance no longer joins a coalition.
+     *
+     * @param {object} client       - pg client with an open transaction
+     * @param {number} attackerId
+     * @param {number|null} defenderId - null (rebels, free land) does nothing
+     * @param {{ target: string, turn?: number }} opts - target: how the attack reads in the
+     *        notice, e.g. "el ejército Legio I"
+     * @returns {Promise<null | { relation_id: number, cancelled: string[] }>} null if no war was declared
+     */
+    async declareWarOnAttack(client, attackerId, defenderId, { target, turn } = {}) {
+        if (!defenderId || !attackerId || Number(defenderId) === Number(attackerId)) return null;
+
+        // Lock both lords (fixed order) so two simultaneous attacks declare only one war
+        await client.query(
+            'SELECT player_id FROM players WHERE player_id = ANY($1::int[]) ORDER BY player_id FOR UPDATE',
+            [[attackerId, defenderId]]
+        );
+        const between = await RelationModel.getActiveBetween(client, attackerId, defenderId);
+        if (between.some(r => r.code === 'guerra')) return null;
+
+        const warType = await RelationModel.getType(client, 'guerra');
+        if (!warType) throw new Error('Tipo de relación "guerra" no encontrado');
+
+        let currentTurn = turn;
+        if (currentTurn === undefined || currentTurn === null) {
+            const { rows: ws } = await client.query('SELECT current_turn FROM world_state WHERE id = 1');
+            currentTurn = ws[0]?.current_turn ?? 0;
+        }
+
+        const ended = await RelationModel.endAllBetween(client, attackerId, defenderId, 'war_declared');
+        for (const rel of ended) {
+            await RelationModel.logEvent(client, {
+                relation_id:     rel.relation_id,
+                event_type:      'broken',
+                actor_player_id: attackerId,
+                turn_number:     currentTurn,
+                details:         { reason: 'attack' },
+            });
+        }
+
+        // Attacking without declaring war costs reputation, more if it betrays an active treaty
+        // (a pending proposal is not a treaty yet). Defending a client who is already at war
+        // with the defender is honourable instead, and earns reputation.
+        const brokeTreaties = ended.some(r => r.previous_status === 'active');
+        const defendedClient = await RelationModel.getClientAtWarWith(client, attackerId, defenderId);
+        const reputationChange = defendedClient ? REPUTATION_WAR_DEFENDING_CLIENT
+            : brokeTreaties ? REPUTATION_WAR_BREAKING_TREATIES : REPUTATION_WAR_BY_ATTACK;
+        await this._changeReputation(client, attackerId, reputationChange);
+
+        const war = await RelationModel.createActive(client, {
+            type_id: warType.id, from_player_id: attackerId, to_player_id: defenderId,
+        });
+        await RelationModel.logEvent(client, {
+            relation_id:     war.relation_id,
+            event_type:      'declared_by_attack',
+            actor_player_id: attackerId,
+            turn_number:     currentTurn,
+            details:         { target },
+        });
+
+        const { rows: nameRows } = await client.query(
+            'SELECT player_id, display_name FROM players WHERE player_id = ANY($1::int[])',
+            [[attackerId, defenderId]]
+        );
+        const nameOf = id => nameRows.find(r => r.player_id === Number(id))?.display_name ?? `#${id}`;
+        const attackerName = nameOf(attackerId);
+        const defenderName = nameOf(defenderId);
+
+        // Active treaties and pending proposals, each named once
+        const cancelled = [...new Set(ended.map(r =>
+            r.previous_status === 'pending' ? `la propuesta de ${r.type_name.toLowerCase()}` : r.type_name.toLowerCase()
+        ))];
+        const treatiesLine = cancelled.length
+            ? `\n\nQuedan rotos los tratados entre ambos clanes: ${cancelled.join(', ')}.`
+            : '';
+        const what = target ? ` ${target}` : '';
+
+        await NotificationService.createInTransaction(client, defenderId, 'Militar',
+            `**El clan ${attackerName} os ha declarado la guerra**\n\n`
+            + `Sus tropas han atacado${what} sin previo aviso. Desde ahora vuestros clanes están en guerra.`
+            + treatiesLine,
+            currentTurn);
+        await NotificationService.createInTransaction(client, attackerId, 'Militar',
+            `**Habéis declarado la guerra al clan ${defenderName}**\n\n`
+            + `Al atacar${what}, vuestro clan ha entrado en guerra con el suyo.`
+            + treatiesLine
+            + (defendedClient
+                ? `\n\nAcudís en defensa de vuestro protegido, el clan ${defendedClient.client_name}, que ya estaba en guerra con ellos. Ganáis ${reputationChange} puntos de reputación.`
+                : `\n\nAtacar sin declarar antes la guerra${brokeTreaties ? ' y traicionar vuestros tratados' : ''} os cuesta ${Math.abs(reputationChange)} puntos de reputación.`),
+            currentTurn);
+
+        Logger.action(`Player ${attackerId} declara la guerra a player ${defenderId} al atacar${what}`, {
+            relation_id: war.relation_id, cancelled: ended.map(r => r.relation_id),
+        });
+        return { relation_id: war.relation_id, cancelled, reputation_change: reputationChange };
+    }
+
     // ── Hook: muerte del personaje principal ──────────────────
 
     /**
@@ -566,11 +729,15 @@ class RelationService {
         const { DEVOTIO_TROOP_LOSS_FRACTION } = require('../config/RelationConfig.js');
 
         for (const { relation_id, follower_id } of followers) {
-            // 1. Matar al main_character del seguidor
-            await client.query(`
-                UPDATE characters SET health = 0
+            // 1. Kill the follower's leader; the dynasty moves on as with any other death
+            const { rows: leaders } = await client.query(`
+                SELECT id FROM characters
                 WHERE player_id = $1 AND is_main_character = TRUE AND health > 0
             `, [follower_id]);
+            for (const { id } of leaders) {
+                await CharacterModel.killCharacter(client, id);
+                await DynastyService.handleSuccession(client, follower_id, id, currentTurn);
+            }
 
             // 2. Quitar DEVOTIO_TROOP_LOSS_FRACTION de sus tropas
             await client.query(`

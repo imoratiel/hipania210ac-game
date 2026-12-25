@@ -104,7 +104,7 @@ class CharacterModel {
      */
     async getMoving() {
         const r = await pool.query(
-            'SELECT * FROM characters WHERE destination IS NOT NULL AND h3_index IS NOT NULL'
+            'SELECT * FROM characters WHERE destination IS NOT NULL AND h3_index IS NOT NULL AND health > 0'
         );
         return r.rows;
     }
@@ -287,6 +287,8 @@ class CharacterModel {
              SET army_id              = NULL,
                  is_captive           = FALSE,
                  captured_by_army_id  = NULL,
+                 is_imprisoned        = FALSE,
+                 imprisoned_at_h3     = NULL,
                  ransom_amount        = NULL,
                  ransom_turns_remaining = NULL,
                  destination          = $1
@@ -315,7 +317,12 @@ class CharacterModel {
         const r = await pool.query(
             `SELECT c.id, c.name, c.h3_index, c.is_main_character, c.is_captive, c.is_imprisoned,
                     c.personal_guard, c.level,
-                    p.display_name AS player_name, p.color AS player_color
+                    p.display_name AS player_name, p.color AS player_color,
+                    -- Protected by an army of their own lord on the same cell (as AttemptCapture)
+                    EXISTS (SELECT 1 FROM armies a
+                            WHERE a.player_id = c.player_id AND a.h3_index = c.h3_index
+                              AND EXISTS (SELECT 1 FROM troops t WHERE t.army_id = a.army_id AND t.quantity > 0)
+                    ) AS is_protected
              FROM characters c
              JOIN players p ON p.player_id = c.player_id
              WHERE c.player_id != $1
@@ -323,6 +330,7 @@ class CharacterModel {
                AND c.transported_by IS NULL
                AND c.h3_index IS NOT NULL
                AND c.age >= 16
+               AND c.health > 0
                AND (c.is_captive = FALSE OR c.is_imprisoned = TRUE)
                AND c.h3_index = ANY($2::text[])`,
             [playerId, hexes]
@@ -341,7 +349,8 @@ class CharacterModel {
                AND army_id IS NULL
                AND is_captive = FALSE
                AND transported_by IS NULL
-               AND h3_index IS NOT NULL`,
+               AND h3_index IS NOT NULL
+               AND health > 0`,
             [playerId]
         );
         return r.rows.map(row => row.h3_index);
@@ -478,10 +487,16 @@ class CharacterModel {
      * Marca un personaje como muerto (health = 0).
      */
     async killCharacter(client, characterId) {
+        // A dead character leaves the map and every role: no position, march, ship, captivity,
+        // command or dynastic flag, so no query can show, move, capture or promote it again.
+        // The caller handles succession (DynastyService) with the flags it read before.
         await (client || pool).query(
             `UPDATE characters
-             SET health = 0, is_captive = FALSE, is_imprisoned = FALSE,
-                 captured_by_army_id = NULL, army_id = NULL
+             SET health = 0, is_captive = FALSE, is_imprisoned = FALSE, imprisoned_at_h3 = NULL,
+                 captured_by_army_id = NULL, army_id = NULL,
+                 h3_index = NULL, destination = NULL, transported_by = NULL,
+                 ransom_amount = NULL, ransom_turns_remaining = NULL,
+                 is_main_character = FALSE, is_heir = FALSE
              WHERE id = $1`,
             [characterId]
         );
@@ -536,7 +551,7 @@ class CharacterModel {
              FROM characters c
              JOIN players p ON p.player_id = c.player_id
              LEFT JOIN armies a ON a.army_id = c.captured_by_army_id
-             WHERE c.is_captive = TRUE AND c.is_imprisoned = FALSE AND c.age >= 16`
+             WHERE c.is_captive = TRUE AND c.is_imprisoned = FALSE AND c.age >= 16 AND c.health > 0`
         );
         return r.rows;
     }

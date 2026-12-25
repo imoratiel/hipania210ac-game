@@ -24,7 +24,8 @@ axios.interceptors.response.use(
     if (err.response?.status === 401 && !_redirectingToLogin) {
       _redirectingToLogin = true;
       localStorage.removeItem('user');
-      window.location.replace('/');
+      // Opened on another device: the landing page explains why the session ended
+      window.location.replace(err.response?.data?.code === 'session_replaced' ? '/?error=otra_sesion' : '/');
     }
     if (err.response?.status === 503 && err.response?.data?.turn_processing) {
       // Propagar el error con flag especial para que la UI muestre mensaje amigable
@@ -636,6 +637,11 @@ export async function logout() {
   return response.data;
 }
 
+export async function stopImpersonation() {
+  const response = await axios.post(`${API_URL}/api/auth/stop-impersonation`);
+  return response.data;
+}
+
 export async function updateProfile(display_name) {
   const response = await axios.put(`${API_URL}/api/auth/profile`, { display_name });
   return response.data;
@@ -878,11 +884,6 @@ export async function uploadAvatar(file) {
   const response = await axios.post(`${API_URL}/api/profile/avatar`, form, {
     headers: { 'Content-Type': 'multipart/form-data' },
   });
-  return response.data;
-}
-
-export async function captureCharacter(id) {
-  const response = await axios.post(`${API_URL}/api/characters/${id}/capture`);
   return response.data;
 }
 

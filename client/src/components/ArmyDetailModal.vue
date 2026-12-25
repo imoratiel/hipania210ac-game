@@ -173,7 +173,7 @@ import { ref, computed, watch, onUnmounted, nextTick } from 'vue';
 import axios from 'axios';
 import { dismissTroops, reinforceArmy, getRecruitablePool } from '../services/mapApi.js';
 import { iconSvg } from '../utils/icons.js';
-const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:3000';
+const API_URL = import.meta.env.VITE_API_URL ?? ''; // relative in production; see mapApi.js
 
 const props = defineProps({
   show:            { type: Boolean, default: false },

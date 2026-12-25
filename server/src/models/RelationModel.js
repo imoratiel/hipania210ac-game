@@ -203,6 +203,33 @@ class RelationModel {
         return enemyBlock;
     }
 
+    /**
+     * One of the protector's clients (clientela, protector = receiver) that is at war
+     * with the given enemy, or null.
+     * @returns {Promise<{ client_id: number, client_name: string } | null>}
+     */
+    async getClientAtWarWith(client, protectorId, enemyId) {
+        const { rows } = await client.query(`
+            SELECT cl.from_player_id AS client_id, p.display_name AS client_name
+            FROM player_relations cl
+            JOIN relation_types ct ON ct.id = cl.type_id AND ct.code = 'clientela'
+            JOIN players p ON p.player_id = cl.from_player_id
+            WHERE cl.status = 'active'
+              AND cl.to_player_id = $1
+              AND cl.from_player_id <> $2
+              AND EXISTS (
+                  SELECT 1 FROM player_relations w
+                  JOIN relation_types wt ON wt.id = w.type_id AND wt.code = 'guerra'
+                  WHERE w.status = 'active'
+                    AND ((w.from_player_id = cl.from_player_id AND w.to_player_id = $2) OR
+                         (w.to_player_id = cl.from_player_id AND w.from_player_id = $2))
+              )
+            ORDER BY cl.relation_id
+            LIMIT 1
+        `, [protectorId, enemyId]);
+        return rows[0] ?? null;
+    }
+
     // ── Escritura ──────────────────────────────────────────────
 
     /**
@@ -242,7 +269,7 @@ class RelationModel {
             SET status = 'active',
                 started_at = NOW(),
                 expires_at_turn = $2
-            WHERE relation_id = $1
+            WHERE relation_id = $1 AND status = 'pending'
             RETURNING *
         `, [relationId, expiresAtTurn]);
         return rows[0];
@@ -260,6 +287,44 @@ class RelationModel {
             WHERE relation_id = $1
             RETURNING *
         `, [relationId, reason]);
+        return rows[0];
+    }
+
+    /**
+     * Ends every active or pending relation between two players, in both directions.
+     * @returns {Promise<Array<{relation_id:number, code:string, type_name:string, previous_status:string}>>}
+     */
+    async endAllBetween(client, playerA, playerB, reason) {
+        const { rows } = await client.query(`
+            WITH target AS (
+                SELECT pr.relation_id, pr.status AS previous_status, rt.code, rt.name AS type_name
+                FROM player_relations pr
+                JOIN relation_types rt ON rt.id = pr.type_id
+                WHERE pr.status IN ('active', 'pending')
+                  AND ((pr.from_player_id = $1 AND pr.to_player_id = $2) OR
+                       (pr.from_player_id = $2 AND pr.to_player_id = $1))
+                FOR UPDATE OF pr
+            )
+            UPDATE player_relations pr
+            SET status = 'ended', ended_at = NOW(), end_reason = $3
+            FROM target
+            WHERE pr.relation_id = target.relation_id
+            RETURNING target.relation_id, target.code, target.type_name, target.previous_status
+        `, [playerA, playerB, reason]);
+        return rows;
+    }
+
+    /**
+     * Creates a relation that is active from the start (no proposal), e.g. a war
+     * declared by an attack.
+     */
+    async createActive(client, { type_id, from_player_id, to_player_id }) {
+        const { rows } = await client.query(`
+            INSERT INTO player_relations
+                (type_id, from_player_id, to_player_id, status, proposed_at, started_at)
+            VALUES ($1, $2, $3, 'active', NOW(), NOW())
+            RETURNING *
+        `, [type_id, from_player_id, to_player_id]);
         return rows[0];
     }
 

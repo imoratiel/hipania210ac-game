@@ -107,8 +107,14 @@ function getStartingTroopsByCulture(cultureId) {
 class PlayerService {
     async GetById(req, res) {
         try {
-            const player = await PlayerModel.GetById(req.params.id);
-            if (!player) return res.status(404).json({ error: 'Player not found' });
+            const id = parseInt(req.params.id, 10);
+            if (!Number.isInteger(id)) return res.status(400).json({ error: 'Jugador no válido' });
+            const player = await PlayerModel.GetById(id);
+            if (!player) return res.status(404).json({ error: 'Jugador no encontrado' });
+            // Gold, taxes and the login name are private: only the player sees their own
+            if (id !== req.user.player_id) {
+                return res.json({ player_id: player.player_id, display_name: player.display_name, color: player.color });
+            }
             res.json(player);
         } catch (error) {
             Logger.error(error, { endpoint: '/players/:id', method: 'GET', userId: req.params?.id });

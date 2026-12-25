@@ -12,7 +12,7 @@ Fuentes principales: `server/src/config/constants.js`, `server/src/logic/turn_en
 - Cuatro culturas: Roma (1), Cartago (2), Íberos (3) y Celtas (4).
 - Mapa de hexágonos **H3 de resolución 7** generado a partir de ESA WorldCover y SRTM.
 - **1 turno = 1 día de juego.** Los turnos se ejecutan solos, alineados con el reloj (`turn_duration_seconds` en `world_state`).
-- **Ventana de campaña:** solo se puede atacar un ejército entre las 12:00 y las 24:00, hora de España. De 00:00 a 12:00 hay tregua (`gameCalendar.isCampaignSeason`).
+- **Ventana de campaña:** solo se puede atacar un ejército o conquistar un feudo de otro señor entre las 12:00 y las 24:00, hora de España. De 00:00 a 12:00 hay tregua (`gameCalendar.isCampaignSeason`); la tierra libre se puede ocupar a cualquier hora.
 
 ---
 
@@ -125,8 +125,9 @@ Archivo: `services/CombatService.js`.
 
 ### Cómo se inicia
 - **Ataque a un ejército concreto** (`attackSpecificArmy`): exige la ventana de campaña y no haber actuado ese turno (cooldown de 1 turno).
-- **Ataque manual** (`manualAttack`): solo exige el cooldown.
+- **Ataque manual** (`manualAttack`): exige lo mismo, la ventana de campaña y el cooldown.
 - **Conquista de feudos:** ver la sección 8.
+- **Declaración de guerra:** atacar a otro señor con el que no hay guerra la declara (ver sección 11).
 - **Coaliciones:** los ejércitos del mismo jugador en el hexágono se suman. Se suman también terceros con alianza, mercenariado, clientela o devotio con uno de los bandos.
 
 ### Fórmula
@@ -148,14 +149,16 @@ Archivo: `services/CombatService.js`.
 - **Moral:** +5 el ganador, −5 el perdedor.
 - **XP de tropa:** se acumula, pero no afecta al combate.
 - **Estamina según el ratio de fuerzas:**
-  - ratio ≤ 1,5 (gran batalla): estamina como máximo 20, y se recupera durante 4 turnos;
-  - estamina ≥ 50: sin cambios;
-  - resto: −20.
+  - ratio ≤ 1,5 (gran batalla): la estamina de cada tropa baja hasta 20, pero nunca pierde más del 40 % (con 100 queda en 60; con 30, en 20; por debajo de 20 no cambia). Lo perdido se recupera en 4 turnos;
+  - ratio ≥ 50 (matanza): sin cambios;
+  - resto (escaramuza): −20, recuperado en 1 turno.
+  - **Abandonar heridos** (`CombatService.abandonWounded`): si un ejército en recuperación de batalla se mueve o ataca, pierde el 5 % de sus tropas y 10 de moral, y se cancela la recuperación rápida. Su dueño recibe una notificación militar. Al moverse, además, ese turno no recupera estamina.
+  - El cansancio no impide atacar: se puede atacar en recuperación pagando la penalización, que se aplica antes del combate.
 - **Retirada:**
   - El atacante derrotado se queda donde está y pierde su ruta.
   - El defensor derrotado se mueve a un hexágono adyacente libre, el más cercano a su capital.
   - Si está en la capital, la mantiene.
-  - Si no tiene a dónde ir, se destruye.
+  - Si no tiene ninguna casilla transitable, se queda donde está (no se destruye).
 - **Personajes:**
   - Comandante del ejército perdedor:
     - si el ejército se destruye, 25 % de captura;
@@ -172,6 +175,7 @@ Los feudos sin ejército se defienden con una milicia (`calcMilitiaPower`, ±15 
 
 - **Colonizar un feudo libre:** 100 de oro. Tiene que ser adyacente a territorio propio; no hay tope.
 - **Conquistar:** con un ejército en el feudo enemigo, contra su guarnición o su milicia. `executeFiefConquest` aplica un enfriamiento de 3 turnos solo al conquistar (o intentarlo) el feudo de otro jugador; la tierra sin dueño se puede tomar turno tras turno. El popup del ejército muestra los turnos que faltan.
+- **Adyacencia de la conquista:** el feudo de otro señor solo se puede conquistar si linda con uno propio o con tierra libre (los ríos no cuentan), para que un dominio se vaya tomando desde el borde. La tierra libre no tiene esta regla: un ejército puede tomarla aunque esté rodeada por otro señor.
 - **Periodo de gracia (`grace_turns`):** hoy solo impide reforzar en ese feudo; no protege de la conquista.
 - **Capital:**
   - Conquistar la capital de un reino transfiere todas sus comarcas y feudos.
@@ -283,10 +287,12 @@ Archivos: `logic/character_lifecycle.js` y `services/CharacterService.js`. El ci
   - Padres de entre 18 y 45 años, con menos de 2 hijos menores.
   - Nacimiento forzado a los 40 años.
   - Familia máxima de 7 + nivel del rango.
-- **Sucesión:** con la muerte natural pasa al heredero. La ejecución y la muerte durante una captura **no** activan la sucesión.
+- **Sucesión:** cualquier muerte (natural, ejecución, muerte durante una captura o devotio) pasa el liderazgo al heredero y nombra uno nuevo. Un personaje muerto desaparece del mapa.
 - **Bono de combate:** floor(nivel/10) · 2 %, hasta un 20 %.
 - **Subir de nivel:** cuesta nivel · 10 XP.
 - **Captura:**
+  - Solo de un personaje suelto: no se puede capturar a quien manda un ejército o va embarcado (hay que derrotar a sus tropas).
+  - Cualquier ejército de su señor con tropas en la misma casilla lo protege, aunque no lo mande (también la guarnición).
   - 3 % de muerte en el intento.
   - Combate contra la guardia: tropas · ataque frente a guardia · 22.
   - Probabilidad de captura según las tropas atacantes: 40 % con más de 100, 10 % con más de 10.
@@ -310,10 +316,17 @@ Tratados en `sql/062`. Los pagos se hacen el día 10, de `from` a `to`.
 | Rehenes | 2 % | coalición en un solo sentido |
 | Tributo | 5–10 % de los impuestos | paga quien propone (invertido) |
 | Hospitium | — | ninguno |
-| Guerra | — | solo bloquea nuevos tratados |
+| Guerra | — | bloquea nuevos tratados. Se declara por propuesta o atacando |
 
 - Romper un tratado cuesta −10 de reputación; la reputación no se usa para nada.
-- Antes de un combate **no se comprueba** la relación entre los jugadores.
+- Declarar la guerra por propuesta a un señor que ya está en guerra con un protegido tuyo da +10 de reputación al aceptarse. La reputación va de −100 a 100.
+- **Atacar es declarar la guerra.** Si no hay guerra activa entre los dos señores, atacar a un ejército (`attackSpecificArmy`, `manualAttack`), conquistar un feudo (`executeFiefConquest`) o intentar capturar un personaje (`AttemptCapture`) hace esto antes del combate (`RelationService.declareWarOnAttack`):
+  - se terminan todos los tratados y propuestas entre ambos (`end_reason = 'war_declared'`);
+  - el atacante pierde 10 de reputación, o 30 si tenía algún tratado activo con el atacado (una propuesta pendiente no cuenta);
+  - excepción: si el atacado ya está en guerra con un protegido del atacante (clientela en la que el atacante es el patrón), el atacante **gana** 10 de reputación, haya o no tratados;
+  - empieza una relación de guerra activa, del atacante al atacado;
+  - los dos reciben una notificación militar.
+  Como los tratados terminan antes del combate, un antiguo aliado no entra en coalición. Los rebeldes y la tierra libre no declaran guerra. Los aliados no entran solos: declaran la guerra a mano si quieren.
 
 ---
 
@@ -337,7 +350,7 @@ Archivo: `services/AIManagerService.js`. Actúan cada 5 turnos, una acción por 
 - **Construir:** necesitan un constructor en el feudo. Lo contratan en la capital y lo envían andando (`buyWorker`, `executeWorkerDestination`).
 - **Granjas, fortaleza y comarcas:** `executeFarmUpgrade`, `executeBuildingUpgrade` y `executeProclaimDivision`. El rango lo decide el cálculo mensual, como a todos.
 - **Sus personajes** envejecen, tienen hijos y mueren como los de cualquier jugador.
-- No atacan ejércitos enemigos. Como el jugador, pueden conquistar feudos de humanos sin estar en guerra (la regla de guerra está pendiente para todos).
+- No atacan ejércitos enemigos. Como el jugador, pueden conquistar feudos de humanos sin estar en guerra previa; al hacerlo la declaran, igual que el jugador.
 
 ---
 

@@ -7,6 +7,7 @@ const NotificationService = require('./NotificationService');
 const GAME_CONFIG = require('../config/constants');
 const pool = require('../../db');
 const h3 = require('h3-js');
+const { validateName, NAME_RULES } = require('../utils/nameValidator');
 
 // Gold cost of adopting an adult heir (shown in CharacterPanel / DynastyNode)
 const ADOPTION_COST = 100000;
@@ -332,7 +333,7 @@ class CharacterService {
 
             // Verificar que el padre pertenece al jugador
             const parentResult = await client.query(
-                'SELECT * FROM characters WHERE id = $1 AND player_id = $2',
+                'SELECT * FROM characters WHERE id = $1 AND player_id = $2 AND health > 0',
                 [parentId, playerId]
             );
             if (!parentResult.rows[0]) {
@@ -425,7 +426,15 @@ class CharacterService {
 
             const gender    = Math.random() < 0.5 ? 'M' : 'F';
             const age       = 16 + Math.floor(Math.random() * 20); // 16-35 años
-            let   adoptName = (req.body?.name ?? '').trim();
+            const rawAdoptName = req.body?.name;
+            if (rawAdoptName != null && String(rawAdoptName).trim() !== '') {
+                const nameError = validateName(rawAdoptName, NAME_RULES.person);
+                if (nameError) {
+                    await client.query('ROLLBACK');
+                    return res.status(400).json({ success: false, message: nameError });
+                }
+            }
+            let   adoptName = typeof rawAdoptName === 'string' ? rawAdoptName.trim() : '';
             if (!adoptName) {
                 const CharacterNameGenerator = require('../logic/CharacterNameGenerator');
                 adoptName = CharacterNameGenerator.generate(cultureId, gender, linaje);
@@ -501,7 +510,7 @@ class CharacterService {
 
             // Verificar propiedad del personaje
             const charResult = await client.query(
-                'SELECT * FROM characters WHERE id = $1 AND player_id = $2',
+                'SELECT * FROM characters WHERE id = $1 AND player_id = $2 AND health > 0',
                 [character_id, playerId]
             );
             const character = charResult.rows[0];
@@ -568,7 +577,7 @@ class CharacterService {
         try {
             // Verificar propiedad y que no sea el personaje principal
             const charResult = await pool.query(
-                'SELECT * FROM characters WHERE id = $1 AND player_id = $2',
+                'SELECT * FROM characters WHERE id = $1 AND player_id = $2 AND health > 0',
                 [id, playerId]
             );
             const character = charResult.rows[0];
@@ -609,7 +618,7 @@ class CharacterService {
 
         try {
             const charResult = await pool.query(
-                'SELECT * FROM characters WHERE id = $1 AND player_id = $2',
+                'SELECT * FROM characters WHERE id = $1 AND player_id = $2 AND health > 0',
                 [id, playerId]
             );
             const character = charResult.rows[0];
@@ -777,85 +786,6 @@ class CharacterService {
     }
 
     /**
-     * POST /api/characters/:id/capture
-     * Captura a un personaje enemigo autónomo cuando uno de los ejércitos del jugador
-     * está en el mismo feudo. No requiere combate previo.
-     */
-    async CaptureCharacter(req, res) {
-        const playerId   = req.user.player_id;
-        const characterId = parseInt(req.params.id, 10);
-
-        const client = await pool.connect();
-        try {
-            await client.query('BEGIN');
-
-            // 1. Cargar el personaje objetivo
-            const charResult = await client.query(
-                `SELECT c.id, c.name, c.level, c.player_id, c.army_id, c.is_captive, c.h3_index,
-                        p.username AS owner_name
-                 FROM characters c
-                 JOIN players p ON p.player_id = c.player_id
-                 WHERE c.id = $1`,
-                [characterId]
-            );
-            if (!charResult.rows[0]) {
-                await client.query('ROLLBACK');
-                return res.status(404).json({ success: false, message: 'Personaje no encontrado.' });
-            }
-            const char = charResult.rows[0];
-
-            // 2. Validaciones
-            if (char.player_id === playerId) {
-                await client.query('ROLLBACK');
-                return res.status(400).json({ success: false, message: 'No puedes capturar a tu propio personaje.' });
-            }
-            if (char.is_captive) {
-                await client.query('ROLLBACK');
-                return res.status(400).json({ success: false, message: 'Este personaje ya está cautivo.' });
-            }
-            if (char.army_id) {
-                await client.query('ROLLBACK');
-                return res.status(400).json({ success: false, message: 'Este personaje está integrado en un ejército y no puede ser capturado directamente.' });
-            }
-            if (!char.h3_index) {
-                await client.query('ROLLBACK');
-                return res.status(400).json({ success: false, message: 'El personaje no tiene posición en el mapa.' });
-            }
-
-            // 3. Verificar que el jugador tiene un ejército en el mismo feudo (sin movimiento activo)
-            const armyResult = await client.query(
-                `SELECT army_id FROM armies
-                 WHERE player_id = $1 AND h3_index = $2 AND destination IS NULL
-                 LIMIT 1`,
-                [playerId, char.h3_index]
-            );
-            if (!armyResult.rows[0]) {
-                await client.query('ROLLBACK');
-                return res.status(400).json({ success: false, message: 'Necesitas un ejército en el mismo territorio para capturar este personaje.' });
-            }
-            const capturingArmyId = armyResult.rows[0].army_id;
-
-            // 4. Ejecutar captura
-            await CharacterModel.setCaptive(client, characterId, capturingArmyId, char.level);
-
-            await client.query('COMMIT');
-
-            Logger.action(
-                `[CAPTURA] ${char.name} (jugador ${char.owner_name}) capturado por ejército ${capturingArmyId} del jugador ${playerId}`,
-                playerId
-            );
-
-            res.json({ success: true, message: `${char.name} ha sido capturado.`, army_id: capturingArmyId });
-        } catch (err) {
-            await client.query('ROLLBACK').catch(() => {});
-            Logger.error(err, { endpoint: 'POST /characters/:id/capture', userId: playerId, characterId });
-            res.status(500).json({ success: false, message: 'Error al capturar el personaje.' });
-        } finally {
-            client.release();
-        }
-    }
-
-    /**
      * POST /api/characters/:id/attempt-capture
      * Intento de captura con combate de guardia personal.
      * Body: { attackerArmyId }
@@ -872,9 +802,10 @@ class CharacterService {
 
             // 1. Cargar personaje objetivo
             const charResult = await client.query(
-                `SELECT c.id, c.name, c.level, c.age, c.player_id, c.army_id,
+                `SELECT c.id, c.name, c.level, c.age, c.player_id, c.army_id, c.health,
                         c.is_captive, c.is_imprisoned, c.h3_index, c.personal_guard,
-                        c.capture_cooldown, p.capital_h3
+                        c.capture_cooldown, c.is_main_character, c.is_heir, c.transported_by,
+                        p.capital_h3
                  FROM characters c
                  JOIN players p ON p.player_id = c.player_id
                  WHERE c.id = $1`,
@@ -887,6 +818,10 @@ class CharacterService {
             const char = charResult.rows[0];
 
             // 2. Validaciones
+            if (!(char.health > 0)) {
+                await client.query('ROLLBACK');
+                return res.status(400).json({ success: false, message: 'Este personaje ha muerto.' });
+            }
             if (char.player_id === playerId) {
                 await client.query('ROLLBACK');
                 return res.status(400).json({ success: false, message: 'No puedes capturar a tu propio personaje.' });
@@ -902,6 +837,24 @@ class CharacterService {
             if ((char.capture_cooldown ?? 0) > 0) {
                 await client.query('ROLLBACK');
                 return res.status(400).json({ success: false, message: `Debes esperar ${char.capture_cooldown} turno(s) antes de intentarlo de nuevo.` });
+            }
+            // A commander or a passenger is protected by their army or ship: defeat it first
+            if (char.army_id || char.transported_by || !char.h3_index) {
+                await client.query('ROLLBACK');
+                return res.status(400).json({ success: false, message: 'Este personaje está al mando de un ejército o embarcado. Derrota primero a sus tropas.' });
+            }
+            // Any army of the character's lord on the same cell protects them, even if they
+            // do not command it (garrisons included)
+            const guardResult = await client.query(
+                `SELECT 1 FROM armies a
+                 WHERE a.player_id = $1 AND a.h3_index = $2
+                   AND EXISTS (SELECT 1 FROM troops t WHERE t.army_id = a.army_id AND t.quantity > 0)
+                 LIMIT 1`,
+                [char.player_id, char.h3_index]
+            );
+            if (guardResult.rows.length > 0) {
+                await client.query('ROLLBACK');
+                return res.status(400).json({ success: false, message: 'Un ejército de su señor protege a este personaje en la misma casilla. Derrótalo primero.' });
             }
 
             // 3. Verificar ejército atacante en el mismo hex, sin movimiento activo.
@@ -929,9 +882,15 @@ class CharacterService {
             const turnResult = await client.query('SELECT current_turn FROM world_state WHERE id = 1');
             const currentTurn = turnResult.rows[0]?.current_turn ?? 0;
 
+            // Trying to seize another lord's character when not at war with them declares war
+            const RelationService = require('./RelationService.js');
+            await RelationService.declareWarOnAttack(client, playerId, char.player_id, {
+                target: `al personaje ${char.name}`, turn: currentTurn,
+            });
+
             // 5. Roll de muerte (3%)
             if (Math.random() < 0.03) {
-                await CharacterModel.killCharacter(client, char.id);
+                await this._killWithSuccession(client, char, currentTurn);
                 await NotificationService.createSystemNotification(
                     char.player_id, 'Captura',
                     `☠️ **${char.name} ha muerto**\n\nDurante el asalto enemigo, ${char.name} encontró la muerte. Que los dioses guíen su alma.`,
@@ -1033,6 +992,21 @@ class CharacterService {
     }
 
     /**
+     * Violent death (execution, or dying while being captured): the character dies and,
+     * as with a natural death, the dynasty moves on: a dead leader is succeeded and a dead
+     * heir replaced. `char` must carry player_id, is_main_character and is_heir as read
+     * before the death.
+     */
+    async _killWithSuccession(client, char, currentTurn) {
+        await CharacterModel.killCharacter(client, char.id);
+        if (char.is_main_character) {
+            await DynastyService.handleSuccession(client, char.player_id, char.id, currentTurn);
+        } else if (char.is_heir) {
+            await DynastyService.handleHeirDeath(client, char.player_id, char.id, currentTurn);
+        }
+    }
+
+    /**
      * DELETE /api/characters/:id/execute
      * El captor ejecuta al personaje cautivo.
      */
@@ -1046,6 +1020,7 @@ class CharacterService {
 
             const charResult = await client.query(
                 `SELECT c.id, c.name, c.player_id, c.is_captive, c.age, c.captured_by_army_id,
+                        c.is_main_character, c.is_heir,
                         a.player_id AS captor_player_id
                  FROM characters c
                  LEFT JOIN armies a ON a.army_id = c.captured_by_army_id
@@ -1069,7 +1044,7 @@ class CharacterService {
             const turnResult = await client.query('SELECT current_turn FROM world_state WHERE id = 1');
             const currentTurn = turnResult.rows[0]?.current_turn ?? 0;
 
-            await CharacterModel.killCharacter(client, char.id);
+            await this._killWithSuccession(client, char, currentTurn);
             // Cancelar solicitudes de rescate pendientes
             await client.query(
                 `UPDATE ransom_requests SET status = 'cancelled', resolved_at = NOW()
@@ -1217,11 +1192,16 @@ class CharacterService {
 
             const rResult = await client.query(
                 `SELECT r.*, c.name AS char_name, c.player_id AS char_owner,
+                        c.is_captive, ca.player_id AS current_captor_id,
+                        jail.player_id AS prison_owner_id,
                         p.capital_h3
                  FROM ransom_requests r
                  JOIN characters c ON c.id = r.character_id
                  JOIN players p ON p.player_id = r.owner_player_id
-                 WHERE r.id = $1 AND r.status = 'pending'`,
+                 LEFT JOIN armies ca ON ca.army_id = c.captured_by_army_id
+                 LEFT JOIN h3_map jail ON c.is_imprisoned AND jail.h3_index = c.imprisoned_at_h3
+                 WHERE r.id = $1 AND r.status = 'pending'
+                 FOR UPDATE OF r, c`,
                 [ransomId]
             );
             const ransom = rResult.rows[0];
@@ -1232,6 +1212,18 @@ class CharacterService {
             if (ransom.owner_player_id !== playerId) {
                 await client.query('ROLLBACK');
                 return res.status(403).json({ success: false, message: 'Esta solicitud no es para ti.' });
+            }
+            // The captive must still be held by the player who asked for the ransom
+            // (an escape, death or capture by someone else voids the request)
+            const heldByCaptor = ransom.current_captor_id === ransom.captor_player_id
+                              || ransom.prison_owner_id === ransom.captor_player_id;
+            if (!ransom.is_captive || !heldByCaptor) {
+                await client.query(
+                    `UPDATE ransom_requests SET status = 'cancelled', resolved_at = NOW() WHERE id = $1 AND status = 'pending'`,
+                    [ransomId]
+                );
+                await client.query('COMMIT');
+                return res.status(409).json({ success: false, message: 'Este rescate ya no es válido: el personaje ya no está en manos de quien lo pidió.' });
             }
 
             // Verificar oro suficiente
@@ -1263,7 +1255,7 @@ class CharacterService {
 
             // Resolver solicitud
             await client.query(
-                `UPDATE ransom_requests SET status = 'accepted', resolved_at = NOW() WHERE id = $1`,
+                `UPDATE ransom_requests SET status = 'accepted', resolved_at = NOW() WHERE id = $1 AND status = 'pending'`,
                 [ransomId]
             );
 

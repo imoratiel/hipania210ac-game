@@ -40,7 +40,7 @@
                   <span class="adm-swatch" :style="{ background: p.color || 'var(--stone)' }"></span>
                   <span>
                     <span class="adm-name ply-display">{{ p.display_name || p.username }}</span>
-                    <span class="ply-user">{{ p.username }}<template v-if="p.role === 'admin'"> · administrador</template></span>
+                    <span class="ply-user">{{ p.username }}<template v-if="p.role === 'admin'"> · administrador</template><template v-else-if="p.is_test_account"> · cuenta de prueba</template></span>
                   </span>
                 </button>
               </td>
@@ -118,6 +118,20 @@
                 @click="changeRole('player')" :disabled="acting || selected.role === 'player'">Jugador</button>
               <button type="button" role="radio" class="adm-seg-btn" :aria-checked="selected.role === 'admin'"
                 @click="changeRole('admin')" :disabled="acting || selected.role === 'admin'">Administrador</button>
+            </div>
+          </section>
+
+          <section v-if="selected.role !== 'admin'" class="ply-group">
+            <h3 class="ply-group-title">Cuenta de prueba</h3>
+            <p class="adm-desc">Puedes entrar en una cuenta de prueba para jugar con ella. Lo que hagas queda registrado a tu nombre.</p>
+            <div class="adm-seg" role="radiogroup" aria-label="Cuenta de prueba">
+              <button type="button" role="radio" class="adm-seg-btn" :aria-checked="!selected.is_test_account"
+                @click="setTestAccount(false)" :disabled="acting || !selected.is_test_account">Cuenta normal</button>
+              <button type="button" role="radio" class="adm-seg-btn" :aria-checked="!!selected.is_test_account"
+                @click="setTestAccount(true)" :disabled="acting || selected.is_test_account">Cuenta de prueba</button>
+            </div>
+            <div v-if="selected.is_test_account">
+              <button type="button" class="adm-btn adm-btn--primary" @click="impersonate" :disabled="acting">Entrar como este jugador</button>
             </div>
           </section>
 
@@ -232,6 +246,41 @@ async function changeRole(role) {
     } else showMsg(data.message, false)
   } catch { showMsg('No se pudo completar la acción.', false) }
   finally { acting.value = false }
+}
+
+async function setTestAccount(isTest) {
+  acting.value = true
+  try {
+    const { data } = await axios.patch(
+      `/api/admin/players/${selected.value.player_id}/test-account`,
+      { is_test_account: isTest },
+      { withCredentials: true }
+    )
+    if (data.success) {
+      selected.value.is_test_account = isTest
+      syncList(selected.value)
+      showMsg(isTest ? 'Ahora es una cuenta de prueba.' : 'Ya no es una cuenta de prueba.', true)
+    } else showMsg(data.message, false)
+  } catch (err) { showMsg(err.response?.data?.message || 'No se pudo completar la acción.', false) }
+  finally { acting.value = false }
+}
+
+async function impersonate() {
+  acting.value = true
+  try {
+    const { data } = await axios.post(
+      `/api/admin/players/${selected.value.player_id}/impersonate`,
+      {},
+      { withCredentials: true }
+    )
+    if (data.success) {
+      localStorage.removeItem('user')
+      window.location.href = '/map'
+      return
+    }
+    showMsg(data.message, false)
+  } catch (err) { showMsg(err.response?.data?.message || 'No se pudo entrar en la cuenta.', false) }
+  acting.value = false
 }
 
 async function sendMessage() {

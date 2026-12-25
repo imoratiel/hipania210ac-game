@@ -28,6 +28,7 @@ const NotificationService               = require('./NotificationService.js');
 const GAME_CONFIG                       = require('../config/constants.js');
 const { canPerformAction, applyCooldown } = require('./gameActions.js');
 const { isCampaignSeason }               = require('../utils/gameCalendar.js');
+const RelationService                   = require('./RelationService.js');
 
 class CombatService {
     // ─────────────────────────────────────────────────────────────────────────
@@ -50,6 +51,14 @@ class CombatService {
             return res.status(400).json({ success: false, message: 'armyId es requerido' });
         }
 
+        // ── Seasonal lock: same truce rule as attack-army ─────────────────────
+        if (!isCampaignSeason()) {
+            return res.status(403).json({
+                success: false,
+                message: 'Es tiempo de tregua: los ejércitos no pueden atacar hasta las 12:00 (hora de España), cuando empieza la campaña.'
+            });
+        }
+
         const client = await pool.connect();
         try {
             await client.query('BEGIN');
@@ -57,7 +66,7 @@ class CombatService {
 
             // 1. Verificar que el ejército atacante pertenece al jugador
             const attackerResult = await client.query(
-                'SELECT army_id, name, h3_index, player_id FROM armies WHERE army_id = $1 AND player_id = $2',
+                'SELECT army_id, name, h3_index, player_id, battle_recovery_turns_left FROM armies WHERE army_id = $1 AND player_id = $2',
                 [armyId, player_id]
             );
             if (attackerResult.rows.length === 0) {
@@ -98,6 +107,18 @@ class CombatService {
                 'SELECT current_turn FROM world_state LIMIT 1'
             );
             const turn = worldResult.rows[0]?.current_turn ?? 0;
+
+            // Attacking a lord we are not at war with declares war and ends every treaty
+            await RelationService.declareWarOnAttack(client, player_id, defender.player_id, {
+                target: `al ejército ${defender.name}`, turn,
+            });
+
+            // Attacking while still recovering from a battle abandons the wounded
+            if ((parseInt(attacker.battle_recovery_turns_left) || 0) > 0) {
+                await this.abandonWounded(client, {
+                    armyId: attacker.army_id, playerId: player_id, armyName: attacker.name, turn, cause: 'attack',
+                });
+            }
 
             // 5. Resolver combate — el atacante NO recibe el bono defensivo
             const battle = await this.resolveCombat(
@@ -166,7 +187,7 @@ class CombatService {
 
             // 1. Verificar que el atacante pertenece al jugador
             const attackerResult = await client.query(
-                'SELECT army_id, name, h3_index FROM armies WHERE army_id = $1 AND player_id = $2',
+                'SELECT army_id, name, h3_index, battle_recovery_turns_left FROM armies WHERE army_id = $1 AND player_id = $2',
                 [attackerArmyId, player_id]
             );
             if (attackerResult.rows.length === 0) {
@@ -187,7 +208,7 @@ class CombatService {
 
             // 3. Verificar que el objetivo es enemigo (incluye rebeldes con player_id NULL)
             const defenderResult = await client.query(
-                'SELECT army_id, name, h3_index FROM armies WHERE army_id = $1 AND (player_id != $2 OR player_id IS NULL)',
+                'SELECT army_id, name, h3_index, player_id FROM armies WHERE army_id = $1 AND (player_id != $2 OR player_id IS NULL)',
                 [targetArmyId, player_id]
             );
             if (defenderResult.rows.length === 0) {
@@ -200,6 +221,18 @@ class CombatService {
             if (attacker.h3_index !== defender.h3_index) {
                 await client.query('ROLLBACK');
                 return res.status(400).json({ success: false, message: 'El ejército objetivo no está en el mismo hexágono' });
+            }
+
+            // 5. Turno actual
+            const worldResult = await client.query('SELECT current_turn FROM world_state LIMIT 1');
+            const turn = worldResult.rows[0]?.current_turn ?? 0;
+
+            // Attacking while still recovering from a battle abandons the wounded (before the
+            // pre-combat snapshot, so those men do not show up as battle casualties)
+            if ((parseInt(attacker.battle_recovery_turns_left) || 0) > 0) {
+                await this.abandonWounded(client, {
+                    armyId: attacker.army_id, playerId: player_id, armyName: attacker.name, turn, cause: 'attack',
+                });
             }
 
             // 5. Tropas PRE-combate para desglose
@@ -215,9 +248,11 @@ class CombatService {
                 preTroops(targetArmyId)
             ]);
 
-            // 5. Turno actual
-            const worldResult = await client.query('SELECT current_turn FROM world_state LIMIT 1');
-            const turn = worldResult.rows[0]?.current_turn ?? 0;
+
+            // Attacking a lord we are not at war with declares war and ends every treaty
+            await RelationService.declareWarOnAttack(client, player_id, defender.player_id, {
+                target: `al ejército ${defender.name}`, turn,
+            });
 
             // 6. Resolver combate — defensor recibe +10% de PC
             const battle = await this.resolveCombat(
@@ -1047,7 +1082,7 @@ class CombatService {
     /**
      * Mueve el ejército perdedor al hexágono adyacente pasable más cercano.
      * Preferencia: hexes sin enemigos → hexes con menos movimiento.
-     * Si no hay hex de retirada → ejército destruido.
+     * Si no hay hex de retirada → se queda en la casilla (no se destruye).
      *
      * @returns {{ retreated: boolean, destroyed: boolean, newHex?: string }}
      */
@@ -1055,10 +1090,6 @@ class CombatService {
         // Hexágonos adyacentes (radio 1, excluyendo el actual)
         const neighbors = h3.gridDisk(fromH3, 1).filter(n => n !== fromH3);
 
-        if (neighbors.length === 0) {
-            await this._destroyArmy(client, armyId);
-            return { retreated: false, destroyed: true };
-        }
 
         // Obtener player_id y capital_h3 del ejército en una sola query
         const armyRow = await client.query(
@@ -1087,9 +1118,12 @@ class CombatService {
             WHERE hm.h3_index = ANY($1) AND tt.movement_cost > 0
         `, [neighbors]);
 
+        // Nowhere to go (surrounded by sea or impassable land): the army holds the cell
         if (passableResult.rows.length === 0) {
-            await this._destroyArmy(client, armyId);
-            return { retreated: false, destroyed: true };
+            await client.query('UPDATE armies SET destination = NULL WHERE army_id = $1', [armyId]);
+            await client.query('DELETE FROM army_routes WHERE army_id = $1', [armyId]);
+            Logger.engine(`[COMBAT] Army ${armyId} cannot retreat from ${fromH3} — holds position`);
+            return { retreated: false, destroyed: false, newHex: fromH3 };
         }
 
         // Para cada hex pasable: verificar enemigos y calcular distancia a la capital
@@ -1148,7 +1182,8 @@ class CombatService {
 
     /**
      * Aplica el cansancio post-batalla a un ejército superviviente.
-     * GREAT:    stamina → LEAST(stamina, floor=20); tasa de recuperación rápida durante 4 turnos
+     * GREAT:    stamina → hasta floor=20, perdiendo como mucho el 40% de la de cada tropa;
+     *           recupera lo perdido en 4 turnos (tasa rápida)
      * SKIRMISH: stamina -= 20; recuperado en 1 turno
      * MASSACRE: sin cambio
      */
@@ -1161,16 +1196,26 @@ class CombatService {
                 'SELECT AVG(stamina)::float AS avg FROM troops WHERE army_id = $1',
                 [armyId]
             );
-            const avgStamina = rows[0]?.avg ?? 100;
-            const floor      = M.COMBAT_GREAT_STAMINA_FLOOR;
-            const recoveryRate = avgStamina > floor
-                ? parseFloat(((avgStamina - floor) / M.COMBAT_GREAT_RECOVERY_TURNS).toFixed(2))
+            const avgBefore = rows[0]?.avg ?? 100;
+
+            // Down to the floor, but a troop never loses more than COMBAT_GREAT_MAX_STAMINA_LOSS
+            // of its stamina (one already below the floor keeps it)
+            const { rows: after } = await client.query(
+                `WITH upd AS (
+                     UPDATE troops
+                     SET stamina = GREATEST(LEAST(stamina, $1), stamina * (1 - $2::numeric)),
+                         force_rest = FALSE
+                     WHERE army_id = $3
+                     RETURNING stamina
+                 )
+                 SELECT AVG(stamina)::float AS avg FROM upd`,
+                [M.COMBAT_GREAT_STAMINA_FLOOR, M.COMBAT_GREAT_MAX_STAMINA_LOSS, armyId]
+            );
+            const avgAfter = after[0]?.avg ?? avgBefore;
+            const recoveryRate = avgBefore > avgAfter
+                ? parseFloat(((avgBefore - avgAfter) / M.COMBAT_GREAT_RECOVERY_TURNS).toFixed(2))
                 : 0;
 
-            await client.query(
-                `UPDATE troops SET stamina = LEAST(stamina, $1), force_rest = FALSE WHERE army_id = $2`,
-                [floor, armyId]
-            );
             await client.query(
                 `UPDATE armies SET battle_recovery_rate = $1, battle_recovery_turns_left = $2 WHERE army_id = $3`,
                 [recoveryRate, M.COMBAT_GREAT_RECOVERY_TURNS, armyId]
@@ -1185,6 +1230,44 @@ class CombatService {
                 [M.COMBAT_SKIRMISH_STAMINA_LOSS, armyId]
             );
         }
+    }
+
+    /**
+     * Abandoning the wounded: an army still recovering from a battle (battle_recovery_turns_left
+     * > 0) that marches or attacks loses COMBAT_EARLY_MOVE_TROOP_PENALTY % of its troops and
+     * COMBAT_EARLY_MOVE_MORALE_PENALTY morale, and its fast recovery ends. The owner is notified.
+     * Runs inside the caller's transaction.
+     *
+     * @param {object} client
+     * @param {{ armyId: number, playerId: number, armyName: string, turn: number, cause: 'move'|'attack' }} opts
+     */
+    async abandonWounded(client, { armyId, playerId, armyName, turn, cause }) {
+        const M = GAME_CONFIG.MILITARY;
+        await client.query(
+            'UPDATE troops SET morale = GREATEST(1, morale - $1) WHERE army_id = $2',
+            [M.COMBAT_EARLY_MOVE_MORALE_PENALTY, armyId]
+        );
+        // ceil: every stack leaves at least one man behind
+        await client.query(
+            `UPDATE troops SET quantity = quantity - CEIL(quantity * $1::numeric / 100)::int WHERE army_id = $2`,
+            [M.COMBAT_EARLY_MOVE_TROOP_PENALTY, armyId]
+        );
+        await client.query('DELETE FROM troops WHERE army_id = $1 AND quantity <= 0', [armyId]);
+        await client.query(
+            'UPDATE armies SET battle_recovery_turns_left = 0, battle_recovery_rate = 0 WHERE army_id = $1',
+            [armyId]
+        );
+
+        Logger.engine(`[TURN ${turn}] Army ${armyId} (${armyName}): abandona heridos (${cause}) — -${M.COMBAT_EARLY_MOVE_MORALE_PENALTY} moral, -${M.COMBAT_EARLY_MOVE_TROOP_PENALTY}% tropas`);
+        if (!playerId) return;
+        const why = cause === 'attack'
+            ? 'Ha entrado en combate sin recuperarse de la batalla anterior.'
+            : 'Se ha puesto en marcha sin recuperarse de la batalla.';
+        await NotificationService.createInTransaction(client, playerId, 'Militar',
+            `**${armyName} abandona a sus heridos**\n\n${why} `
+            + `Ha dejado atrás al ${M.COMBAT_EARLY_MOVE_TROOP_PENALTY} % de sus tropas, la moral cae ${M.COMBAT_EARLY_MOVE_MORALE_PENALTY} puntos `
+            + `y pierde la recuperación rápida.`,
+            turn);
     }
 
     /**

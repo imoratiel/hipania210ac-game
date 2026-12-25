@@ -25,15 +25,26 @@ jobs:
             git reset --hard origin/main
             git clean -fd
 
+            echo "--- Ensuring JWT_SECRET ---"
+            # Generated once on the server and kept in .env (never in the repo or the logs).
+            # The backend refuses to start without a secret of at least 32 characters.
+            if ! grep -qE '^JWT_SECRET=.{32,}' .env; then
+              sed -i '/^JWT_SECRET=/d' .env
+              echo "JWT_SECRET=$(head -c 48 /dev/urandom | od -An -tx1 | tr -d ' \n')" >> .env
+              echo "JWT_SECRET generated (all sessions will be closed)"
+            fi
+
             echo "--- Building updated images ---"
             docker compose -f docker-compose.prod.yml build --no-cache backend client
 
-            echo "--- Restarting app containers ---"
-            docker compose -f docker-compose.prod.yml up -d --no-deps backend client
-
+            # Migrations only add (never drop), so the running code keeps working with the
+            # new schema, and the new code never starts against an old one.
             echo "--- Running pending migrations ---"
             docker compose -f docker-compose.prod.yml cp scripts/migrate.sh db:/tmp/migrate.sh
             docker compose -f docker-compose.prod.yml exec -T db sh /tmp/migrate.sh
+
+            echo "--- Restarting app containers ---"
+            docker compose -f docker-compose.prod.yml up -d --no-deps backend client
 
             echo "--- Cleaning up old images ---"
             docker image prune -f

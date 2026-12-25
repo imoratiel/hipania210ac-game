@@ -16,6 +16,42 @@ const { Logger } = require('../../src/utils/logger');
 const h3 = require('h3-js');
 const { auditEvent, TOPICS } = require('../infrastructure/kafkaFacade');
 
+/** Binary min-heap ordered by `f` (A* open set) */
+class MinHeap {
+  constructor() { this.items = []; }
+  get size() { return this.items.length; }
+  push(node) {
+    const a = this.items;
+    a.push(node);
+    let i = a.length - 1;
+    while (i > 0) {
+      const parent = (i - 1) >> 1;
+      if (a[parent].f <= a[i].f) break;
+      [a[parent], a[i]] = [a[i], a[parent]];
+      i = parent;
+    }
+  }
+  pop() {
+    const a = this.items;
+    const top = a[0];
+    const last = a.pop();
+    if (a.length > 0) {
+      a[0] = last;
+      let i = 0;
+      for (;;) {
+        const l = 2 * i + 1, r = l + 1;
+        let m = i;
+        if (l < a.length && a[l].f < a[m].f) m = l;
+        if (r < a.length && a[r].f < a[m].f) m = r;
+        if (m === i) break;
+        [a[m], a[i]] = [a[i], a[m]];
+        i = m;
+      }
+    }
+    return top;
+  }
+}
+
 class ArmySimulationService {
   /**
    * Método auxiliar interno para consumir stamina con un client específico
@@ -487,23 +523,37 @@ class ArmySimulationService {
         }
       };
 
-      // openSet: [{ hex, f, g }] — el nodo con menor f se procesa primero
-      const openSet = [];
+      // Reject before searching: an invalid, unknown, unreachable-by-type or too distant
+      // target would otherwise make the search explore all MAX_NODES nodes for nothing
+      if (typeof targetH3 !== 'string' || !h3.isValidCell(targetH3)) {
+        return { success: false, message: 'Destino no válido.' };
+      }
+      let directDistance;
+      try { directDistance = h3.gridDistance(startH3, targetH3); } catch { directDistance = Infinity; }
+      if (directDistance > config.MAP.MAX_MOVEMENT_DISTANCE) {
+        return { success: false, message: `El destino está demasiado lejos (máximo ${config.MAP.MAX_MOVEMENT_DISTANCE} casillas).` };
+      }
+      await fetchTerrainCosts([targetH3]);
+      if (!(terrainCache.get(targetH3) >= 0)) {
+        return { success: false, message: army.is_naval ? 'Una flota no puede navegar hasta ese destino.' : 'Ese destino no es transitable.' };
+      }
+
+      // openSet: binary min-heap on f; stale entries are skipped through closedSet
+      const openSet = new MinHeap();
       const gScore = new Map([[startH3, 0]]);
       const cameFrom = new Map();
       const closedSet = new Set();
 
-      openSet.push({ hex: startH3, f: h3.gridDistance(startH3, targetH3), g: 0 });
+      openSet.push({ hex: startH3, f: directDistance, g: 0 });
 
       const MAX_NODES = 15000;
       let explored = 0;
       let pathFound = false;
 
-      while (openSet.length > 0 && explored < MAX_NODES) {
+      while (openSet.size > 0 && explored < MAX_NODES) {
         explored++;
         // Extraer nodo con menor f
-        openSet.sort((a, b) => a.f - b.f);
-        const current = openSet.shift();
+        const current = openSet.pop();
 
         if (current.hex === targetH3) {
           pathFound = true;
@@ -513,7 +563,8 @@ class ArmySimulationService {
         closedSet.add(current.hex);
 
         const neighbors = h3.gridDisk(current.hex, 1).filter(n => n !== current.hex);
-        await fetchTerrainCosts(neighbors);
+        // Terrain is fetched in radius-3 blocks: one query covers the next few steps
+        if (neighbors.some(n => !terrainCache.has(n))) await fetchTerrainCosts(h3.gridDisk(current.hex, 3));
 
         for (const neighbor of neighbors) {
           if (closedSet.has(neighbor)) continue;
@@ -525,9 +576,7 @@ class ArmySimulationService {
             gScore.set(neighbor, tentativeG);
             cameFrom.set(neighbor, current.hex);
             const f = tentativeG + h3.gridDistance(neighbor, targetH3);
-            const idx = openSet.findIndex(n => n.hex === neighbor);
-            if (idx >= 0) openSet[idx] = { hex: neighbor, f, g: tentativeG };
-            else openSet.push({ hex: neighbor, f, g: tentativeG });
+            openSet.push({ hex: neighbor, f, g: tentativeG });
           }
         }
       }

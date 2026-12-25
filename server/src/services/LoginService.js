@@ -1,7 +1,11 @@
 const bcrypt = require('bcrypt');
 const { Logger, logAudit } = require('../utils/logger');
 const PlayerModel = require('../models/PlayerModel.js');
-const { generateToken } = require('../middleware/auth');
+const { generateToken, revokeSessions, startSession, sessionCookieOptions } = require('../middleware/auth');
+
+// Compared against when the username does not exist, so both failures take the same time
+// and the response time does not reveal which usernames exist.
+const DUMMY_HASH = bcrypt.hashSync('fake_secret_timing_equaliser', 10);
 const displayNameValidator = require('../utils/displayNameValidator');
 
 class LoginService {
@@ -9,9 +13,12 @@ class LoginService {
         const _loginStart = Date.now();
         const _loginIp = req.ip || req.headers['x-forwarded-for'] || '';
         try {
+            if (process.env.PASSWORD_LOGIN_ENABLED === 'false') {
+                return res.status(403).json({ success: false, message: 'El acceso con contraseña está desactivado. Entra con Google.' });
+            }
             const { username, password } = req.body;
 
-            if (!username || !password) {
+            if (typeof username !== 'string' || typeof password !== 'string' || !username || !password) {
                 Logger.error(new Error('Login attempt without credentials'), {
                     endpoint: '/api/auth/login',
                     method: 'POST'
@@ -20,8 +27,11 @@ class LoginService {
             }
 
             const result = await PlayerModel.GetPlayerByUsername(username);
+            const found = result.rows[0];
+            // Always run one bcrypt comparison (dummy hash for unknown or deleted accounts)
+            const passwordMatches = await bcrypt.compare(password, found && !found.deleted && found.password ? found.password : DUMMY_HASH);
 
-            if (result.rows.length === 0) {
+            if (!found || found.deleted) {
                 Logger.error(new Error('Login attempt with non-existent user'), {
                     endpoint: '/api/auth/login',
                     method: 'POST',
@@ -31,10 +41,8 @@ class LoginService {
                 return res.status(401).json({ success: false, message: 'Usuario o contraseña incorrectos' });
             }
 
-            const user = result.rows[0];
-
-            const passwordValid = await bcrypt.compare(password, user.password);
-            if (!passwordValid) {
+            const user = found;
+            if (!passwordMatches) {
                 Logger.error(new Error('Login attempt with incorrect password'), {
                     endpoint: '/api/auth/login',
                     method: 'POST',
@@ -45,24 +53,11 @@ class LoginService {
                 return res.status(401).json({ success: false, message: 'Usuario o contraseña incorrectos' });
             }
 
-            // Generate JWT token
-            const payload = {
-                player_id: user.player_id,
-                username: user.username,
-                display_name: user.display_name,
-                role: user.role || 'player',
-                capital_h3: user.capital_h3
-            };
-
-            const token = generateToken(payload);
+            // One session per account: logging in here closes the other devices
+            const token = await startSession(require('../../db.js'), user);
 
             // Send token as HttpOnly cookie
-            res.cookie('access_token', token, {
-                httpOnly: true,        // Prevents client-side JS from accessing
-                secure: false,         // Set to true in production with HTTPS
-                sameSite: 'lax',       // CSRF protection
-                maxAge: 7 * 24 * 60 * 60 * 1000  // 7 days
-            });
+            res.cookie('access_token', token, sessionCookieOptions());
 
             // Log successful login
             Logger.action(`JWT generado y enviado para usuario ${username} (${user.role})`, user.player_id);
@@ -94,12 +89,15 @@ class LoginService {
         const userId = req.user?.player_id;
         const username = req.user?.username;
 
-        // Clear the JWT cookie
-        res.clearCookie('access_token', {
-            httpOnly: true,
-            secure: false,
-            sameSite: 'lax'
-        });
+        // End every session of the person who is really logged in (the administrator when
+        // impersonating), not just this browser's cookie
+        try {
+            const pool = require('../../db.js');
+            await revokeSessions(pool, req.user?.impersonated_by ?? userId);
+        } catch (err) {
+            Logger.error(err, { endpoint: '/api/auth/logout', userId });
+        }
+        res.clearCookie('access_token', sessionCookieOptions({ withMaxAge: false }));
 
         // Log successful logout
         if (userId) {
@@ -109,6 +107,25 @@ class LoginService {
 
         res.json({ success: true, message: 'Sesión cerrada exitosamente' });
     }
+    /** POST /auth/stop-impersonation — back to the administrator's own session */
+    async StopImpersonation(req, res) {
+        const adminId = req.user?.impersonated_by;
+        if (!adminId) return res.status(400).json({ success: false, message: 'No estás dentro de otra cuenta.' });
+        try {
+            const admin = await PlayerModel.GetPlayerById(adminId);
+            if (!admin || admin.deleted || admin.is_blocked || admin.role !== 'admin') {
+                res.clearCookie('access_token', sessionCookieOptions({ withMaxAge: false }));
+                return res.status(401).json({ success: false, message: 'Tu sesión ha terminado. Vuelve a iniciar sesión.' });
+            }
+            res.cookie('access_token', generateToken(admin), sessionCookieOptions());
+            Logger.action(`Vuelve a su cuenta tras entrar como player ${req.user.player_id}`, adminId);
+            return res.json({ success: true });
+        } catch (error) {
+            Logger.error(error, { endpoint: '/api/auth/stop-impersonation', userId: adminId });
+            return res.status(500).json({ success: false, message: 'No se pudo volver a tu cuenta.' });
+        }
+    }
+
     async AuthMe(req, res) {
         const pool = require('../../db.js');
         try {
@@ -144,6 +161,8 @@ class LoginService {
                     culture_name,
                     noble_title,
                     avatar_version,
+                    impersonated_by:   req.user.impersonated_by,
+                    impersonator_name: req.user.impersonator_name,
                 }
             });
         } catch (error) {
@@ -175,21 +194,7 @@ class LoginService {
 
             const updated = result.rows[0];
 
-            // Re-issue JWT with updated display_name
-            const newPayload = {
-                player_id: updated.player_id,
-                username: updated.username,
-                display_name: updated.display_name,
-                role: updated.role,
-                capital_h3: updated.capital_h3
-            };
-            const newToken = generateToken(newPayload);
-            res.cookie('access_token', newToken, {
-                httpOnly: true,
-                secure: false,
-                sameSite: 'lax',
-                maxAge: 24 * 60 * 60 * 1000
-            });
+            // No new token: the name is read from the database on every request
 
             Logger.action(`Nombre de personaje actualizado: "${updated.display_name}"`, player_id);
 
