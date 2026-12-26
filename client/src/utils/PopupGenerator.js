@@ -493,7 +493,7 @@ export function generateArmyPopup(armyData, config) {
         const conquerClass = conquerBlocked ? 'army-action-icon army-action-disabled' : 'army-action-icon army-action-conquer';
         const conquerTitle = hasEnemiesInHex
           ? 'Hay ejércitos enemigos en el hex — derrotalos primero'
-          : (onCooldown ? `En enfriamiento: faltan ${cooldownTurns} turno${cooldownTurns !== 1 ? 's' : ''}` : 'Conquistar territorio');
+          : (onCooldown ? `En recuperación: faltan ${cooldownTurns} turno${cooldownTurns !== 1 ? 's' : ''}` : 'Conquistar territorio');
         popupContent += `<button id="army-conquer-${army.army_id}" class="${conquerClass}" ${conquerBlocked ? 'disabled' : ''} title="${conquerTitle}" aria-label="${conquerTitle}">${iconSvg('attack')}</button>`;
         popupContent += `<button id="army-split-${army.army_id}" class="army-action-icon" title="Separar" aria-label="Separar">${iconSvg('split')}</button>`;
       }

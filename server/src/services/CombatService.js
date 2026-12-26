@@ -1261,7 +1261,7 @@ class CombatService {
         if (rows.length === 0) return { error: 'No tienes ejércitos en esta casilla.' };
         const free = rows.filter(r => !r.on_cooldown);
         if (free.length === 0) {
-            return { error: 'Ninguno de tus ejércitos en esta casilla puede atacar todavía. Deben esperar a que pase el período de enfriamiento.', code: 'COOLDOWN_ACTIVE' };
+            return { error: 'Ninguno de tus ejércitos en esta casilla puede atacar todavía. Deben esperar a que termine su recuperación.', code: 'COOLDOWN_ACTIVE' };
         }
         free.sort((a, b) =>
             (a.troops > 0) !== (b.troops > 0) ? (a.troops > 0 ? -1 : 1)

@@ -218,7 +218,7 @@ async function executeFiefConquest(client, playerId, { army_id, h3_index }, meta
     }
     if (ownedByOther && !(await canPerformAction(client, army_id, 'conquer'))) {
         throw new GameActionError(
-            'Este ejército no puede conquistar todavía el feudo de otro señor. Debe esperar a que pase el período de enfriamiento.',
+            'Este ejército no puede conquistar todavía el feudo de otro señor. Debe esperar a que termine su recuperación.',
             'COOLDOWN_ACTIVE'
         );
     }
