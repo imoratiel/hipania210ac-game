@@ -26,7 +26,7 @@ const ArmyModel                         = require('../models/ArmyModel.js');
 const CharacterModel                    = require('../models/CharacterModel.js');
 const NotificationService               = require('./NotificationService.js');
 const GAME_CONFIG                       = require('../config/constants.js');
-const { canPerformAction, applyCooldown } = require('./gameActions.js');
+const { applyCooldown } = require('./gameActions.js');
 const { isCampaignSeason }               = require('../utils/gameCalendar.js');
 const RelationService                   = require('./RelationService.js');
 
@@ -64,43 +64,50 @@ class CombatService {
             await client.query('BEGIN');
             await client.query("SET LOCAL lock_timeout = '8000ms'");
 
-            // 1. Verificar que el ejército atacante pertenece al jugador
-            const attackerResult = await client.query(
-                'SELECT army_id, name, h3_index, player_id, battle_recovery_turns_left FROM armies WHERE army_id = $1 AND player_id = $2',
+            // 1. Verificar que el ejército pertenece al jugador
+            const ownResult = await client.query(
+                'SELECT h3_index FROM armies WHERE army_id = $1 AND player_id = $2',
                 [armyId, player_id]
             );
-            if (attackerResult.rows.length === 0) {
+            if (ownResult.rows.length === 0) {
                 await client.query('ROLLBACK');
                 return res.status(404).json({
                     success: false,
                     message: 'Ejército no encontrado o no te pertenece'
                 });
             }
-            const attacker = attackerResult.rows[0];
 
-            // 2. Cooldown check — el ejército atacante no puede atacar si está en enfriamiento
-            if (!(await canPerformAction(client, armyId, 'attack'))) {
+            // 2. Todos tus ejércitos de la casilla atacan juntos; al menos uno sin enfriamiento
+            const attackStack = await this._getAttackStack(client, player_id, ownResult.rows[0].h3_index);
+            if (attackStack.error) {
                 await client.query('ROLLBACK');
-                return res.status(400).json({
-                    success: false,
-                    message: 'Este ejército no puede atacar todavía. Debe esperar a que pase el período de enfriamiento.',
-                    code: 'COOLDOWN_ACTIVE',
-                });
+                return res.status(400).json({ success: false, message: attackStack.error, code: attackStack.code });
             }
+            const attacker = attackStack.lead;
 
-            // 3. Buscar el primer ejército enemigo en el mismo hexágono (incluye rebeldes con player_id NULL)
-            const defenderResult = await client.query(
-                'SELECT army_id, name, player_id FROM armies WHERE h3_index = $1 AND (player_id != $2 OR player_id IS NULL) LIMIT 1',
+            // 3. Señor atacado: el de mayor fuerza enemiga en la casilla (rebeldes incluidos,
+            //    player_id NULL). Se le ataca entero: todos sus ejércitos de la casilla combaten.
+            const enemyOwnerResult = await client.query(
+                `SELECT a.player_id
+                 FROM armies a
+                 LEFT JOIN troops t ON t.army_id = a.army_id
+                 WHERE a.h3_index = $1 AND (a.player_id != $2 OR a.player_id IS NULL)
+                   AND COALESCE(a.is_naval, FALSE) = FALSE
+                 GROUP BY a.player_id
+                 ORDER BY COALESCE(SUM(t.quantity), 0) DESC
+                 LIMIT 1`,
                 [attacker.h3_index, player_id]
             );
-            if (defenderResult.rows.length === 0) {
+            const defender = enemyOwnerResult.rows.length
+                ? await this._getDefenseLead(client, enemyOwnerResult.rows[0].player_id, attacker.h3_index)
+                : null;
+            if (!defender) {
                 await client.query('ROLLBACK');
                 return res.status(400).json({
                     success: false,
                     message: 'No hay ejércitos enemigos en este hexágono'
                 });
             }
-            const defender = defenderResult.rows[0];
 
             // 4. Obtener turno actual para las notificaciones
             const worldResult = await client.query(
@@ -114,11 +121,7 @@ class CombatService {
             });
 
             // Attacking while still recovering from a battle abandons the wounded
-            if ((parseInt(attacker.battle_recovery_turns_left) || 0) > 0) {
-                await this.abandonWounded(client, {
-                    armyId: attacker.army_id, playerId: player_id, armyName: attacker.name, turn, cause: 'attack',
-                });
-            }
+            await this._abandonWoundedInStack(client, attackStack.stack, player_id, turn);
 
             // 5. Resolver combate — el atacante NO recibe el bono defensivo
             const battle = await this.resolveCombat(
@@ -130,14 +133,14 @@ class CombatService {
                 attacker.army_id   // ← identifica al atacante para calcular el bono
             );
 
-            // 6. Aplicar cooldown de ataque (1 turno) al ejército atacante
-            await applyCooldown(client, armyId, 'attack');
+            // 6. Cooldown de ataque (1 turno) a todos los ejércitos que atacaron
+            await this._cooldownStack(client, attackStack.stack);
 
             await client.query('COMMIT');
 
             Logger.action(
-                `Player ${player_id} attacked with army ${armyId} vs ${defender.army_id} at ${attacker.h3_index}`,
-                { player_id, attacker_army: armyId, defender_army: defender.army_id, h3_index: attacker.h3_index }
+                `Player ${player_id} attacked with army ${attacker.army_id} (+${attackStack.stack.length - 1}) vs ${defender.army_id} at ${attacker.h3_index}`,
+                { player_id, attacker_army: attacker.army_id, stack: attackStack.stack.map(a => a.army_id), defender_army: defender.army_id, h3_index: attacker.h3_index }
             );
 
             return res.json({ success: true, battle });
@@ -185,26 +188,24 @@ class CombatService {
             await client.query('BEGIN');
             await client.query("SET LOCAL lock_timeout = '8000ms'");
 
-            // 1. Verificar que el atacante pertenece al jugador
-            const attackerResult = await client.query(
-                'SELECT army_id, name, h3_index, battle_recovery_turns_left FROM armies WHERE army_id = $1 AND player_id = $2',
+            // 1. Verificar que el ejército indicado pertenece al jugador
+            const ownResult = await client.query(
+                'SELECT h3_index FROM armies WHERE army_id = $1 AND player_id = $2',
                 [attackerArmyId, player_id]
             );
-            if (attackerResult.rows.length === 0) {
+            if (ownResult.rows.length === 0) {
                 await client.query('ROLLBACK');
                 return res.status(404).json({ success: false, message: 'Ejército atacante no encontrado o no te pertenece' });
             }
-            const attacker = attackerResult.rows[0];
 
-            // 2. Cooldown check
-            if (!(await canPerformAction(client, attackerArmyId, 'attack'))) {
+            // 2. Todos tus ejércitos de la casilla atacan juntos; al menos uno sin enfriamiento
+            const attackStack = await this._getAttackStack(client, player_id, ownResult.rows[0].h3_index);
+            if (attackStack.error) {
                 await client.query('ROLLBACK');
-                return res.status(400).json({
-                    success: false,
-                    message: 'Este ejército no puede atacar todavía. Debe esperar a que pase el período de enfriamiento.',
-                    code: 'COOLDOWN_ACTIVE',
-                });
+                return res.status(400).json({ success: false, message: attackStack.error, code: attackStack.code });
             }
+            const attacker = attackStack.lead;
+            const leadArmyId = attacker.army_id;
 
             // 3. Verificar que el objetivo es enemigo (incluye rebeldes con player_id NULL)
             const defenderResult = await client.query(
@@ -215,13 +216,18 @@ class CombatService {
                 await client.query('ROLLBACK');
                 return res.status(404).json({ success: false, message: 'Ejército objetivo no encontrado' });
             }
-            const defender = defenderResult.rows[0];
+            const target = defenderResult.rows[0];
 
             // 4. Verificar mismo hexágono
-            if (attacker.h3_index !== defender.h3_index) {
+            if (attacker.h3_index !== target.h3_index) {
                 await client.query('ROLLBACK');
                 return res.status(400).json({ success: false, message: 'El ejército objetivo no está en el mismo hexágono' });
             }
+
+            // The clicked army only says which lord is attacked: all of that lord's armies on
+            // the cell fight, led by the strongest field army
+            const defender = (await this._getDefenseLead(client, target.player_id, target.h3_index)) ?? target;
+            const defenderArmyId = defender.army_id;
 
             // 5. Turno actual
             const worldResult = await client.query('SELECT current_turn FROM world_state LIMIT 1');
@@ -229,11 +235,7 @@ class CombatService {
 
             // Attacking while still recovering from a battle abandons the wounded (before the
             // pre-combat snapshot, so those men do not show up as battle casualties)
-            if ((parseInt(attacker.battle_recovery_turns_left) || 0) > 0) {
-                await this.abandonWounded(client, {
-                    armyId: attacker.army_id, playerId: player_id, armyName: attacker.name, turn, cause: 'attack',
-                });
-            }
+            await this._abandonWoundedInStack(client, attackStack.stack, player_id, turn);
 
             // 5. Tropas PRE-combate para desglose
             const preTroops = (armyId) => client.query(
@@ -244,8 +246,8 @@ class CombatService {
                 [armyId]
             );
             const [preAttacker, preDefender] = await Promise.all([
-                preTroops(attackerArmyId),
-                preTroops(targetArmyId)
+                preTroops(leadArmyId),
+                preTroops(defenderArmyId)
             ]);
 
 
@@ -256,13 +258,13 @@ class CombatService {
 
             // 6. Resolver combate — defensor recibe +10% de PC
             const battle = await this.resolveCombat(
-                client, attackerArmyId, targetArmyId,
+                client, leadArmyId, defenderArmyId,
                 attacker.h3_index, turn,
-                attackerArmyId
+                leadArmyId
             );
 
-            // 7. Aplicar cooldown de ataque (1 turno) al ejército atacante
-            await applyCooldown(client, attackerArmyId, 'attack');
+            // 7. Cooldown de ataque (1 turno) a todos los ejércitos que atacaron
+            await this._cooldownStack(client, attackStack.stack);
 
             await client.query('COMMIT');
 
@@ -271,13 +273,13 @@ class CombatService {
             }
 
             // 7. Identificar sides desde la perspectiva del jugador
-            const playerBattle = battle.armyA.id === Number(attackerArmyId) ? battle.armyA : battle.armyB;
-            const enemyBattle  = battle.armyA.id === Number(targetArmyId)   ? battle.armyA : battle.armyB;
+            const playerBattle = battle.armyA.id === leadArmyId ? battle.armyA : battle.armyB;
+            const enemyBattle  = battle.armyA.id === defenderArmyId         ? battle.armyA : battle.armyB;
 
             // 8. Resultado
             let result;
             if (battle.isDraw)                                     result = 'draw';
-            else if (battle.winner?.id === Number(attackerArmyId)) result = 'victory';
+            else if (battle.winner?.id === leadArmyId)             result = 'victory';
             else                                                   result = 'defeat';
 
             // 9. Desglose por unidad proporcional a la tasa de bajas de la batalla
@@ -306,8 +308,8 @@ class CombatService {
             }
 
             Logger.action(
-                `Player ${player_id} attacked army ${targetArmyId} with ${attackerArmyId} at ${attacker.h3_index} → ${result}`,
-                { player_id, attackerArmyId, targetArmyId, result }
+                `Player ${player_id} attacked army ${targetArmyId} with ${leadArmyId} (+${attackStack.stack.length - 1}) at ${attacker.h3_index} → ${result}`,
+                { player_id, leadArmyId, stack: attackStack.stack.map(a => a.army_id), targetArmyId, defenderArmyId, result }
             );
 
             // Combinar desglose del ejército defensor principal + coalición enemiga
@@ -322,10 +324,13 @@ class CombatService {
                 result,
                 fief_name: `${attacker.h3_index} · vs "${defender.name}"`,
                 defender_label: `⚔️ ${defender.name}`,
-                attacker_losses: playerBattle.dead,
+                attacker_losses: battle.totalDeadA ?? playerBattle.dead,
                 defender_losses: battle.totalDeadB ?? enemyBattle.dead,
                 desglose: {
-                    Atacante: makeDesglose(preAttacker, playerBattle.lossRate),
+                    Atacante: [
+                        ...makeDesglose(preAttacker, playerBattle.lossRate),
+                        ...(battle.coalitionA ?? []).flatMap(c => c.desglose ?? [])
+                    ],
                     Milicia:  enemyDesglose
                 },
                 message,
@@ -1230,6 +1235,79 @@ class CombatService {
                 [M.COMBAT_SKIRMISH_STAMINA_LOSS, armyId]
             );
         }
+    }
+
+    /**
+     * Every land army of the player on the cell attacks together, garrisons included.
+     * The lead army (the one that takes the attacker's place in the battle) is a field army
+     * without attack cooldown and with the most troops; a garrison leads only if no field
+     * army can. Armies on cooldown still fight alongside (same-owner coalition), but at
+     * least one army must be free to attack.
+     *
+     * @returns {Promise<{ lead: object, stack: object[] } | { error: string }>}
+     */
+    async _getAttackStack(client, playerId, h3Index) {
+        const { rows } = await client.query(`
+            SELECT a.army_id, a.name, a.h3_index, a.is_garrison,
+                   COALESCE(a.battle_recovery_turns_left, 0) AS battle_recovery_turns_left,
+                   COALESCE((SELECT SUM(t.quantity) FROM troops t WHERE t.army_id = a.army_id), 0)::int AS troops,
+                   EXISTS (SELECT 1 FROM army_actions_cooldowns cd
+                           WHERE cd.army_id = a.army_id AND cd.action_type = 'attack' AND cd.turns_remaining > 0) AS on_cooldown
+            FROM armies a
+            WHERE a.player_id = $1 AND a.h3_index = $2 AND COALESCE(a.is_naval, FALSE) = FALSE
+            ORDER BY a.army_id
+            FOR UPDATE OF a
+        `, [playerId, h3Index]);
+        if (rows.length === 0) return { error: 'No tienes ejércitos en esta casilla.' };
+        const free = rows.filter(r => !r.on_cooldown);
+        if (free.length === 0) {
+            return { error: 'Ninguno de tus ejércitos en esta casilla puede atacar todavía. Deben esperar a que pase el período de enfriamiento.', code: 'COOLDOWN_ACTIVE' };
+        }
+        free.sort((a, b) =>
+            (a.troops > 0) !== (b.troops > 0) ? (a.troops > 0 ? -1 : 1)
+            : a.is_garrison !== b.is_garrison ? (a.is_garrison ? 1 : -1)
+            : b.troops - a.troops);
+        return { lead: free[0], stack: rows };
+    }
+
+    /**
+     * An attack is against a lord, not one army: every land army of the defending lord on
+     * the cell fights (the rest join as same-owner coalition). The army that takes the
+     * defender's place is the field army with the most troops; a garrison only if there is
+     * no field army with troops. ownerId null = rebels.
+     * @returns {Promise<object|null>} { army_id, name, h3_index, player_id }
+     */
+    async _getDefenseLead(client, ownerId, h3Index) {
+        const { rows } = await client.query(`
+            SELECT a.army_id, a.name, a.h3_index, a.player_id
+            FROM armies a
+            WHERE a.h3_index = $2 AND a.player_id IS NOT DISTINCT FROM $1
+              AND COALESCE(a.is_naval, FALSE) = FALSE
+            ORDER BY (COALESCE((SELECT SUM(t.quantity) FROM troops t WHERE t.army_id = a.army_id), 0) > 0) DESC,
+                     a.is_garrison ASC,
+                     COALESCE((SELECT SUM(t.quantity) FROM troops t WHERE t.army_id = a.army_id), 0) DESC,
+                     a.army_id
+            LIMIT 1
+        `, [ownerId, h3Index]);
+        return rows[0] ?? null;
+    }
+
+    /** Wounded penalty for every army of the stack still recovering from a battle */
+    async _abandonWoundedInStack(client, stack, playerId, turn) {
+        for (const a of stack) {
+            if ((parseInt(a.battle_recovery_turns_left) || 0) > 0) {
+                await this.abandonWounded(client, { armyId: a.army_id, playerId, armyName: a.name, turn, cause: 'attack' });
+            }
+        }
+    }
+
+    /** Attack cooldown for every army of the stack that survived the battle */
+    async _cooldownStack(client, stack) {
+        const { rows } = await client.query(
+            'SELECT army_id FROM armies WHERE army_id = ANY($1::int[])',
+            [stack.map(a => a.army_id)]
+        );
+        for (const { army_id } of rows) await applyCooldown(client, army_id, 'attack');
     }
 
     /**
