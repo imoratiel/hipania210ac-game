@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.27.0](https://github.com/imoratiel/hipania210ac-game/compare/v0.26.0...v0.27.0) (2026-12-26)
+
+
+### Nuevas funcionalidades
+
+* **combat:** ataque conjunto contra el señor y fix del turno bloqueado ([a1acbd3](https://github.com/imoratiel/hipania210ac-game/commit/a1acbd3ab2d7b9739b6d36feb46b6a084f887ab6))
+
 ## [0.26.0](https://github.com/imoratiel/hipania210ac-game/compare/v0.25.0...v0.26.0) (2026-12-25)
 
 
