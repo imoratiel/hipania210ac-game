@@ -1127,6 +1127,16 @@
       </div>
     </div>
 
+    <!-- Army Detail Modal (opened from the map popup; same window as the troops panel) -->
+    <ArmyDetailModal
+      :show="armyDetailVisible"
+      :army="armyDetailArmy"
+      :playerCultureId="currentUser?.culture_id ?? null"
+      @close="armyDetailVisible = false"
+      @dismissed="handleArmyDismissed"
+      @open-character-profile="openProfileFromArmyDetail"
+    />
+
     <!-- Battle Summary Modal -->
     <BattleSummaryModal
       :show="battleSummaryVisible"
@@ -1361,6 +1371,7 @@ import TroopsPanel from './TroopsPanel.vue';
 import NotificationsPanel from './NotificationsPanel.vue';
 import PendingOrdersPanel from './PendingOrdersPanel.vue';
 import BattleSummaryModal from './BattleSummaryModal.vue';
+import ArmyDetailModal from './ArmyDetailModal.vue';
 import EconomyPanel from './EconomyPanel.vue';
 import ArmyTransferPanel from './ArmyTransferPanel.vue';
 import ArmySupplyPanel   from './ArmySupplyPanel.vue';
@@ -5898,8 +5909,27 @@ const handleArmyCommander = async (army, h3_index) => {
  * Attaches click listeners to action buttons of the currently visible army in the popup.
  * Called after popup renders (setTimeout) and after each navigation step.
  */
+const armyDetailVisible = ref(false);
+const armyDetailArmy    = ref(null);
+const openProfileFromArmyDetail = (id) => {
+  armyDetailVisible.value = false;
+  window.__openCharacterProfile(id);
+};
+
+// "Ver detalles" in the army popup (own or enemy): opens ArmyDetailModal
+const attachArmyDetailsButton = (army) => {
+  const detailsBtn = document.getElementById(`army-details-${army.army_id}`);
+  if (detailsBtn) detailsBtn.addEventListener('click', () => {
+    map.closePopup();
+    armyDetailArmy.value = army;
+    armyDetailVisible.value = true;
+  });
+};
+
 const attachArmyListeners = (army, h3_index) => {
   if (army.player_id !== playerId.value) return;
+
+  attachArmyDetailsButton(army);
 
   const moveBtn = document.getElementById(`army-move-${army.army_id}`);
   if (moveBtn && !moveBtn.disabled) moveBtn.addEventListener('click', () => handleArmyMove(army));
@@ -5970,6 +6000,8 @@ const _getScoutingInfo = (armies) => {
 /** Adjunta listeners a los botones de un ejército ENEMIGO en el popup. */
 const attachEnemyListeners = (army) => {
   if (army.player_id === playerId.value) return;
+
+  attachArmyDetailsButton(army);
 
   const attackBtn = document.getElementById(`army-attack-${army.army_id}`);
   if (attackBtn && !attackBtn.disabled) {

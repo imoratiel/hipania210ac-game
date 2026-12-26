@@ -13,6 +13,7 @@ const PATHS = {
   supply:    '<path d="M7 8c0-2 2-4 5-4s5 2 5 4"/><path d="M5 9h14l-1.5 11h-11z"/><path d="M9 13h6"/>',
   leave:     '<path d="M14 4h5v16h-5"/><path d="M10 8l-4 4l4 4M6 12h9"/>',
   commander: '<path d="M5 18c2-6 5-9 7-9s5 3 7 9"/><path d="M12 9V5"/><path d="M9 5h6"/><path d="M4 20h16"/>',
+  details:   '<path d="M6 3h9l4 4v14H6z"/><path d="M15 3v4h4"/><path d="M9 11h7M9 14.5h7M9 18h4"/>',
   scout:     '<circle cx="11" cy="11" r="6"/><path d="M20 20l-4.5-4.5"/>',
   garrison:  '<path d="M6 21V8h12v13M6 8V4h3v2h2V4h2v2h2V4h3v4"/><path d="M10 21v-5h4v5"/>',
   join:      '<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>',

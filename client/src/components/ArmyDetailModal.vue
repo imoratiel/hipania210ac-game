@@ -24,6 +24,36 @@
             <p v-if="loading" class="ard-state">Cargando el ejército…</p>
             <p v-else-if="error" class="ard-state ard-state--err">{{ error }}</p>
 
+            <!-- Enemy army: only what can be seen from outside -->
+            <template v-else-if="isEnemy">
+              <dl class="ard-ledger ard-ledger--two">
+                <div>
+                  <dt>Señor</dt>
+                  <dd class="ard-ledger-text">
+                    <span class="ard-swatch" :style="{ background: army?.player_color || 'var(--stone)' }" aria-hidden="true"></span>
+                    {{ army?.player_name ?? 'Rebeldes' }}
+                  </dd>
+                </div>
+                <div>
+                  <dt>Tipo</dt>
+                  <dd class="ard-ledger-text">{{ army?.is_garrison ? 'Guarnición' : 'Ejército de campo' }}</dd>
+                </div>
+              </dl>
+
+              <section class="ard-section" aria-labelledby="ard-unknown-title">
+                <h3 id="ard-unknown-title" class="ard-section-title">Lo que no sabes</h3>
+                <dl class="ard-unknown-list">
+                  <div><dt>Tropas</dt><dd>Desconocidas</dd></div>
+                  <div><dt>Moral y estamina</dt><dd>Desconocidas</dd></div>
+                  <div><dt>Suministros</dt><dd>Desconocidos</dd></div>
+                </dl>
+                <p class="ard-note">
+                  Para saber qué tropas lleva, reconócelo con un ejército tuyo que tenga exploradores.
+                  El informe te llegará como notificación.
+                </p>
+              </section>
+            </template>
+
             <template v-else>
               <dl class="ard-ledger">
                 <div>
@@ -60,8 +90,10 @@
                       <div class="ard-meters">
                         <div class="ard-meter lvl-exp">
                           <span class="ard-meter-label">Experiencia</span>
-                          <span class="ard-meter-bar"><span :style="{ width: clamp(t.experience) + '%' }"></span></span>
-                          <span class="ard-meter-value">{{ t.experience }}%</span>
+                          <span class="ard-stars" role="img" :aria-label="`Nivel ${experienceLevel(t.experience)} de ${EXPERIENCE_MAX_LEVEL}`"
+                            :title="`Nivel ${experienceLevel(t.experience)} de ${EXPERIENCE_MAX_LEVEL}`">
+                            <span v-for="n in EXPERIENCE_MAX_LEVEL" :key="n" :class="n <= experienceLevel(t.experience) ? 'is-on' : 'is-off'" aria-hidden="true">★</span>
+                          </span>
                         </div>
                         <div class="ard-meter" :class="`lvl-${level(t.morale, 70, 40)}`">
                           <span class="ard-meter-label">Moral</span>
@@ -173,6 +205,7 @@ import { ref, computed, watch, onUnmounted, nextTick } from 'vue';
 import axios from 'axios';
 import { dismissTroops, reinforceArmy, getRecruitablePool } from '../services/mapApi.js';
 import { iconSvg } from '../utils/icons.js';
+import { experienceLevel, EXPERIENCE_MAX_LEVEL } from '../utils/experience.js';
 const API_URL = import.meta.env.VITE_API_URL ?? ''; // relative in production; see mapApi.js
 
 const props = defineProps({
@@ -188,6 +221,8 @@ const error      = ref('');
 const armyDetail = ref(null);  // army con provisiones
 const troops     = ref([]);
 const commander  = ref(null);  // personaje comandante del ejército
+// Another player's army: the map popup already gave all the server reveals, so nothing is fetched
+const isEnemy    = computed(() => props.army?.is_enemy === true);
 
 // ── Commander profile modal ──────────────────────────────────────────────────
 const openCommanderProfile = () => {
@@ -414,7 +449,12 @@ const fetchDetail = async (armyId) => {
 // Fetch cuando se abre el modal
 watch(() => props.show, (val) => {
   if (val && props.army?.army_id) {
-    fetchDetail(props.army.army_id);
+    if (isEnemy.value) {
+      armyDetail.value = { is_garrison: props.army.is_garrison === true };
+      commander.value  = props.army.commander ?? null;
+    } else {
+      fetchDetail(props.army.army_id);
+    }
     document.addEventListener('keydown', handleEsc);
   } else {
     document.removeEventListener('keydown', handleEsc);
@@ -495,6 +535,14 @@ onUnmounted(() => document.removeEventListener('keydown', handleEsc));
 .ard-ledger dd { margin: 0; }
 .ard-ledger-value { font-size: 1.4rem; font-weight: 700; line-height: 1.25; font-variant-numeric: tabular-nums; }
 .ard-gold { color: var(--gold); }
+.ard-ledger--two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.ard-ledger-text { display: flex; align-items: center; gap: 8px; font-size: 1.05rem; font-weight: 700; color: var(--bone); }
+.ard-swatch { width: 12px; height: 12px; flex-shrink: 0; border-radius: 2px; border: 1px solid var(--umbra-line); }
+.ard-unknown-list { margin: 0; border: 1px solid var(--umbra-line); border-radius: 4px; }
+.ard-unknown-list > div { display: flex; justify-content: space-between; gap: 12px; padding: 9px 14px; }
+.ard-unknown-list > div + div { border-top: 1px solid var(--umbra-line); }
+.ard-unknown-list dt { color: var(--bone); }
+.ard-unknown-list dd { margin: 0; color: var(--stone); font-style: italic; }
 .is-zero { color: var(--stone); }
 
 /* Sections */
@@ -526,6 +574,9 @@ onUnmounted(() => document.removeEventListener('keydown', handleEsc));
 .ard-meter-label { color: var(--stone); }
 .ard-meter-bar { height: 6px; border-radius: 3px; background: var(--umbra-deep); overflow: hidden; }
 .ard-meter-bar > span { display: block; height: 100%; border-radius: 3px; background: var(--lvl); }
+.ard-stars { grid-column: 2 / 4; display: flex; gap: 2px; font-size: 1rem; line-height: 1; letter-spacing: 0; }
+.ard-stars .is-on  { color: var(--bronze-light); }
+.ard-stars .is-off { color: var(--umbra-line); }
 .ard-meter-value { color: var(--lvl); text-align: right; font-weight: 700; font-variant-numeric: tabular-nums; }
 
 /* Dismiss step */

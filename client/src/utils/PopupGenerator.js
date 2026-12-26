@@ -474,6 +474,7 @@ export function generateArmyPopup(armyData, config) {
 
       // ── ACTIONS (own army only) ──────────────────────────────────────────
       popupContent += '<div class="army-actions-compact">';
+      popupContent += `<button id="army-details-${army.army_id}" class="army-action-icon" title="Ver detalles" aria-label="Ver detalles">${iconSvg('details')}</button>`;
 
       if (!isGarrison) {
         const canMove = !isRecovering && !hasForceRest;
@@ -533,6 +534,7 @@ export function generateArmyPopup(armyData, config) {
 
       // ── ACCIONES SOBRE EJÉRCITO ENEMIGO ───────────────────────────────────
       popupContent += `<div class="army-actions-compact" style="margin-top:8px;display:flex;gap:6px;align-items:center;">`;
+      popupContent += `<button id="army-details-${army.army_id}" class="army-action-icon" title="Ver detalles" aria-label="Ver detalles">${iconSvg('details')}</button>`;
 
       // Botón ATACAR
       const attackEnabled = attackingArmyId !== null;
