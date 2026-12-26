@@ -34,7 +34,8 @@
             </div>
           </div>
           <p class="dip-oath">{{ rel.oath }}</p>
-          <ul v-if="rel.effective_rate || rel.terms_fixed_pay || rel.expires_at_turn" class="dip-facts">
+          <ul v-if="rel.days_active != null || rel.effective_rate || rel.terms_fixed_pay || rel.expires_at_turn" class="dip-facts">
+            <li v-if="rel.days_active != null">{{ treatyAge(rel.days_active) }}</li>
             <li v-if="rel.effective_rate">{{ (rel.effective_rate * 100).toFixed(0) }}% de los ingresos</li>
             <li v-if="rel.terms_fixed_pay"><span class="dip-gold">{{ fmtGold(rel.terms_fixed_pay) }} de oro</span> al mes</li>
             <li v-if="rel.expires_at_turn">Vence en el turno {{ rel.expires_at_turn }}</li>
@@ -501,6 +502,23 @@ const TREATY_INFO = {
     implies:  'Bloquea la firma de nuevos tratados con el bloque enemigo. Libre combate y saqueo. No hay paso seguro.',
   },
 };
+
+// Game time since the treaty started: 1 turn = 1 day, years of 365 days, months of 365/12
+function treatyAge(days) {
+  const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+  const d = Math.max(0, Math.floor(Number(days) || 0));
+  if (d === 0) return 'Firmado hoy';
+  const years  = Math.floor(d / 365);
+  const rest   = d % 365;
+  const months = Math.floor(rest / (365 / 12));
+  const dd     = rest - Math.floor(months * 365 / 12);
+  const parts = years > 0
+    ? [plural(years, 'año', 'años'), months > 0 ? plural(months, 'mes', 'meses') : null]
+    : months > 0
+      ? [plural(months, 'mes', 'meses'), dd > 0 ? plural(dd, 'día', 'días') : null]
+      : [plural(dd, 'día', 'días')];
+  return `Desde hace ${parts.filter(Boolean).join(' y ')}`;
+}
 
 function treatyInfo(code) {
   return TREATY_INFO[code] ?? null;

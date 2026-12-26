@@ -139,6 +139,7 @@ class RelationService {
             terms_duration_months:  rel.terms_duration_months,
             expires_at_turn:        rel.expires_at_turn,
             started_at:     rel.started_at,
+            days_active:    rel.days_active ?? null,   // game days (1 turn = 1 day)
             proposed_at:    rel.proposed_at,
             can_break:      isPayer ? rel.breakable_by_payer : rel.breakable_by_receiver,
         };

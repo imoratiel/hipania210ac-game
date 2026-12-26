@@ -44,7 +44,8 @@ class RelationModel {
                    rt.oath_payer_template, rt.oath_receiver_template,
                    rt.breakable_by_payer, rt.breakable_by_receiver,
                    pf.display_name AS from_display_name,
-                   pt.display_name AS to_display_name
+                   pt.display_name AS to_display_name,
+                   (SELECT current_turn FROM world_state WHERE id = 1) - pr.started_turn AS days_active
             FROM player_relations pr
             JOIN relation_types rt ON rt.id = pr.type_id
             JOIN players pf ON pf.player_id = pr.from_player_id
@@ -268,10 +269,11 @@ class RelationModel {
             UPDATE player_relations
             SET status = 'active',
                 started_at = NOW(),
+                started_turn = $3,
                 expires_at_turn = $2
             WHERE relation_id = $1 AND status = 'pending'
             RETURNING *
-        `, [relationId, expiresAtTurn]);
+        `, [relationId, expiresAtTurn, currentTurn]);
         return rows[0];
     }
 
@@ -321,8 +323,8 @@ class RelationModel {
     async createActive(client, { type_id, from_player_id, to_player_id }) {
         const { rows } = await client.query(`
             INSERT INTO player_relations
-                (type_id, from_player_id, to_player_id, status, proposed_at, started_at)
-            VALUES ($1, $2, $3, 'active', NOW(), NOW())
+                (type_id, from_player_id, to_player_id, status, proposed_at, started_at, started_turn)
+            VALUES ($1, $2, $3, 'active', NOW(), NOW(), (SELECT current_turn FROM world_state WHERE id = 1))
             RETURNING *
         `, [type_id, from_player_id, to_player_id]);
         return rows[0];
