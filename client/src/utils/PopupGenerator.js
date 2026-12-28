@@ -449,7 +449,7 @@ export function generateArmyPopup(armyData, config) {
       // Conquest cooldown: only blocks conquering fiefs owned by another player
       const cooldownTurns = Number(army.conquer_cooldown_turns) || 0;
       const cooldownText = cooldownTurns > 0
-        ? `Podrá conquistar feudos de otros señores en ${cooldownTurns} turno${cooldownTurns !== 1 ? 's' : ''}`
+        ? `Tus tropas están asentándose en el terreno, necesitan ${cooldownTurns} turno${cooldownTurns !== 1 ? 's' : ''} más`
         : '';
       if (cooldownTurns > 0 && !isGarrison) popupContent += `<p class="status-text">${cooldownText}</p>`;
       popupContent += '</div>';
