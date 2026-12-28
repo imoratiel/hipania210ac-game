@@ -28,6 +28,7 @@ const { executeRecruitment, executeConstruction, executeBuildingUpgrade, buyWork
 const {
     executeClaim, executeFiefConquest, executeMoveOrder,
     executeWorkerDestination, executeFarmUpgrade, executeProclaimDivision,
+    hasConquestRight, executeMergeArmies,
 } = require('./territoryActions');
 const { findContiguousFiefs } = require('../logic/contiguitySearch');
 const ArmyModel          = require('../models/ArmyModel');
@@ -45,6 +46,20 @@ const PAGUS_FORTRESS_MIN_FREE = 35;
 
 // Spawn spots tried in search of one with room for a full starting realm
 const SPAWN_ROOM_TRIES = 8;
+
+// ── Taking foreign land (_botTakeHex) ────────────────────────────────────────
+// A target the bot gave up on (no conquest right, or an army too strong on it) is left
+// alone this many turns (10 bot cycles) before it is considered again.
+const TARGET_SKIP_TURNS = 50;
+// An expansionist field army only marches out with at least this many men; below that it
+// stays at the capital (its reserve), where recruits and returning armies join it.
+const EXP_MIN_DISPATCH = 300;
+// The balanced bot only attacks an army when the scouts saw one it outnumbers this many
+// times over (against the top of the size band reported).
+const BALANCED_ATTACK_ADVANTAGE = 2;
+const BALANCED_MIN_DISPATCH = 500;
+const EXP_TAKE_OPTS      = { stance: 'bold',     minDispatch: EXP_MIN_DISPATCH };
+const BALANCED_TAKE_OPTS = { stance: 'cautious', minDispatch: BALANCED_MIN_DISPATCH };
 
 // ── Constantes del perfil Dummy (no hace nada, solo ocupa territorio) ────────
 const DUMMY = {
@@ -105,6 +120,25 @@ const FARMER = {
 };
 
 class AIManagerService {
+
+    constructor() {
+        // playerId → Map(h3 → turn until which the target is skipped). In memory: a restart
+        // only makes bots try their old targets once more.
+        this._skippedTargets = new Map();
+    }
+
+    _skipTarget(playerId, h3Index, turn) {
+        if (!this._skippedTargets.has(playerId)) this._skippedTargets.set(playerId, new Map());
+        this._skippedTargets.get(playerId).set(h3Index, turn + TARGET_SKIP_TURNS);
+    }
+
+    _isSkipped(playerId, h3Index, turn) {
+        const until = this._skippedTargets.get(playerId)?.get(h3Index);
+        if (until === undefined) return false;
+        if (turn < until) return true;
+        this._skippedTargets.get(playerId).delete(h3Index);
+        return false;
+    }
 
     // ─────────────────────────────────────────────────────────────────────────
     // PÚBLICO: Spawning de agentes
@@ -708,7 +742,7 @@ class AIManagerService {
 
             // Re-verificar gold con bloqueo para evitar condiciones de carrera
             const freshGoldResult = await client.query(
-                'SELECT gold FROM players WHERE player_id = $1 FOR UPDATE',
+                'SELECT gold FROM players WHERE player_id = $1 FOR NO KEY UPDATE',
                 [playerId]
             );
             const currentGold = parseInt(freshGoldResult.rows[0]?.gold) || 0;
@@ -783,6 +817,7 @@ class AIManagerService {
                 await this._expansionistExpansion(client, playerId, botName, state, turn);
             }
 
+            await this._botMergeAtCapital(client, playerId, botName, state.capitalH3, turn); // B0: rejoin the reserve
             await this._expansionistRecruitment(client, playerId, botName, state, turn); // B: Recruit
             await this._expansionistConstruction(client, playerId, botName, state, turn); // C: Build (cuarteles)
             // C+: Fortaleza en capital — cuando tiene suficientes territorios O está al límite de ejércitos
@@ -873,13 +908,13 @@ class AIManagerService {
             const capacityResult = await client.query(`
                 SELECT
                     (SELECT COUNT(*) FROM armies WHERE player_id = $1 AND NOT is_garrison AND NOT is_naval)::int AS army_count,
-                    COALESCE(nr.army_limit, 2) AS army_limit
+                    COALESCE(nr.army_limit, 3) AS army_limit
                 FROM players p
                 LEFT JOIN noble_ranks nr ON nr.id = p.noble_rank_id
                 WHERE p.player_id = $1
             `, [playerId]);
             const fieldArmyCount = capacityResult.rows[0]?.army_count ?? 0;
-            const armyLimit      = parseInt(capacityResult.rows[0]?.army_limit) || 2;
+            const armyLimit      = parseInt(capacityResult.rows[0]?.army_limit) || 3;
             const atArmyLimit    = fieldArmyCount >= armyLimit;
 
             // Capitales de pagus enemigas, con distancia mínima al territorio del bot
@@ -943,7 +978,7 @@ class AIManagerService {
 
         // Re-verify gold with lock
         const freshGold   = await client.query(
-            'SELECT gold FROM players WHERE player_id = $1 FOR UPDATE', [playerId]
+            'SELECT gold FROM players WHERE player_id = $1 FOR NO KEY UPDATE', [playerId]
         );
         const currentGold = parseInt(freshGold.rows[0]?.gold) || 0;
         if (currentGold < EXPANSIONIST.GOLD_TO_RECRUIT) return;
@@ -966,10 +1001,20 @@ class AIManagerService {
             return;
         }
 
+        // Recruits join the field army already standing there (the reserve), like a player
+        // recruiting into an existing army; only with none is a new one raised (army limit)
+        const homeArmy = await client.query(`
+            SELECT a.name FROM armies a LEFT JOIN troops t ON t.army_id = a.army_id
+            WHERE a.player_id = $1 AND a.h3_index = $2 AND a.is_garrison = FALSE
+              AND COALESCE(a.is_naval, FALSE) = FALSE AND a.destination IS NULL
+            GROUP BY a.army_id, a.name ORDER BY COALESCE(SUM(t.quantity), 0) DESC LIMIT 1
+        `, [playerId, recruitH3]);
+        const armyName = homeArmy.rows[0]?.name ?? 'Horda Expansionista';
+
         // _botTry: a refused recruitment (army limit…) must not roll back the whole bot turn
         const recruited = await this._botTry(client, playerId, turn, 'reclutar', () => executeRecruitment(
             client, playerId,
-            { h3_index: recruitH3, unit_type_id: unitType.unit_type_id, quantity: EXPANSIONIST.RECRUIT_QUANTITY, army_name: 'Horda Expansionista' },
+            { h3_index: recruitH3, unit_type_id: unitType.unit_type_id, quantity: EXPANSIONIST.RECRUIT_QUANTITY, army_name: armyName },
             { actorName: botName }
         ));
         if (!recruited) return;
@@ -1056,6 +1101,7 @@ class AIManagerService {
             } else if (state.hasPagus) {
                 await this._botBuildPagusFortress(client, playerId, botName, BALANCED.GOLD_TO_BUILD_FORTRESS, turn);
             }
+            await this._botMergeAtCapital(client, playerId, botName, state.capitalH3, turn); // D0: rejoin the guard
             await this._balancedRecruitment(client, playerId, botName, state, turn);  // D: Recruit
             await client.query('COMMIT');
         } catch (error) {
@@ -1251,7 +1297,7 @@ class AIManagerService {
         if (state.totalTroops >= state.garrisonTarget) return;
 
         const freshGold   = await client.query(
-            'SELECT gold FROM players WHERE player_id = $1 FOR UPDATE', [playerId]
+            'SELECT gold FROM players WHERE player_id = $1 FOR NO KEY UPDATE', [playerId]
         );
         const currentGold = parseInt(freshGold.rows[0]?.gold) || 0;
         if (currentGold < BALANCED.GOLD_TO_RECRUIT) return;
@@ -1500,7 +1546,8 @@ class AIManagerService {
      *
      * @returns {{ action: 'claim'|'conquer'|'move'|'marching'|null, done: boolean, result?: string }}
      */
-    async _botTakeHex(client, playerId, botName, targetH3, turn) {
+    async _botTakeHex(client, playerId, botName, targetH3, turn, opts = {}) {
+        const { stance = 'bold', minDispatch = 0 } = opts;
         const meta = { actorName: botName };
         const ownerRes = await client.query('SELECT player_id FROM h3_map WHERE h3_index = $1', [targetH3]);
         if (ownerRes.rows.length === 0) return { action: null, done: false };
@@ -1524,6 +1571,15 @@ class AIManagerService {
             return { action: null, done: false };
         }
 
+        // No conquest right (no own fief and no free land next to it): drop it and start
+        // again from a target that has one
+        if (this._isSkipped(playerId, targetH3, turn)) return { action: null, done: false };
+        if (!(await hasConquestRight(client, playerId, targetH3))) {
+            this._skipTarget(playerId, targetH3, turn);
+            Logger.bot(playerId, `[TURN ${turn}] ${targetH3}: no linda con un feudo propio ni con tierra libre, se busca otro objetivo`);
+            return { action: null, done: false };
+        }
+
         // Foreign land: is one of our field armies already standing on it?
         const here = await client.query(`
             SELECT a.army_id
@@ -1535,10 +1591,24 @@ class AIManagerService {
             LIMIT 1
         `, [playerId, targetH3]);
         if (here.rows.length > 0) {
+            const armyId = here.rows[0].army_id;
+
+            // An enemy army on the fief blocks the conquest: fight it first
+            const enemy = await client.query(`
+                SELECT a.army_id FROM armies a LEFT JOIN troops t ON t.army_id = a.army_id
+                WHERE a.h3_index = $1 AND (a.player_id != $2 OR a.player_id IS NULL)
+                  AND COALESCE(a.is_naval, FALSE) = FALSE
+                GROUP BY a.army_id ORDER BY COALESCE(SUM(t.quantity), 0) DESC LIMIT 1
+            `, [targetH3, playerId]);
+            if (enemy.rows.length > 0) {
+                return this._botEngageArmy(client, playerId, botName, armyId, enemy.rows[0].army_id, targetH3, turn, stance);
+            }
+
             const r = await this._botTry(client, playerId, turn, 'conquistar',
-                () => executeFiefConquest(client, playerId, { army_id: here.rows[0].army_id, h3_index: targetH3 }, meta));
+                () => executeFiefConquest(client, playerId, { army_id: armyId, h3_index: targetH3 }, meta));
             if (!r) return { action: null, done: false };
             Logger.bot(playerId, `[TURN ${turn}] Conquista de ${targetH3}: ${r.result} (bajas ${r.attacker_losses}, milicia ${r.militia_count})`);
+            if (r.result === 'defeat' && !r.army_destroyed) await this._botRetreatHome(client, playerId, botName, armyId, turn);
             return { action: 'conquer', done: r.territory_claimed, result: r.result };
         }
 
@@ -1549,17 +1619,18 @@ class AIManagerService {
         );
         if (marching.rows.length > 0) return { action: 'marching', done: false };
 
-        // Send the biggest idle field army
+        // Send the biggest idle field army: not still recovering from a battle (attacking
+        // then would abandon its wounded) and big enough to be worth sending
         const idle = await client.query(`
             SELECT a.army_id
             FROM armies a JOIN troops t ON t.army_id = a.army_id
             WHERE a.player_id = $1 AND a.is_garrison = FALSE AND a.destination IS NULL AND COALESCE(a.is_naval, FALSE) = FALSE
-              AND a.transported_by IS NULL
+              AND a.transported_by IS NULL AND COALESCE(a.battle_recovery_turns_left, 0) = 0
             GROUP BY a.army_id
-            HAVING SUM(t.quantity) > 0
+            HAVING SUM(t.quantity) > GREATEST($2::int - 1, 0)
             ORDER BY SUM(t.quantity) DESC
             LIMIT 1
-        `, [playerId]);
+        `, [playerId, minDispatch]);
         if (idle.rows.length === 0) return { action: null, done: false };
 
         const r = await this._botTry(client, playerId, turn, 'marchar',
@@ -1567,6 +1638,80 @@ class AIManagerService {
         if (!r) return { action: null, done: false };
         Logger.bot(playerId, `[TURN ${turn}] Ejército en marcha hacia ${targetH3} (${r.steps} pasos)`);
         return { action: 'move', done: false };
+    }
+
+    /**
+     * Our army stands on a fief held by an enemy army: size it up with a reconnaissance
+     * (what a player can do; it only tells a size band) and attack it, with the same
+     * functions a player uses.
+     *   · bold (expansionist): attacks unless the scouts saw a bigger army than its own;
+     *     with no report (the scouts failed) it attacks anyway.
+     *   · cautious (balanced): attacks only with a report of an army it outnumbers
+     *     BALANCED_ATTACK_ADVANTAGE times.
+     * A target not attacked is skipped for a while. A defeated army goes home to rearm.
+     */
+    async _botEngageArmy(client, playerId, botName, armyId, enemyArmyId, targetH3, turn, stance) {
+        const ScoutingService = require('./ScoutingService');
+        const CombatService   = require('./CombatService');
+
+        const ownRes = await client.query(`
+            SELECT COALESCE(SUM(t.quantity), 0)::int AS total
+            FROM armies a JOIN troops t ON t.army_id = a.army_id
+            WHERE a.player_id = $1 AND a.h3_index = $2 AND COALESCE(a.is_naval, FALSE) = FALSE
+        `, [playerId, targetH3]);
+        const ownTroops = ownRes.rows[0]?.total ?? 0;
+
+        const scout = await this._botTry(client, playerId, turn, 'reconocer',
+            () => ScoutingService.executeColocatedScout(client, playerId, { army_id: armyId, target_army_id: enemyArmyId }));
+        const band = scout?.scouted ? ScoutingService.SCOUT_TIERS[scout.tier] : null;
+        const seen = scout?.scouted ? `tamaño ${scout.tier}` : 'sin reconocimiento';
+
+        const attack = stance === 'cautious'
+            ? band !== null && ownTroops >= band.max * BALANCED_ATTACK_ADVANTAGE
+            : band === null || ownTroops >= band.min;
+        if (!attack) {
+            this._skipTarget(playerId, targetH3, turn);
+            Logger.bot(playerId, `[TURN ${turn}] 🛡️ ${targetH3}: ejército enemigo (${seen}) demasiado fuerte para ${ownTroops} hombres, se busca otro objetivo`);
+            return { action: null, done: false };
+        }
+
+        const r = await this._botTry(client, playerId, turn, 'atacar',
+            () => CombatService.executeAttack(client, playerId, { army_id: armyId }));
+        if (!r) return { action: null, done: false };
+
+        const outcome = !r.battle ? 'none'
+            : r.battle.isDraw ? 'draw'
+            : r.battle.winner?.id === r.attacker.army_id ? 'victory' : 'defeat';
+        Logger.bot(playerId, `[TURN ${turn}] ⚔️ Ataca al ejército en ${targetH3} (${seen}, ${ownTroops} hombres): ${outcome}`);
+        if (outcome === 'defeat') await this._botRetreatHome(client, playerId, botName, r.attacker.army_id, turn);
+        return { action: 'attack', done: false, result: outcome };
+    }
+
+    /** A beaten army marches back to the capital to rearm (recruits join it there). */
+    async _botRetreatHome(client, playerId, botName, armyId, turn) {
+        const cap = await client.query('SELECT capital_h3 FROM players WHERE player_id = $1', [playerId]);
+        const capital = cap.rows[0]?.capital_h3;
+        if (!capital) return;
+        const at = await client.query('SELECT h3_index FROM armies WHERE army_id = $1 AND player_id = $2', [armyId, playerId]);
+        if (at.rows.length === 0 || at.rows[0].h3_index === capital) return;
+        const r = await this._botTry(client, playerId, turn, 'replegarse',
+            () => executeMoveOrder(client, playerId, { army_id: armyId, target_h3: capital }, { actorName: botName }));
+        if (r) Logger.bot(playerId, `[TURN ${turn}] ↩️ Derrotado: el ejército vuelve a la capital a rearmarse (${r.steps} pasos)`);
+    }
+
+    /** Field armies resting at the capital merge into one (the reserve), like a player would. */
+    async _botMergeAtCapital(client, playerId, botName, capitalH3, turn) {
+        if (!capitalH3) return;
+        const res = await client.query(`
+            SELECT a.army_id FROM armies a LEFT JOIN troops t ON t.army_id = a.army_id
+            WHERE a.player_id = $1 AND a.h3_index = $2 AND a.is_garrison = FALSE
+              AND COALESCE(a.is_naval, FALSE) = FALSE AND a.destination IS NULL
+            GROUP BY a.army_id ORDER BY COALESCE(SUM(t.quantity), 0) DESC
+        `, [playerId, capitalH3]);
+        if (res.rows.length < 2) return;
+        const r = await this._botTry(client, playerId, turn, 'fusionar',
+            () => executeMergeArmies(client, playerId, { army_id: res.rows[0].army_id, h3_index: capitalH3 }, { actorName: botName }));
+        if (r) Logger.bot(playerId, `[TURN ${turn}] 🔗 Fusiona ${r.dissolved.length} ejército(s) en "${r.hostName}" en la capital`);
     }
 
     /**
@@ -1886,7 +2031,7 @@ class AIManagerService {
 
         // 1. Seleccionar objetivo: capital más cercana dentro del rango
         const reachable = state.enemyCapitals
-            .filter(c => c.distance <= MAX_RAID_DISTANCE)
+            .filter(c => c.distance <= MAX_RAID_DISTANCE && !this._isSkipped(playerId, c.capital_h3, turn))
             .sort((a, b) => a.distance - b.distance);
 
         if (reachable.length === 0) return false;
@@ -1898,7 +2043,7 @@ class AIManagerService {
         // 2. Si la capital ya es adyacente → atacar directamente
         if (candidateSet.has(targetH3)) {
             Logger.bot(playerId, `[TURN ${turn}] ⚔️ Asaltando capital de pagus ${targetH3} (adyacente)`);
-            const result = await this._botTakeHex(client, playerId, botName, targetH3, turn);
+            const result = await this._botTakeHex(client, playerId, botName, targetH3, turn, EXP_TAKE_OPTS);
             return result.action !== null;
         }
 
@@ -1914,7 +2059,7 @@ class AIManagerService {
         const landCandidateSet = new Set(landCandidates.rows.map(r => r.h3_index));
 
         const candidatesWithDist = state.candidateSet
-            .filter(hex => landCandidateSet.has(hex))
+            .filter(hex => landCandidateSet.has(hex) && !this._isSkipped(playerId, hex, turn))
             .map(hex => {
                 let dist = Infinity;
                 try { dist = h3.gridDistance(hex, targetH3); } catch { /* ignora */ }
@@ -1930,7 +2075,7 @@ class AIManagerService {
         if (state.ownedSet.has(stepHex)) return false;
 
         Logger.bot(playerId, `[TURN ${turn}] ➡️ Avanzando hacia capital ${targetH3} (dist: ${target.distance}) — paso en ${stepHex}`);
-        const result = await this._botTakeHex(client, playerId, botName, stepHex, turn);
+        const result = await this._botTakeHex(client, playerId, botName, stepHex, turn, EXP_TAKE_OPTS);
         return result.action !== null;
     }
 
@@ -1957,10 +2102,11 @@ class AIManagerService {
             }
         }
 
-        const scored = await this._loadCandidateHexes(state.candidateSet, playerId, true, state.ownedSet, weights);
+        const scored = (await this._loadCandidateHexes(state.candidateSet, playerId, true, state.ownedSet, weights))
+            .filter(c => !this._isSkipped(playerId, c.h3_index, turn));
         if (scored.length === 0) return;
 
-        await this._botTakeHex(client, playerId, botName, scored[0].h3_index, turn);
+        await this._botTakeHex(client, playerId, botName, scored[0].h3_index, turn, EXP_TAKE_OPTS);
     }
 
     // ─────────────────────────────────────────────────────────────────────────
@@ -1989,9 +2135,18 @@ class AIManagerService {
         }
 
         const scored = await this._loadCandidateHexes(state.candidateSet, playerId, false, state.ownedSet, weights);
-        if (scored.length === 0) return;
+        if (scored.length > 0) {
+            await this._botTakeHex(client, playerId, botName, scored[0].h3_index, turn);
+            return;
+        }
 
-        await this._botTakeHex(client, playerId, botName, scored[0].h3_index, turn);
+        // No free land left around: conquer a neighbour's fief, cautiously (an army on it is
+        // only attacked when the scouts saw a much smaller one)
+        const foreign = (await this._loadCandidateHexes(state.candidateSet, playerId, true, state.ownedSet, weights))
+            .filter(c => c.player_id !== null && !this._isSkipped(playerId, c.h3_index, turn));
+        if (foreign.length === 0) return;
+        Logger.bot(playerId, `[TURN ${turn}] ⚖️ Sin tierra libre: intenta conquistar ${foreign[0].h3_index}`);
+        await this._botTakeHex(client, playerId, botName, foreign[0].h3_index, turn, BALANCED_TAKE_OPTS);
     }
 
     // ─────────────────────────────────────────────────────────────────────────

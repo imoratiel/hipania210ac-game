@@ -98,7 +98,7 @@ Multiplicador de estamina por clase: CAVALRY_1 ×0,5, CAVALRY_2 ×0,7, ELITE ×1
 - **Dónde:** en la capital, o en un feudo con edificio militar completado (conservación por encima del 20 %).
 - **Red de población:** búsqueda en anchura de hasta 10 hexágonos por feudos propios y puentes, **solo dentro de la misma comarca** (`recruitmentNetwork.js`).
 - **Población disponible por feudo:** `min(15 % de la población, población − 500)`. Se recupera en 30 turnos. Primero se descuenta del feudo que recluta.
-- **Límite de ejércitos:** `noble_ranks.army_limit` (2/3/4/6/8/10 según el rango). Las guarniciones y las flotas no cuentan.
+- **Límite de ejércitos:** `noble_ranks.army_limit` (3/4/5/7/9/11 según el rango; migración 122). Las guarniciones y las flotas no cuentan.
 - El servidor **no comprueba la cultura** de la unidad (ver revisión).
 - Se descuenta la población de la red al reclutar, también en los bots.
 
@@ -197,7 +197,7 @@ Los feudos sin ejército se defienden con una milicia (`calcMilitiaPower`, ±15 
   - La comarca fija su tasa de impuestos (1–15 %).
   - Los feudos fuera de una comarca no pagan impuestos.
   - Un feudo nuevo (colonizado o conquistado) entra en una comarca tuya que ya lo toque y tenga sitio (menos del máximo); si hay varias, la de capital más cercana. Si ninguna tiene sitio, queda libre para fundar otra comarca (`joinAdjacentDivision`). Un feudo conquistado sale de la comarca del antiguo dueño, salvo la capital de una comarca, que se lleva la comarca entera.
-- **Rangos nobiliarios:** se recalculan el día 25 según el número de comarcas (0/3/6/9/14/20). Se sube como mucho un nivel al mes; la degradación es inmediata. Solo afectan a `army_limit` y `fleet_limit` (2/2/2/3/3/4).
+- **Rangos nobiliarios:** se recalculan el día 25 según el número de comarcas (0/3/6/9/14/20). Se sube como mucho un nivel al mes; la degradación es inmediata. Solo afectan a `army_limit` (3/4/5/7/9/11) y `fleet_limit` (2/2/2/3/3/4).
 
 ---
 
@@ -361,6 +361,13 @@ Archivo: `services/AIManagerService.js`. Actúan cada 5 turnos, una acción por 
 - **Nacen** con `initializePlayer`, igual que un jugador (territorio, comarca, ejército, guarnición, personajes y oro inicial). Solo eligen la casilla de la capital, cerca de un jugador (17–33 hexágonos, unos 40–80 km). Prueban hasta 8 sitios y se quedan con el primero que tenga espacio para el reino inicial completo (o con el de más espacio).
 - **Tierra libre:** la colonizan pagando oro (`executeClaim`).
 - **Tierra ajena:** envían su mayor ejército libre con una orden de marcha normal (`executeMoveOrder`). El motor lo mueve turno a turno, gastando estamina, y cuando llega conquistan contra la milicia (`executeFiefConquest`, con el mismo enfriamiento que el jugador).
+  - Sin derecho de conquista (el feudo no linda con uno suyo ni con tierra libre), descartan ese objetivo durante 50 turnos y buscan otro (`hasConquestRight`).
+  - Si hay un ejército enemigo en el feudo, hacen un reconocimiento (`executeColocatedScout`, solo da el tamaño aproximado) y deciden si atacan (`CombatService.executeAttack`, con las reglas del jugador: tregua, protección, guerra al atacar).
+  - Expansionista: ataca salvo que el reconocimiento vea un ejército mayor que el suyo; si el reconocimiento falla, ataca igual. Equilibrado: solo ataca si el reconocimiento ve un ejército al que dobla (contra el máximo de su tramo de tamaño). Si no ataca, descarta el objetivo durante 50 turnos.
+  - Un ejército derrotado (contra un ejército o contra la milicia) vuelve a la capital a rearmarse.
+  - No envían un ejército que se recupera de una batalla, ni uno pequeño: el expansionista necesita 300 hombres y el equilibrado 500.
+- **Reserva en la capital:** los ejércitos de campo que están quietos en la capital se fusionan en uno (`executeMergeArmies`). El expansionista recluta en el ejército que haya en la casilla, así que los reclutas se suman a esa reserva sin gastar límite de ejércitos.
+- **Granjero:** solo coloniza tierra libre. **Equilibrado:** coloniza tierra libre y, cuando no le queda ninguna alrededor, conquista feudos vecinos con prudencia.
 - **Construir:** necesitan un constructor en el feudo. Lo contratan en la capital y lo envían andando (`buyWorker`, `executeWorkerDestination`).
 - **Granjas, fortaleza y comarcas:** `executeFarmUpgrade`, `executeBuildingUpgrade` y `executeProclaimDivision`. El rango lo decide el cálculo mensual, como a todos.
 - **Segunda comarca y siguientes:** cuando reúnen 35 feudos libres contiguos, levantan el edificio militar y luego la fortaleza en el centro de ese bloque (`_botBuildPagusFortress`), y proclaman la comarca al llegar a 50.

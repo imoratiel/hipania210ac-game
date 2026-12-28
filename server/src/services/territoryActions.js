@@ -37,7 +37,7 @@ const { CONFIG }            = require('../config.js');
 const newbieProtection      = require('../logic/newbieProtection');
 const GAME_CONFIG           = require('../config/constants');
 const { Logger }            = require('../utils/logger');
-const { GameActionError, canPerformAction, applyCooldown, processConquestLoot } = require('./gameActions');
+const { GameActionError, canPerformAction, applyCooldown, processConquestLoot, inheritCooldowns } = require('./gameActions');
 const { validateName, NAME_RULES } = require('../utils/nameValidator');
 const { isCampaignSeason } = require('../utils/gameCalendar');
 
@@ -90,6 +90,22 @@ async function joinAdjacentDivision(client, playerId, hexes) {
 
     await DivisionModel.AssignFiefsToDivision(client, best.id, hexes);
     return best.id;
+}
+
+// ─── Conquest right ───────────────────────────────────────────────────────────
+
+/**
+ * Another lord's fief can only be conquered if at least one neighbour is the
+ * attacker's or free land (rivers don't count): a domain is eaten from its edges.
+ */
+async function hasConquestRight(client, playerId, h3_index) {
+    const neighbors = h3.gridDisk(h3_index, 1).filter(n => n !== h3_index);
+    const adj = await client.query(`
+        SELECT COUNT(*)::int AS count FROM h3_map
+        WHERE h3_index = ANY($1::text[])
+          AND (player_id = $2 OR (player_id IS NULL AND terrain_type_id != $3))
+    `, [neighbors, playerId, GAME_CONFIG.MAP.RIVER_TERRAIN_TYPE_ID]);
+    return adj.rows[0].count > 0;
 }
 
 // ─── Realm refoundation ───────────────────────────────────────────────────────
@@ -327,16 +343,8 @@ async function executeFiefConquest(client, playerId, { army_id, h3_index }, meta
     // free land (rivers don't count), so a domain is eaten from its edges, fief by fief.
     // Free land has no such rule: an army standing on it can take it, even if it is an
     // enclave surrounded by another lord.
-    if (ownedByOther) {
-        const neighbors = h3.gridDisk(h3_index, 1).filter(n => n !== h3_index);
-        const adj = await client.query(`
-            SELECT COUNT(*)::int AS count FROM h3_map
-            WHERE h3_index = ANY($1::text[])
-              AND (player_id = $2 OR (player_id IS NULL AND terrain_type_id != $3))
-        `, [neighbors, playerId, GAME_CONFIG.MAP.RIVER_TERRAIN_TYPE_ID]);
-        if (adj.rows[0].count === 0) {
-            throw new GameActionError('Solo puedes conquistar el feudo de otro señor si linda con uno tuyo o con tierra libre.');
-        }
+    if (ownedByOther && !(await hasConquestRight(client, playerId, h3_index))) {
+        throw new GameActionError('Solo puedes conquistar el feudo de otro señor si linda con uno tuyo o con tierra libre.');
     }
 
     const enemyCheck = await client.query(
@@ -731,6 +739,112 @@ async function executeProclaimDivision(client, playerId, { capital_h3, fiefs = n
     return { division, fiefCount: fiefList.length, baseName, nameChanged: divisionName !== baseName, senorioRank };
 }
 
+// ─── Merge armies ─────────────────────────────────────────────────────────────
+
+/**
+ * Every other army of the player on h3_index joins army_id: provisions add up, troops
+ * of the same type merge with stats weighted by quantity, cooldowns are inherited,
+ * the first commander moves over if the host has none.
+ *
+ * @returns {Promise<{ hostName: string, dissolved: number[] }>}
+ */
+async function executeMergeArmies(client, playerId, { army_id, h3_index }, meta = {}) {
+    if (!army_id || !h3_index) throw new GameActionError('Faltan parámetros: army_id, h3_index');
+    army_id = Number(army_id);
+
+    // 1. Host army belongs to the player and stands on h3_index
+    const hostResult = await client.query(
+        `SELECT army_id, name, gold_provisions, food_provisions, wood_provisions
+         FROM armies WHERE army_id = $1 AND player_id = $2 AND h3_index = $3`,
+        [army_id, playerId, h3_index]
+    );
+    if (hostResult.rows.length === 0) {
+        throw new GameActionError('Ejército anfitrión no encontrado o posición incorrecta', 'NOT_FOUND');
+    }
+    const host = hostResult.rows[0];
+
+    // 2. The player's other armies on the cell
+    const others = (await ArmyModel.GetArmiesAtHexForMerge(client, h3_index, playerId, army_id)).rows;
+    if (others.length === 0) {
+        throw new GameActionError('No hay otros ejércitos propios en esta casilla para fusionar');
+    }
+    const dissolveIds = others.map(a => a.army_id);
+
+    // 3. Provisions
+    const goldSum = others.reduce((s, a) => s + parseFloat(a.gold_provisions || 0), 0);
+    const foodSum = others.reduce((s, a) => s + parseFloat(a.food_provisions || 0), 0);
+    const woodSum = others.reduce((s, a) => s + parseFloat(a.wood_provisions || 0), 0);
+    await client.query(
+        `UPDATE armies
+         SET gold_provisions = gold_provisions + $1,
+             food_provisions = food_provisions + $2,
+             wood_provisions = wood_provisions + $3
+         WHERE army_id = $4`,
+        [goldSum, foodSum, woodSum, army_id]
+    );
+
+    // 4. Troops: weighted average per unit_type_id
+    const allTroops = (await ArmyModel.GetTroopsByArmies(client, [army_id, ...dissolveIds])).rows;
+    const byType = {};
+    for (const t of allTroops) (byType[t.unit_type_id] ??= []).push(t);
+
+    for (const [unit_type_id, rows] of Object.entries(byType)) {
+        const totalQty = rows.reduce((s, r) => s + parseInt(r.quantity), 0);
+        const wExp     = Math.round(rows.reduce((s, r) => s + parseFloat(r.experience) * parseInt(r.quantity), 0) / totalQty * 100) / 100;
+        const wMorale  = Math.round(rows.reduce((s, r) => s + parseFloat(r.morale)     * parseInt(r.quantity), 0) / totalQty * 100) / 100;
+        const wStamina = Math.round(rows.reduce((s, r) => s + parseFloat(r.stamina)    * parseInt(r.quantity), 0) / totalQty * 100) / 100;
+        // If any group was on forced rest, the merged group inherits it
+        const hasForceRest = rows.some(r => r.force_rest);
+        const hostTroop = rows.find(r => parseInt(r.army_id) === army_id);
+
+        if (hostTroop) {
+            await client.query(
+                `UPDATE troops
+                 SET quantity = $1, experience = $2, morale = $3, stamina = $4, force_rest = $5
+                 WHERE army_id = $6 AND unit_type_id = $7`,
+                [totalQty, wExp, wMorale, wStamina, hasForceRest, army_id, parseInt(unit_type_id)]
+            );
+        } else {
+            // The host has no such unit: move one row of a dissolved army over
+            await client.query(
+                `UPDATE troops
+                 SET army_id = $1, quantity = $2, experience = $3, morale = $4, stamina = $5, force_rest = $6
+                 WHERE troop_id = $7`,
+                [army_id, totalQty, wExp, wMorale, wStamina, hasForceRest, rows[0].troop_id]
+            );
+        }
+    }
+
+    // 4b. The host keeps the cooldowns of the armies it absorbs
+    await inheritCooldowns(client, dissolveIds, army_id);
+
+    // 5. Remaining troops of the dissolved armies (moved rows already belong to the host)
+    await client.query('DELETE FROM troops WHERE army_id = ANY($1::int[])', [dissolveIds]);
+
+    // 5b. Commanders: the first one moves to the host if it has none, the rest are released
+    const hostCmd = await client.query('SELECT 1 FROM characters WHERE army_id = $1 LIMIT 1', [army_id]);
+    if (hostCmd.rows.length === 0) {
+        await client.query(
+            `UPDATE characters SET army_id = $1
+             WHERE id = (SELECT id FROM characters WHERE army_id = ANY($2::int[]) ORDER BY id LIMIT 1)`,
+            [army_id, dissolveIds]
+        );
+    }
+    await client.query('UPDATE characters SET army_id = NULL WHERE army_id = ANY($1::int[])', [dissolveIds]);
+
+    // 6. Routes and dissolved armies
+    await client.query('DELETE FROM army_routes WHERE army_id = ANY($1::int[])', [dissolveIds]);
+    await client.query('DELETE FROM armies WHERE army_id = ANY($1::int[])', [dissolveIds]);
+
+    // 7. Detection range cache of the host
+    await ArmyModel.refreshDetectionRange(client, army_id);
+
+    Logger.action(`${actor(meta, playerId)} fusionó ${others.length} ejércitos en "${host.name}" (${h3_index})`,
+        playerId, { host_army_id: army_id, dissolved: dissolveIds });
+
+    return { hostName: host.name, dissolved: dissolveIds };
+}
+
 // ─── HTTP helper ──────────────────────────────────────────────────────────────
 
 /** HTTP status for a GameActionError code. */
@@ -753,6 +867,8 @@ module.exports = {
     executeProclaimDivision,
     joinAdjacentDivision,
     refoundRealm,
+    hasConquestRight,
+    executeMergeArmies,
     captureCharactersOnConquest,
     statusFor,
 };

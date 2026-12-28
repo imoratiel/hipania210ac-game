@@ -120,7 +120,7 @@ class KingdomModel {
         return result.rows;
     }
     async GetPlayerGoldForUpdate(client, player_id) {
-        const result = await client.query('SELECT gold FROM players WHERE player_id = $1 FOR UPDATE', [player_id]);
+        const result = await client.query('SELECT gold FROM players WHERE player_id = $1 FOR NO KEY UPDATE', [player_id]);
         return result.rows[0];
     }
     async ClaimHex(client, h3_index, player_id) {

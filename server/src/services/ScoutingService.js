@@ -15,6 +15,7 @@ const h3      = require('h3-js');
 const { Logger }          = require('../utils/logger');
 const NotificationService = require('./NotificationService.js');
 const GAME_CONFIG         = require('../config/constants.js');
+const { GameActionError } = require('./gameActions.js');
 
 class ScoutingService {
 
@@ -237,154 +238,32 @@ class ScoutingService {
         }
     }
     async scoutColocated(req, res) {
+        const player_id = req.user.player_id;
+        const { army_id, target_army_id } = req.body;
+        if (!army_id || !target_army_id) {
+            return res.status(400).json({ success: false, error: 'Faltan parámetros: army_id, target_army_id' });
+        }
+
         const client = await pool.connect();
         try {
-            const player_id = req.user.player_id;
-            const { army_id, target_army_id } = req.body;
-
-            if (!army_id || !target_army_id) {
-                return res.status(400).json({ success: false, error: 'Faltan parámetros: army_id, target_army_id' });
-            }
-
             await client.query('BEGIN');
-
-            // ── 1. Turno actual ───────────────────────────────────────────
-            const worldResult = await client.query('SELECT current_turn FROM world_state LIMIT 1');
-            const turn = worldResult.rows[0]?.current_turn ?? 0;
-
-            // ── 2. Verificar propiedad y límite de un reconocimiento/turno ─
-            const ownResult = await client.query(
-                `SELECT army_id, h3_index, last_colocated_scout_turn
-                 FROM armies WHERE army_id = $1 AND player_id = $2`,
-                [army_id, player_id]
-            );
-            if (ownResult.rows.length === 0) {
-                await client.query('ROLLBACK');
-                return res.status(404).json({ success: false, error: 'Ejército no encontrado o no te pertenece' });
-            }
-            const ownArmy = ownResult.rows[0];
-
-            if (ownArmy.last_colocated_scout_turn === turn) {
-                await client.query('ROLLBACK');
-                return res.status(400).json({ success: false, error: 'Este ejército ya ha realizado un reconocimiento este turno' });
-            }
-
-            // ── 3. Verificar que el objetivo es enemigo ───────────────────
-            const targetResult = await client.query(
-                `SELECT a.army_id, a.name, a.h3_index, a.player_id, p.display_name AS player_name
-                 FROM armies a
-                 LEFT JOIN players p ON p.player_id = a.player_id
-                 WHERE a.army_id = $1 AND (a.player_id != $2 OR a.player_id IS NULL)`,
-                [target_army_id, player_id]
-            );
-            if (targetResult.rows.length === 0) {
-                await client.query('ROLLBACK');
-                return res.status(404).json({ success: false, error: 'Ejército objetivo no encontrado' });
-            }
-            const targetArmy = targetResult.rows[0];
-
-            if (targetArmy.h3_index !== ownArmy.h3_index) {
-                await client.query('ROLLBACK');
-                return res.status(400).json({ success: false, error: 'Los ejércitos deben estar en el mismo hexágono' });
-            }
-
-            // ── 4. Conteo de efectivos ────────────────────────────────────
-            const [ownTroopsRes, enemyTroopsRes] = await Promise.all([
-                client.query(`SELECT COALESCE(SUM(quantity), 0)::int AS total FROM troops WHERE army_id = $1`, [army_id]),
-                client.query(`SELECT COALESCE(SUM(quantity), 0)::int AS total FROM troops WHERE army_id = $1`, [target_army_id])
-            ]);
-            const ownTroops   = ownTroopsRes.rows[0].total;
-            const enemyTroops = enemyTroopsRes.rows[0].total;
-
-            // ── 5. Marcar turno (consumir acción antes del roll) ──────────
-            await client.query(
-                `UPDATE armies SET last_colocated_scout_turn = $1 WHERE army_id = $2`,
-                [turn, army_id]
-            );
-
-            // ── 6. Calcular probabilidad ──────────────────────────────────
-            const probability = enemyTroops > 0 ? Math.min(1.0, ownTroops / enemyTroops) : 1.0;
-
-            if (probability < 0.10) {
-                await client.query('COMMIT');
-                return res.json({
-                    success: true,
-                    scouted: false,
-                    reason: 'too_few_troops',
-                    message: 'Tus tropas son demasiado escasas para aproximarse al enemigo sin ser detectados.'
-                });
-            }
-
-            if (Math.random() >= probability) {
-                await client.query('COMMIT');
-                return res.json({
-                    success: true,
-                    scouted: false,
-                    reason: 'failure',
-                    message: 'Tus exploradores no han conseguido aproximarse al ejército enemigo.'
-                });
-            }
-
-            // ── 7. Nivel de tamaño y mensaje ──────────────────────────────
-            const TIER_MESSAGES = {
-                small: [
-                    'Un destacamento reducido, apenas unos pocos cientos de hombres. No representan una amenaza seria.',
-                    'Fuerzas escasas, quizás una vanguardia o una guarnición de apoyo. Podrían superarse en campo abierto.'
-                ],
-                medium: [
-                    'Una fuerza respetable. Miles de soldados organizados, capaces de librar una batalla considerable.',
-                    'Un contingente de combate sólido. No deben subestimarse, aunque tampoco son invencibles.'
-                ],
-                large: [
-                    'Un ejército imponente bajo sus estandartes. Decenas de miles de hombres listos para la batalla.',
-                    'Una hueste formidable. Enfrentarles directamente sería una temeridad sin refuerzos sustanciales.'
-                ],
-                enormous: [
-                    '¡Una marea humana incontenible! Sus filas se extienden hasta el horizonte. Atacar sería una locura.',
-                    'Un ejército colosal, el tipo de fuerza que reescribe el destino de los reinos. Solo los más necios se atreverían a plantarles cara.'
-                ]
-            };
-
-            let tier;
-            if      (enemyTroops < 1000)    tier = 'small';
-            else if (enemyTroops < 5000)    tier = 'medium';
-            else if (enemyTroops <= 50000)  tier = 'large';
-            else                            tier = 'enormous';
-
-            const messages = TIER_MESSAGES[tier];
-            const flavor   = messages[Math.floor(Math.random() * messages.length)];
-
-            const tierLabel = { small: 'Pequeño', medium: 'Mediano', large: 'Gran ejército', enormous: 'Enorme' }[tier];
-            await NotificationService.createSystemNotification(
-                player_id,
-                'Militar',
-                `🕵️ RECONOCIMIENTO (Turno ${turn})\n` +
-                `"${targetArmy.name}" · ${targetArmy.player_name ?? 'Rebeldes'}\n` +
-                `Tamaño estimado: ${tierLabel}\n` +
-                `"${flavor}"`,
-                turn
-            );
-
+            const r = await this.executeColocatedScout(client, player_id, { army_id, target_army_id });
             await client.query('COMMIT');
-
-            Logger.action(
-                `Reconocimiento colocado: jugador ${player_id} → ejército ${target_army_id} → ${tier}`,
-                player_id,
-                { army_id, target_army_id, ownTroops, enemyTroops, tier }
-            );
-
+            if (!r.scouted) return res.json({ success: true, scouted: false, reason: r.reason, message: r.message });
             return res.json({
                 success: true,
                 scouted: true,
-                tier,
-                enemy_count: enemyTroops,
-                flavor,
-                target_army_name: targetArmy.name,
-                target_player_name: targetArmy.player_name ?? 'Rebeldes'
+                tier: r.tier,
+                enemy_count: r.enemy_count,
+                flavor: r.flavor,
+                target_army_name: r.target_army_name,
+                target_player_name: r.target_player_name,
             });
-
         } catch (error) {
             await client.query('ROLLBACK').catch(() => {});
+            if (error instanceof GameActionError) {
+                return res.status(error.code === 'NOT_FOUND' ? 404 : 400).json({ success: false, error: error.message });
+            }
             Logger.error(error, {
                 context: 'ScoutingService.scoutColocated',
                 player_id: req.user?.player_id,
@@ -395,6 +274,141 @@ class ScoutingService {
             client.release();
         }
     }
+
+    /**
+     * Shared action (players and bots): an army sizes up an enemy army on its own cell.
+     * One per army and turn; the more men it has against the target, the likelier it
+     * gets close. A success only gives a size band (tier), never the exact count, in the
+     * notification. Caller owns the transaction. Throws GameActionError.
+     *
+     * @returns {Promise<{ scouted: false, reason: string, message: string }
+     *                 | { scouted: true, tier: string, enemy_count: number, flavor: string,
+     *                     target_army_name: string, target_player_name: string }>}
+     */
+    async executeColocatedScout(client, playerId, { army_id, target_army_id }) {
+        // ── 1. Turno actual ───────────────────────────────────────────
+        const worldResult = await client.query('SELECT current_turn FROM world_state LIMIT 1');
+        const turn = worldResult.rows[0]?.current_turn ?? 0;
+
+        // ── 2. Verificar propiedad y límite de un reconocimiento/turno ─
+        const ownResult = await client.query(
+            `SELECT army_id, h3_index, last_colocated_scout_turn
+             FROM armies WHERE army_id = $1 AND player_id = $2`,
+            [army_id, playerId]
+        );
+        if (ownResult.rows.length === 0) throw new GameActionError('Ejército no encontrado o no te pertenece', 'NOT_FOUND');
+        const ownArmy = ownResult.rows[0];
+
+        if (ownArmy.last_colocated_scout_turn === turn) {
+            throw new GameActionError('Este ejército ya ha realizado un reconocimiento este turno');
+        }
+
+        // ── 3. Verificar que el objetivo es enemigo ───────────────────
+        const targetResult = await client.query(
+            `SELECT a.army_id, a.name, a.h3_index, a.player_id, p.display_name AS player_name
+             FROM armies a
+             LEFT JOIN players p ON p.player_id = a.player_id
+             WHERE a.army_id = $1 AND (a.player_id != $2 OR a.player_id IS NULL)`,
+            [target_army_id, playerId]
+        );
+        if (targetResult.rows.length === 0) throw new GameActionError('Ejército objetivo no encontrado', 'NOT_FOUND');
+        const targetArmy = targetResult.rows[0];
+
+        if (targetArmy.h3_index !== ownArmy.h3_index) {
+            throw new GameActionError('Los ejércitos deben estar en el mismo hexágono');
+        }
+
+        // ── 4. Conteo de efectivos ────────────────────────────────────
+        const [ownTroopsRes, enemyTroopsRes] = await Promise.all([
+            client.query(`SELECT COALESCE(SUM(quantity), 0)::int AS total FROM troops WHERE army_id = $1`, [army_id]),
+            client.query(`SELECT COALESCE(SUM(quantity), 0)::int AS total FROM troops WHERE army_id = $1`, [target_army_id])
+        ]);
+        const ownTroops   = ownTroopsRes.rows[0].total;
+        const enemyTroops = enemyTroopsRes.rows[0].total;
+
+        // ── 5. Marcar turno (consumir acción antes del roll) ──────────
+        await client.query(
+            `UPDATE armies SET last_colocated_scout_turn = $1 WHERE army_id = $2`,
+            [turn, army_id]
+        );
+
+        // ── 6. Calcular probabilidad ──────────────────────────────────
+        const probability = enemyTroops > 0 ? Math.min(1.0, ownTroops / enemyTroops) : 1.0;
+
+        if (probability < 0.10) {
+            return { scouted: false, reason: 'too_few_troops',
+                     message: 'Tus tropas son demasiado escasas para aproximarse al enemigo sin ser detectados.' };
+        }
+        if (Math.random() >= probability) {
+            return { scouted: false, reason: 'failure',
+                     message: 'Tus exploradores no han conseguido aproximarse al ejército enemigo.' };
+        }
+
+        // ── 7. Nivel de tamaño y mensaje ──────────────────────────────
+        const TIER_MESSAGES = {
+            small: [
+                'Un destacamento reducido, apenas unos pocos cientos de hombres. No representan una amenaza seria.',
+                'Fuerzas escasas, quizás una vanguardia o una guarnición de apoyo. Podrían superarse en campo abierto.'
+            ],
+            medium: [
+                'Una fuerza respetable. Miles de soldados organizados, capaces de librar una batalla considerable.',
+                'Un contingente de combate sólido. No deben subestimarse, aunque tampoco son invencibles.'
+            ],
+            large: [
+                'Un ejército imponente bajo sus estandartes. Decenas de miles de hombres listos para la batalla.',
+                'Una hueste formidable. Enfrentarles directamente sería una temeridad sin refuerzos sustanciales.'
+            ],
+            enormous: [
+                '¡Una marea humana incontenible! Sus filas se extienden hasta el horizonte. Atacar sería una locura.',
+                'Un ejército colosal, el tipo de fuerza que reescribe el destino de los reinos. Solo los más necios se atreverían a plantarles cara.'
+            ]
+        };
+
+        const tier = scoutTier(enemyTroops);
+        const messages = TIER_MESSAGES[tier];
+        const flavor   = messages[Math.floor(Math.random() * messages.length)];
+
+        const tierLabel = { small: 'Pequeño', medium: 'Mediano', large: 'Gran ejército', enormous: 'Enorme' }[tier];
+        await NotificationService.createSystemNotification(
+            playerId,
+            'Militar',
+            `🕵️ RECONOCIMIENTO (Turno ${turn})\n` +
+            `"${targetArmy.name}" · ${targetArmy.player_name ?? 'Rebeldes'}\n` +
+            `Tamaño estimado: ${tierLabel}\n` +
+            `"${flavor}"`,
+            turn
+        );
+
+        Logger.action(
+            `Reconocimiento colocado: jugador ${playerId} → ejército ${target_army_id} → ${tier}`,
+            playerId,
+            { army_id, target_army_id, ownTroops, enemyTroops, tier }
+        );
+
+        return {
+            scouted: true,
+            tier,
+            enemy_count: enemyTroops,
+            flavor,
+            target_army_name: targetArmy.name,
+            target_player_name: targetArmy.player_name ?? 'Rebeldes',
+        };
+    }
+}
+
+/** Size band a reconnaissance reports, and the troop range it stands for. */
+const SCOUT_TIERS = {
+    small:    { min: 0,     max: 999 },
+    medium:   { min: 1000,  max: 4999 },
+    large:    { min: 5000,  max: 50000 },
+    enormous: { min: 50001, max: Infinity },
+};
+function scoutTier(troops) {
+    if (troops < 1000)   return 'small';
+    if (troops < 5000)   return 'medium';
+    if (troops <= 50000) return 'large';
+    return 'enormous';
 }
 
 module.exports = new ScoutingService();
+module.exports.SCOUT_TIERS = SCOUT_TIERS;
