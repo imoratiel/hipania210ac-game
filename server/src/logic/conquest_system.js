@@ -104,20 +104,21 @@ async function processCapitalCollapse(client, capitalH3, newOwnerId, defeatedPla
         }
     }
 
+    // No fief to cascade (an isolated capital, or the last fief): the divisions still change
+    // hands and the succession still runs, or the loser would keep a capital it no longer owns
     if (toConquer.length === 0) {
         Logger.engine(`[TURN ${turn}] Capital collapse at ${capitalH3}: no adjacent fiefs to cascade (defeated player ${defeatedPlayerId})`);
-        return [];
+    } else {
+        // Cambiar propietario y asignar período de gracia en bloque
+        await client.query(
+            'UPDATE h3_map SET player_id = $1 WHERE h3_index = ANY($2::text[])',
+            [newOwnerId, toConquer]
+        );
+        await client.query(
+            'UPDATE territory_details SET grace_turns = $1 WHERE h3_index = ANY($2::text[])',
+            [GRACE_TURNS_DEFAULT, toConquer]
+        );
     }
-
-    // Cambiar propietario y asignar período de gracia en bloque
-    await client.query(
-        'UPDATE h3_map SET player_id = $1 WHERE h3_index = ANY($2::text[])',
-        [newOwnerId, toConquer]
-    );
-    await client.query(
-        'UPDATE territory_details SET grace_turns = $1 WHERE h3_index = ANY($2::text[])',
-        [GRACE_TURNS_DEFAULT, toConquer]
-    );
 
     // ── Transferir señoríos al conquistador ────────────────────────────────
     // Todos los señoríos del derrotado pasan al conquistador.
@@ -157,23 +158,25 @@ async function processCapitalCollapse(client, capitalH3, newOwnerId, defeatedPla
         `, [newOwnerId, defeatedDivisionIds, defeatedPlayerId]);
     }
 
-    Logger.engine(`[TURN ${turn}] Capital collapse: ${toConquer.length} fiefs cascade-conquered from ${capitalH3} (defeated player ${defeatedPlayerId})`);
+    if (toConquer.length > 0) {
+        Logger.engine(`[TURN ${turn}] Capital collapse: ${toConquer.length} fiefs cascade-conquered from ${capitalH3} (defeated player ${defeatedPlayerId})`);
 
-    // Notificar al jugador derrotado
-    const fiefList = toConquer.slice(0, 5).join(', ') + (toConquer.length > 5 ? ` … y ${toConquer.length - 5} más` : '');
-    await NotificationService.createSystemNotification(
-        defeatedPlayerId,
-        'Militar',
-        [
-            `🏚️ **COLAPSO TERRITORIAL — La capital ha caído**`,
-            ``,
-            `La caída de vuestra capital ha desencadenado el derrumbe del reino.`,
-            `**${toConquer.length} feudos** han quedado en manos del vencedor.`,
-            ``,
-            `Feudos perdidos: ${fiefList}`,
-        ].join('\n'),
-        turn
-    );
+        // Notificar al jugador derrotado
+        const fiefList = toConquer.slice(0, 5).join(', ') + (toConquer.length > 5 ? ` … y ${toConquer.length - 5} más` : '');
+        await NotificationService.createSystemNotification(
+            defeatedPlayerId,
+            'Militar',
+            [
+                `🏚️ **COLAPSO TERRITORIAL — La capital ha caído**`,
+                ``,
+                `La caída de vuestra capital ha desencadenado el derrumbe del reino.`,
+                `**${toConquer.length} feudos** han quedado en manos del vencedor.`,
+                ``,
+                `Feudos perdidos: ${fiefList}`,
+            ].join('\n'),
+            turn
+        );
+    }
 
     // Gestionar sucesión: qué pasa al jugador derrotado con sus feudos restantes
     await processCapitalSuccession(client, defeatedPlayerId, turn);

@@ -186,6 +186,12 @@ Los feudos sin ejército se defienden con una milicia (`calcMilitiaPower`, ±15 
 - **Capital:**
   - Conquistar la capital de un reino transfiere todas sus comarcas y feudos.
   - Conquistar la capital de una comarca transfiere la comarca entera.
+  - Tras caer la capital, el feudo más poblado que le quede al derrotado pasa a ser su capital. Ocurre también si la capital estaba aislada.
+- **Exilio:** quien se queda sin feudos pasa al exilio (`is_exiled`), sin capital.
+  - Sus ejércitos siguen en pie, pagan las soldadas de sus provisiones y comen de ellas; no puede reclutar.
+  - Sus personajes no envejecen, no mueren y no tienen hijos mientras dure el exilio.
+  - Sale del exilio colonizando cualquier tierra libre (gratis, sin adyacencia, con el anillo 2) o conquistando un feudo con sus ejércitos. Ese feudo pasa a ser la capital y, si no le queda ninguna comarca, recibe una comarca inicial (`refoundRealm`).
+  - Los bots exiliados hacen lo mismo: colonizan la tierra libre más cercana a su mayor ejército o, si no hay, un sitio con espacio.
 - **Comarcas (señoríos):**
   - Para proclamar hace falta una fortaleza terminada en la capital (el edificio militar de nivel 2 de la cultura: Castellum, Ciudadela Púnica, Oppida o Castro) y entre 50 y 100 feudos contiguos libres (`min_fiefs_required` y `max_fiefs_limit` del rango 2; migración 113). Si el máximo falta, se usa el doble del mínimo.
   - La comarca fija su tasa de impuestos (1–15 %).
@@ -227,10 +233,10 @@ Cada evento se dispara cuando el turno **cruza** su fecha. Si un turno avanza va
 ### Gastos
 - **Soldadas (día 2):** Σ cantidad · `gold_upkeep`.
   - En casa se pagan desde el tesoro; fuera, desde las provisiones de oro del ejército.
-  - Sin pagar (solo fuera de casa): −1 % de tropas.
+  - Sin pagar (solo fuera de casa): −1 % de tropas, con un mínimo de 10–20 soldados.
 - **Comida militar:** cantidad · `food_consumption` · 0,03 al mes.
   - En casa come de la comarca; fuera, de sus provisiones.
-  - Con hambre: −2 % de tropas.
+  - Con hambre: −2 % de tropas, con un mínimo de 20–30 soldados (nunca más del ejército).
 - **Comida civil (día 1):** floor(población/100) · 3, después de repartir la comida dentro de la comarca.
 - **Reclutar:** el coste de la unidad (tabla de la sección 4).
 - **Hambruna en el mercado:** −15 % del tesoro.

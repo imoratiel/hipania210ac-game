@@ -312,6 +312,7 @@ class KingdomService {
                 success: true,
                 new_gold_balance: result.newGold,
                 is_capital: result.isCapital,
+                was_exiled: result.wasExiled,
                 bonus_hexes: result.bonusHexes,
                 message: result.isCapital
                     ? `Capital fundada: tu reino comienza aquí (+${result.bonusHexes.length} territorios adyacentes).`

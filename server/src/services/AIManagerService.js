@@ -143,6 +143,86 @@ class AIManagerService {
     }
 
     /**
+     * Free spot to found a realm on, preferring one with room for a full starting realm
+     * (señorío minimum): a spot boxed in by rivers or neighbours leaves the bot unable to
+     * ever grow. Tries SPAWN_ROOM_TRIES spots and keeps the roomiest. Read-only.
+     * @returns {Promise<{h3_index: string, player_target: any, room: number}|null>}
+     */
+    async _findRoomySpawn() {
+        const rank   = await DivisionModel.GetSenorioRank(pool);
+        const needed = rank?.min_fiefs_required ?? 40;
+        let best = null;
+        for (let i = 0; i < SPAWN_ROOM_TRIES; i++) {
+            const coords = await getSpawnCoordinates();
+            if (!coords?.h3_index) continue;
+            const { bonusHexes } = await bfsExpandTerritory(pool, coords.h3_index, needed);
+            const room = bonusHexes.length + 1;
+            if (!best || room > best.room) best = { ...coords, room };
+            if (room >= needed) break;
+        }
+        if (best && best.room < needed) {
+            Logger.action(`[AI] Spawn sin espacio completo: el mejor sitio tras ${SPAWN_ROOM_TRIES} intentos da ${best.room}/${needed} feudos`);
+        }
+        return best;
+    }
+
+    /**
+     * An exiled bot founds its realm again, like an exiled player: colonizing a free hex
+     * (free, no adjacency, executeClaim). Next to its biggest army if there is free land
+     * there, otherwise on a roomy spawn spot. Returns true when the bot was exiled (its
+     * turn ends here either way).
+     */
+    async _botRefoundIfExiled(agent, turn) {
+        const { player_id: playerId, display_name: botName } = agent;
+        const st = await pool.query('SELECT is_exiled FROM players WHERE player_id = $1', [playerId]);
+        if (!st.rows[0]?.is_exiled) return false;
+
+        let targetH3 = null;
+        const armyRes = await pool.query(`
+            SELECT a.h3_index FROM armies a
+            LEFT JOIN troops t ON t.army_id = a.army_id
+            WHERE a.player_id = $1 AND a.h3_index IS NOT NULL
+            GROUP BY a.army_id, a.h3_index
+            ORDER BY COALESCE(SUM(t.quantity), 0) DESC
+            LIMIT 1
+        `, [playerId]);
+        if (armyRes.rows.length > 0) {
+            const near = h3.gridDisk(armyRes.rows[0].h3_index, 3);
+            const free = await pool.query(`
+                SELECT m.h3_index FROM h3_map m
+                LEFT JOIN terrain_types t ON t.terrain_type_id = m.terrain_type_id
+                WHERE m.h3_index = ANY($1::text[]) AND m.player_id IS NULL
+                  AND COALESCE(t.is_colonizable, TRUE)
+            `, [near]);
+            if (free.rows.length > 0) {
+                const origin = armyRes.rows[0].h3_index;
+                free.rows.sort((a, b) => h3.gridDistance(origin, a.h3_index) - h3.gridDistance(origin, b.h3_index));
+                targetH3 = free.rows[0].h3_index;
+            }
+        }
+        if (!targetH3) targetH3 = (await this._findRoomySpawn())?.h3_index ?? null;
+        if (!targetH3) {
+            Logger.bot(playerId, `[TURN ${turn}] ⛓️ En el exilio: no hay tierra libre donde refundar`);
+            return true;
+        }
+
+        const client = await pool.connect();
+        try {
+            await client.query('BEGIN');
+            const r = await this._botTry(client, playerId, turn, 'refundar',
+                () => executeClaim(client, playerId, { h3_index: targetH3 }, { actorName: botName }));
+            await client.query('COMMIT');
+            if (r) Logger.bot(playerId, `[TURN ${turn}] ⛓️ Refunda su reino en ${targetH3} (+${r.bonusHexes.length} adyacentes)`);
+        } catch (error) {
+            await client.query('ROLLBACK').catch(() => {});
+            Logger.error(error, { context: 'AIManagerService._botRefoundIfExiled', playerId, turn });
+        } finally {
+            client.release();
+        }
+        return true;
+    }
+
+    /**
      * Lógica de spawn compartida.
      * Crea el jugador IA, reclama el hex capital y los vecinos colonizables de radio 1.
      */
@@ -153,24 +233,9 @@ class AIManagerService {
         let spawnHex     = targetH3;
         let playerTarget = null;
         if (!spawnHex) {
-            // Prefer a spot with room for a full starting realm (señorío minimum); a spot
-            // boxed in by rivers or neighbours leaves the bot unable to ever grow
-            const rank   = await DivisionModel.GetSenorioRank(pool);
-            const needed = rank?.min_fiefs_required ?? 40;
-            let best = null;
-            for (let i = 0; i < SPAWN_ROOM_TRIES; i++) {
-                const coords = await getSpawnCoordinates();
-                if (!coords?.h3_index) continue;
-                const { bonusHexes } = await bfsExpandTerritory(pool, coords.h3_index, needed);
-                const room = bonusHexes.length + 1;
-                if (!best || room > best.room) best = { ...coords, room };
-                if (room >= needed) break;
-            }
+            const best   = await this._findRoomySpawn();
             spawnHex     = best?.h3_index ?? null;
             playerTarget = best?.player_target ?? null;
-            if (best && best.room < needed) {
-                Logger.action(`[AI] Spawn sin espacio completo: el mejor sitio tras ${SPAWN_ROOM_TRIES} intentos da ${best.room}/${needed} feudos`);
-            }
         }
         if (!spawnHex) {
             return { success: false, message: 'No se encontró un hex disponible para el agente IA' };
@@ -290,6 +355,9 @@ class AIManagerService {
             try {
                 // Diplomacy first: answer peace proposals (same accept/reject path as players)
                 await RelationService.answerPeaceProposals(agent.player_id, turn);
+
+                // In exile: found the realm again (same claim as a player); nothing else this turn
+                if (await this._botRefoundIfExiled(agent, turn)) continue;
 
                 if (aiAvailable) {
                     await this._processAIGuidedTurn(agent, turn);

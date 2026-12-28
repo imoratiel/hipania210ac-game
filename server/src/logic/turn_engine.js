@@ -289,10 +289,10 @@ async function processSoldadas(client, turn) {
     try {
         Logger.engine(`[TURN ${turn}] Processing soldadas...`);
 
+        // Every player with armies, also one with no fiefs left (its armies pay from their provisions)
         const playersRes = await client.query(`
-            SELECT DISTINCT p.player_id FROM players p
-            JOIN h3_map m ON p.player_id = m.player_id
-            WHERE m.player_id IS NOT NULL
+            SELECT DISTINCT a.player_id FROM armies a
+            WHERE a.player_id IS NOT NULL AND a.is_rebel = FALSE
         `);
 
         for (const player of playersRes.rows) {
@@ -494,7 +494,6 @@ async function processMilitaryConsumption(client, turn, config) {
         }
 
         const randInt = (min, max) => Math.floor(Math.random() * (max - min + 1)) + min;
-        const SMALL_ARMY = 200;
 
         for (const { army } of armiesNeedingAttrition.values()) {
             const isStarving = starving.some(s => s.army_id === army.army_id);
@@ -504,18 +503,11 @@ async function processMilitaryConsumption(client, turn, config) {
                          :                          'falta de paga';
 
             const totalTroops = parseInt(army.total_troops);
-            let lost;
 
-            if (totalTroops < SMALL_ARMY) {
-                // Bajas fijas para ejércitos pequeños
-                const starvationLoss  = isStarving ? randInt(20, 30) : 0;
-                const desertionLoss   = isUnpaid   ? randInt(10, 20) : 0;
-                lost = starvationLoss + desertionLoss;
-            } else {
-                // Porcentaje para ejércitos grandes
-                const rate = (isStarving ? STARVATION_ATTRITION : 0) + (isUnpaid ? DESERTION_ATTRITION : 0);
-                lost = Math.ceil(totalTroops * rate);
-            }
+            // A percentage of the army with a floor, so a small army does not bleed one man at a time
+            const starvationLoss = isStarving ? Math.max(Math.ceil(totalTroops * STARVATION_ATTRITION), randInt(20, 30)) : 0;
+            const desertionLoss  = isUnpaid   ? Math.max(Math.ceil(totalTroops * DESERTION_ATTRITION),  randInt(10, 20)) : 0;
+            const lost = Math.min(totalTroops, starvationLoss + desertionLoss);
 
             await client.query(`
                 UPDATE troops SET quantity = GREATEST(0, quantity - CEIL(quantity::float / $1 * $2))

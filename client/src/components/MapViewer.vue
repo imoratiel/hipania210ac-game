@@ -6837,6 +6837,11 @@ const handleArmyConquer = async (army, h3_index) => {
     // Mostrar modal de resultado de batalla
     battleSummaryData.value = result;
     battleSummaryVisible.value = true;
+    // Conquering from exile rebuilds the realm on that fief
+    if (result?.realm_refounded) {
+      isExiled.value = false;
+      capitalH3Index.value = h3_index;
+    }
     // Refrescar mapa y tropas
     await Promise.all([fetchHexagonData(), fetchTroops(), fetchArmyData()]);
   } catch (err) {

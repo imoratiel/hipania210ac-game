@@ -92,6 +92,67 @@ async function joinAdjacentDivision(client, playerId, hexes) {
     return best.id;
 }
 
+// ─── Realm refoundation ───────────────────────────────────────────────────────
+
+/**
+ * Makes `capitalHex` the realm capital of a player who had none (first fief, or back
+ * from exile) and clears the exile. A player left with no division of its own also
+ * gets an initial señorío over `hexes` (those still outside a division), like a new
+ * realm: without one its fiefs would pay no taxes and it could never grow.
+ * The boundary is written here with the same client, so the caller does nothing after COMMIT.
+ *
+ * @returns {Promise<number|null>} id of the señorío created, or null
+ */
+async function refoundRealm(client, playerId, capitalHex, hexes) {
+    await KingdomModel.SetCapital(client, capitalHex, playerId);
+    await KingdomModel.ClearExileStatus(client, playerId);
+
+    const hasDivision = await client.query(`
+        SELECT 1 FROM political_divisions pd
+        WHERE pd.player_id = $1
+          AND EXISTS (SELECT 1 FROM territory_details td JOIN h3_map m ON m.h3_index = td.h3_index
+                       WHERE td.division_id = pd.id AND m.player_id = $1)
+        LIMIT 1
+    `, [playerId]);
+    if (hasDivision.rows.length > 0) return null;
+
+    const freeRes = await client.query(`
+        SELECT m.h3_index FROM h3_map m
+        LEFT JOIN territory_details td ON td.h3_index = m.h3_index
+        WHERE m.player_id = $1 AND m.h3_index = ANY($2::text[]) AND td.division_id IS NULL
+    `, [playerId, hexes]);
+    const fiefs = freeRes.rows.map(r => r.h3_index);
+    if (!fiefs.includes(capitalHex)) return null;
+
+    const culture = await KingdomModel.GetPlayerCulture(client, playerId);
+    const rank    = await DivisionModel.GetSenorioRank(client, culture);
+    if (!rank) return null;
+
+    const terrainRes = await client.query(`
+        SELECT t.name AS terrain_name, COUNT(*) AS cnt
+        FROM h3_map m JOIN terrain_types t ON m.terrain_type_id = t.terrain_type_id
+        WHERE m.h3_index = ANY($1::text[])
+        GROUP BY t.name ORDER BY cnt DESC LIMIT 1
+    `, [fiefs]);
+    const baseName = generateDivisionName(culture, capitalHex, terrainRes.rows[0]?.terrain_name ?? null);
+    const name     = await getUniqueDivisionName(client, baseName, playerId);
+    const division = await DivisionModel.CreateDivision(client, {
+        player_id: playerId, name, noble_rank_id: rank.id, capital_h3: capitalHex,
+    });
+    if (!division) return null;
+    await DivisionModel.AssignFiefsToDivision(client, division.id, fiefs, { onlyFree: true });
+
+    const geojson = {
+        type: 'Feature',
+        properties: { division_id: division.id },
+        geometry: { type: 'MultiPolygon', coordinates: h3.cellsToMultiPolygon(fiefs, true) },
+    };
+    await DivisionModel.UpdateBoundary(client, division.id, geojson);
+
+    Logger.action(`[Jugador ${playerId}] señorío inicial "${name}" al refundar el reino (${fiefs.length} feudos)`, playerId);
+    return division.id;
+}
+
 // ─── Claim (colonize a free hex) ──────────────────────────────────────────────
 
 /**
@@ -133,10 +194,6 @@ async function executeClaim(client, playerId, { h3_index }, meta = {}) {
     }
 
     await KingdomModel.ClaimHex(client, h3_index, playerId);
-    if (isFoundation) {
-        await KingdomModel.SetCapital(client, h3_index, playerId);
-        if (isExiled) await KingdomModel.ClearExileStatus(client, playerId);
-    }
     await KingdomModel.InsertTerritoryDetails(client, h3_index);
     await KingdomModel.DeductGold(client, playerId, cost);
 
@@ -151,13 +208,19 @@ async function executeClaim(client, playerId, { h3_index }, meta = {}) {
         }
     }
 
-    // New fiefs join a bordering division with room (so they pay taxes); otherwise they stay free
-    await joinAdjacentDivision(client, playerId, [h3_index, ...bonusHexes]);
+    if (isFoundation) {
+        // Capital, exile cleared and, with no division left, an initial señorío
+        await refoundRealm(client, playerId, h3_index, [h3_index, ...bonusHexes]);
+    } else {
+        // New fiefs join a bordering division with room (so they pay taxes); otherwise they stay free
+        await joinAdjacentDivision(client, playerId, [h3_index, ...bonusHexes]);
+    }
 
     Logger.action(`${actor(meta, playerId)} colonizó ${h3_index}${isFoundation ? ` (capital) + ${bonusHexes.length} adyacentes` : ''}`, playerId);
 
     return {
         isCapital:       isFoundation,
+        wasExiled:       isExiled,
         bonusHexes,
         territoryNumber: territoryCount + 1,
         cost,
@@ -376,6 +439,7 @@ async function executeFiefConquest(client, playerId, { army_id, h3_index }, meta
     const conquered = result === 'victory' || result === 'draw';
     let cascadedFiefs = [];
     let isCapital = false;
+    let realmRefounded = false;
     if (conquered) {
         // Lazy require: resistance_system → CombatService → gameActions (cycle at load time)
         const { addConquestResistance } = require('../logic/resistance_system');
@@ -443,6 +507,12 @@ async function executeFiefConquest(client, playerId, { army_id, h3_index }, meta
                 `, [playerId, divId, previousOwner]);
             }
         }
+
+        // An exiled conqueror (no capital) rebuilds its realm on the fief it has just taken
+        if (await KingdomModel.GetPlayerExileStatus(client, playerId)) {
+            await refoundRealm(client, playerId, h3_index, [h3_index]);
+            realmRefounded = true;
+        }
     }
 
     // Cooldown after attacking another player's fief, whatever the outcome (if the army still exists)
@@ -472,6 +542,7 @@ async function executeFiefConquest(client, playerId, { army_id, h3_index }, meta
         territory_claimed:   conquered,
         is_capital_conquest: isCapital,
         cascaded_fiefs:      cascadedFiefs.length,
+        realm_refounded:     realmRefounded,
         army_destroyed:      armyDestroyed,
         loot,
     };
@@ -681,6 +752,7 @@ module.exports = {
     executeFarmUpgrade,
     executeProclaimDivision,
     joinAdjacentDivision,
+    refoundRealm,
     captureCharactersOnConquest,
     statusFor,
 };
