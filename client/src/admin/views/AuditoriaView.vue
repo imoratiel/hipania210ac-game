@@ -48,15 +48,15 @@
         <table class="adm-table">
           <thead>
             <tr>
-              <th scope="col">Fecha</th>
-              <th scope="col">Jugador</th>
-              <th scope="col">Motivo</th>
-              <th scope="col">Gravedad</th>
+              <SortTh :sort="alertSort" col="created_at">Fecha</SortTh>
+              <SortTh :sort="alertSort" col="player">Jugador</SortTh>
+              <SortTh :sort="alertSort" col="rule">Motivo</SortTh>
+              <SortTh :sort="alertSort" col="severity">Gravedad</SortTh>
               <th scope="col"><span class="adm-sr">Acciones</span></th>
             </tr>
           </thead>
           <tbody>
-            <template v-for="a in alerts" :key="a.id">
+            <template v-for="a in alertSort.sorted.value" :key="a.id">
               <tr :class="{ 'adm-row-dim': a.reviewed_at }">
                 <td class="muted">{{ fmtDate(a.created_at) }}</td>
                 <td class="adm-name">{{ a.display_name || a.username || a.player_id }}</td>
@@ -107,13 +107,13 @@
         <table class="adm-table">
           <thead>
             <tr>
-              <th scope="col">Jugador</th>
-              <th scope="col" class="num">Acciones</th>
-              <th scope="col">La más repetida</th>
+              <SortTh :sort="statsSort" col="un">Jugador</SortTh>
+              <SortTh :sort="statsSort" col="total" num>Acciones</SortTh>
+              <SortTh :sort="statsSort" col="top">La más repetida</SortTh>
             </tr>
           </thead>
           <tbody>
-            <tr v-for="p in statsData.top_players" :key="p.pid">
+            <tr v-for="p in statsSort.sorted.value" :key="p.pid">
               <td class="adm-name">{{ p.un || p.pid }}</td>
               <td class="num">{{ p.total }}</td>
               <td class="aud-code">{{ topAction(p.by_action) }}</td>
@@ -129,6 +129,8 @@
 import { ref, computed, onMounted } from 'vue'
 import axios from 'axios'
 import { iconSvg } from '../../utils/icons.js'
+import SortTh from '../SortTh.vue'
+import { useTableSort } from '../useTableSort.js'
 
 const RULE_LABEL = {
   FAST_ACTIONS:     'Acciones demasiado seguidas',
@@ -152,6 +154,24 @@ const acting        = ref(false)
 const showReviewed  = ref(false)
 const statsMinutes  = ref(10)
 const expandedAlert = ref(null)
+
+const SEVERITY_RANK = { HIGH: 3, MEDIUM: 2, LOW: 1 }
+const alertSort = useTableSort({
+  rows: alerts,
+  columns: {
+    created_at: { get: a => new Date(a.created_at), first: 'desc' },
+    player:     { get: a => a.display_name || a.username || String(a.player_id) },
+    rule:       { get: a => ruleLabel(a.rule) },
+    severity:   { get: a => SEVERITY_RANK[a.severity?.toUpperCase()] ?? 0, first: 'desc' },
+  },
+})
+const statsSort = useTableSort({
+  rows: computed(() => statsData.value?.top_players ?? []),
+  columns: {
+    un:  { get: p => p.un || String(p.pid) },
+    top: { get: p => topAction(p.by_action) },
+  },
+})
 
 async function loadAll() {
   await Promise.allSettled([loadStatus(), loadAlerts(), loadStats()])

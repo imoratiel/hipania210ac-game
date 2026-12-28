@@ -24,12 +24,12 @@
         <table class="adm-table">
           <thead>
             <tr>
-              <th scope="col">Jugador</th>
-              <th scope="col">Cultura</th>
-              <th scope="col" class="num">Oro</th>
-              <th scope="col" class="num">Territorios</th>
-              <th scope="col">Estado</th>
-              <th scope="col">Alta</th>
+              <SortTh :sort="playerSort" col="name">Jugador</SortTh>
+              <SortTh :sort="playerSort" col="culture">Cultura</SortTh>
+              <SortTh :sort="playerSort" col="gold" num>Oro</SortTh>
+              <SortTh :sort="playerSort" col="territory_count" num>Territorios</SortTh>
+              <SortTh :sort="playerSort" col="status">Estado</SortTh>
+              <SortTh :sort="playerSort" col="created_at">Alta</SortTh>
             </tr>
           </thead>
           <tbody>
@@ -167,6 +167,8 @@
 import { ref, computed, onMounted, onUnmounted } from 'vue'
 import axios from 'axios'
 import { iconSvg } from '../../utils/icons.js'
+import SortTh from '../SortTh.vue'
+import { useTableSort } from '../useTableSort.js'
 
 const players   = ref([])
 const total     = ref(0)
@@ -184,6 +186,17 @@ const actionMsgCls = ref('')
 const PER_PAGE   = 30
 const totalPages = computed(() => Math.max(1, Math.ceil(total.value / PER_PAGE)))
 
+// Sorted by the server (the list is paginated): a click reloads from page 1
+const playerSort = useTableSort({
+  initial: { key: 'created_at', dir: 'desc' },
+  columns: {
+    gold:            { first: 'desc' },
+    territory_count: { first: 'desc' },
+    created_at:      { first: 'desc' },
+  },
+  onChange: () => { page.value = 1; load() },
+})
+
 let debounceTimer = null
 function debouncedLoad() {
   clearTimeout(debounceTimer)
@@ -194,7 +207,10 @@ async function load() {
   loading.value = true
   try {
     const { data } = await axios.get('/api/admin/players', {
-      params: { search: search.value, page: page.value, per_page: PER_PAGE },
+      params: {
+        search: search.value, page: page.value, per_page: PER_PAGE,
+        sort: playerSort.key.value, dir: playerSort.dir.value,
+      },
       withCredentials: true,
     })
     if (data.success) { players.value = data.players; total.value = data.total }

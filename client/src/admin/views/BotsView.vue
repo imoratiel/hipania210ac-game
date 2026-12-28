@@ -17,15 +17,15 @@
         <table class="adm-table">
           <thead>
             <tr>
-              <th scope="col">Nombre</th>
-              <th scope="col">Perfil</th>
-              <th scope="col" class="num">Oro</th>
-              <th scope="col" class="num">Territorios</th>
+              <SortTh :sort="agentSort" col="display_name">Nombre</SortTh>
+              <SortTh :sort="agentSort" col="profile">Perfil</SortTh>
+              <SortTh :sort="agentSort" col="gold" num>Oro</SortTh>
+              <SortTh :sort="agentSort" col="territory_count" num>Territorios</SortTh>
               <th scope="col"><span class="adm-sr">Acciones</span></th>
             </tr>
           </thead>
           <tbody>
-            <tr v-for="a in agents" :key="a.player_id">
+            <tr v-for="a in agentSort.sorted.value" :key="a.player_id">
               <td>
                 <span class="bts-name">
                   <span class="adm-swatch" :style="{ background: a.color || 'var(--stone)' }"></span>
@@ -118,13 +118,16 @@
         <table class="adm-table">
           <thead>
             <tr>
-              <th scope="col">Bot</th><th scope="col">Modelo</th>
-              <th scope="col" class="num">Tokens</th><th scope="col" class="num">Llamadas</th>
-              <th scope="col" class="num">Coste</th><th scope="col">Última llamada</th>
+              <SortTh :sort="usageSort" col="bot">Bot</SortTh>
+              <SortTh :sort="usageSort" col="model_name">Modelo</SortTh>
+              <SortTh :sort="usageSort" col="total_tokens" num>Tokens</SortTh>
+              <SortTh :sort="usageSort" col="calls_count" num>Llamadas</SortTh>
+              <SortTh :sort="usageSort" col="estimated_cost" num>Coste</SortTh>
+              <SortTh :sort="usageSort" col="last_call_at">Última llamada</SortTh>
             </tr>
           </thead>
           <tbody>
-            <tr v-for="b in usageRows" :key="`${b.player_id}-${b.model_name}`">
+            <tr v-for="b in usageSort.sorted.value" :key="`${b.player_id}-${b.model_name}`">
               <td class="adm-name">{{ b.display_name || b.player_id }}</td>
               <td class="muted">{{ b.model_name || '—' }}</td>
               <td class="num">{{ fmt(b.total_tokens) }}</td>
@@ -144,6 +147,8 @@
 import { ref, computed, onMounted } from 'vue'
 import axios from 'axios'
 import { iconSvg } from '../../utils/icons.js'
+import SortTh from '../SortTh.vue'
+import { useTableSort } from '../useTableSort.js'
 
 const BOT_TYPES = [
   { id: 'farmer',       label: 'Granjero',      desc: 'Prioriza las cosechas y un crecimiento económico estable.' },
@@ -177,6 +182,18 @@ const lastError = computed(() => {
 })
 const usageTotals = computed(() => usageStats.value?.totals ?? { total_calls: 0, total_tokens: 0, total_cost: 0 })
 const usageRows   = computed(() => usageStats.value?.rows ?? [])
+
+const agentSort = useTableSort({
+  rows: agents,
+  columns: { profile: { get: a => PROFILE_LABEL[a.ai_profile] || a.ai_profile } },
+})
+const usageSort = useTableSort({
+  rows: usageRows,
+  columns: {
+    bot:          { get: b => b.display_name || String(b.player_id) },
+    last_call_at: { get: b => b.last_call_at ? new Date(b.last_call_at) : null, first: 'desc' },
+  },
+})
 
 const currentTypeDesc = computed(() => BOT_TYPES.find(t => t.id === spawnType.value)?.desc ?? '')
 

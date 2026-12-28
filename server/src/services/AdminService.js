@@ -390,7 +390,18 @@ class AdminService {
     }
 
     async ListPlayers(req, res) {
-        const { search = '', page = 1, per_page = 30 } = req.query;
+        const { search = '', page = 1, per_page = 30, sort = 'created_at', dir = 'desc' } = req.query;
+        // Whitelisted ORDER BY (never interpolate the raw query value)
+        const SORTS = {
+            name:            'LOWER(COALESCE(p.display_name, p.username))',
+            culture:         'LOWER(c.name)',
+            gold:            'p.gold',
+            territory_count: 'territory_count',
+            status:          'CASE WHEN p.is_blocked THEN 0 WHEN NOT p.is_initialized THEN 1 ELSE 2 END',
+            created_at:      'p.created_at',
+        };
+        const orderCol = SORTS[sort] ?? SORTS.created_at;
+        const orderDir = String(dir).toLowerCase() === 'asc' ? 'ASC' : 'DESC';
         const offset = (parseInt(page) - 1) * parseInt(per_page);
         try {
             const searchClause = search
@@ -411,7 +422,7 @@ class AdminService {
                 LEFT JOIN h3_map m    ON m.player_id = p.player_id
                 WHERE p.is_ai = $3 AND p.deleted = $3 ${searchClause}
                 GROUP BY p.player_id, c.name
-                ORDER BY p.created_at DESC
+                ORDER BY ${orderCol} ${orderDir} NULLS LAST, p.player_id
                 LIMIT $1 OFFSET $2
             `, params);
 

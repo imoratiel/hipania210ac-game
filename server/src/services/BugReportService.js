@@ -37,7 +37,18 @@ class BugReportService {
     }
 
     async List(req, res) {
-        const { status, page = 1 } = req.query;
+        const { status, page = 1, sort = null, dir = 'desc' } = req.query;
+        // Whitelisted ORDER BY; with no sort, open reports first and then the newest
+        const SORTS = {
+            created_at: 'br.created_at',
+            player:     "LOWER(COALESCE(p.display_name, p.username, ''))",
+            message:    'LOWER(br.message)',
+            status:     "CASE br.status WHEN 'Nuevo' THEN 0 WHEN 'Pendiente de arreglo' THEN 1 WHEN 'Corregido' THEN 2 ELSE 3 END",
+        };
+        const orderDir = String(dir).toLowerCase() === 'asc' ? 'ASC' : 'DESC';
+        const orderBy = SORTS[sort]
+            ? `${SORTS[sort]} ${orderDir} NULLS LAST, br.id DESC`
+            : `CASE br.status WHEN 'Nuevo' THEN 0 WHEN 'Pendiente de arreglo' THEN 1 ELSE 2 END, br.created_at DESC`;
         const PER_PAGE = 20;
         const offset   = (parseInt(page) - 1) * PER_PAGE;
 
@@ -54,9 +65,7 @@ class BugReportService {
                 FROM bug_reports br
                 LEFT JOIN players p ON p.player_id = br.player_id
                 WHERE br.status = ANY($1::text[])
-                ORDER BY
-                    CASE br.status WHEN 'Nuevo' THEN 0 WHEN 'Pendiente de arreglo' THEN 1 ELSE 2 END,
-                    br.created_at DESC
+                ORDER BY ${orderBy}
                 LIMIT $2 OFFSET $3
             `, [statuses, PER_PAGE, offset]);
 
