@@ -397,6 +397,7 @@ class AdminService {
             culture:         'LOWER(c.name)',
             gold:            'p.gold',
             territory_count: 'territory_count',
+            division_count:  'division_count',
             status:          'CASE WHEN p.is_blocked THEN 0 WHEN NOT p.is_initialized THEN 1 ELSE 2 END',
             created_at:      'p.created_at',
         };
@@ -416,7 +417,8 @@ class AdminService {
                     p.is_blocked, p.blocked_reason, p.deleted, p.is_test_account,
                     p.is_initialized, p.gold, p.color, p.capital_h3, p.created_at,
                     c.name AS culture_name,
-                    COUNT(DISTINCT m.h3_index)::int AS territory_count
+                    COUNT(DISTINCT m.h3_index)::int AS territory_count,
+                    (SELECT COUNT(*)::int FROM political_divisions pd WHERE pd.player_id = p.player_id) AS division_count
                 FROM players p
                 LEFT JOIN cultures c  ON c.id = p.culture_id
                 LEFT JOIN h3_map m    ON m.player_id = p.player_id

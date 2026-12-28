@@ -339,7 +339,8 @@ module.exports = function () {
             const pool = require('../db.js');
             const result = await pool.query(
                 `SELECT p.player_id, p.display_name, p.ai_profile, p.gold, p.color, p.capital_h3,
-                        COUNT(m.h3_index)::int AS territory_count
+                        COUNT(m.h3_index)::int AS territory_count,
+                        (SELECT COUNT(*)::int FROM political_divisions pd WHERE pd.player_id = p.player_id) AS division_count
                  FROM players p
                  LEFT JOIN h3_map m ON m.player_id = p.player_id
                  WHERE p.is_ai = TRUE AND p.deleted = FALSE

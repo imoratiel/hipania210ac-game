@@ -21,6 +21,7 @@
               <SortTh :sort="agentSort" col="profile">Perfil</SortTh>
               <SortTh :sort="agentSort" col="gold" num>Oro</SortTh>
               <SortTh :sort="agentSort" col="territory_count" num>Territorios</SortTh>
+              <SortTh :sort="agentSort" col="division_count" num>Comarcas</SortTh>
               <th scope="col"><span class="adm-sr">Acciones</span></th>
             </tr>
           </thead>
@@ -35,9 +36,15 @@
               <td><span class="adm-tag">{{ PROFILE_LABEL[a.ai_profile] || a.ai_profile || 'Sin perfil' }}</span></td>
               <td class="num adm-gold">{{ fmt(a.gold) }}</td>
               <td class="num">{{ a.territory_count }}</td>
+              <td class="num">{{ a.division_count }}</td>
               <td class="num">
+                <span class="bts-actions">
+                <a v-if="mapUrlFor(a.capital_h3)" :href="mapUrlFor(a.capital_h3)" target="_blank" rel="noopener"
+                  class="adm-icon-btn" :aria-label="`Ver la capital de ${a.display_name} en el mapa`"
+                  title="Ver su capital en el mapa (pestaña nueva)" v-html="iconSvg('locate', 16)"></a>
                 <button type="button" class="adm-icon-btn bts-del" @click="deleteBot(a)" :disabled="acting"
                   :aria-label="`Eliminar ${a.display_name}`" title="Eliminar bot" v-html="iconSvg('close', 16)"></button>
+                </span>
               </td>
             </tr>
           </tbody>
@@ -148,6 +155,7 @@ import { ref, computed, onMounted } from 'vue'
 import axios from 'axios'
 import { iconSvg } from '../../utils/icons.js'
 import SortTh from '../SortTh.vue'
+import { mapUrlFor } from '../mapLink.js'
 import { useTableSort } from '../useTableSort.js'
 
 const BOT_TYPES = [
@@ -308,6 +316,7 @@ onMounted(loadAll)
 
 <style scoped>
 .bts-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 22px; align-items: start; }
+.bts-actions { display: inline-flex; vertical-align: middle; gap: 6px; justify-content: flex-end; }
 .bts-name { display: inline-flex; align-items: center; gap: 10px; }
 .bts-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
 .bts-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 16px; }

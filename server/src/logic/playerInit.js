@@ -430,8 +430,11 @@ async function initializePlayer(player_id, { forceCultureId = null, randomBonus 
         });
 
         // ── 9. Create initial Señorío ────────────────────────────────────────
+        // Always, even when rivers or neighbours kept the realm under the señorío minimum:
+        // it is a starting grant, and without a division the fiefs pay no taxes, so a
+        // cramped start could never earn the gold to grow.
         let senorioName = null;
-        if (allHexes.length >= (senorioRankMeta?.min_fiefs_required ?? 30)) {
+        if (allHexes.length > 0) {
             const senorioRank = senorioRankMeta;
             if (senorioRank) {
                 // Gather terrain names from hexInfo for name generation

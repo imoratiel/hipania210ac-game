@@ -33,7 +33,8 @@ const { findContiguousFiefs } = require('../logic/contiguitySearch');
 const ArmyModel          = require('../models/ArmyModel');
 const WorkerModel        = require('../models/WorkerModel');
 const { getSpawnCoordinates, getNearbySpawnHex } = require('./BotService');
-const { initializePlayer } = require('../logic/playerInit');
+const { initializePlayer, bfsExpandTerritory } = require('../logic/playerInit');
+const DivisionModel      = require('../models/DivisionModel');
 const MapService             = require('./MapService');
 const infrastructure = require('../logic/infrastructure');
 const { CONFIG }     = require('../config.js');
@@ -41,6 +42,9 @@ const { CONFIG }     = require('../config.js');
 // Free fiefs (outside any division) a bot gathers before building a fortress for a new
 // division; the proclamation itself needs the señorío minimum (50) around that fortress.
 const PAGUS_FORTRESS_MIN_FREE = 35;
+
+// Spawn spots tried in search of one with room for a full starting realm
+const SPAWN_ROOM_TRIES = 8;
 
 // ── Constantes del perfil Dummy (no hace nada, solo ocupa territorio) ────────
 const DUMMY = {
@@ -149,9 +153,24 @@ class AIManagerService {
         let spawnHex     = targetH3;
         let playerTarget = null;
         if (!spawnHex) {
-            const coords = await getSpawnCoordinates();
-            spawnHex     = coords.h3_index;
-            playerTarget = coords.player_target;
+            // Prefer a spot with room for a full starting realm (señorío minimum); a spot
+            // boxed in by rivers or neighbours leaves the bot unable to ever grow
+            const rank   = await DivisionModel.GetSenorioRank(pool);
+            const needed = rank?.min_fiefs_required ?? 40;
+            let best = null;
+            for (let i = 0; i < SPAWN_ROOM_TRIES; i++) {
+                const coords = await getSpawnCoordinates();
+                if (!coords?.h3_index) continue;
+                const { bonusHexes } = await bfsExpandTerritory(pool, coords.h3_index, needed);
+                const room = bonusHexes.length + 1;
+                if (!best || room > best.room) best = { ...coords, room };
+                if (room >= needed) break;
+            }
+            spawnHex     = best?.h3_index ?? null;
+            playerTarget = best?.player_target ?? null;
+            if (best && best.room < needed) {
+                Logger.action(`[AI] Spawn sin espacio completo: el mejor sitio tras ${SPAWN_ROOM_TRIES} intentos da ${best.room}/${needed} feudos`);
+            }
         }
         if (!spawnHex) {
             return { success: false, message: 'No se encontró un hex disponible para el agente IA' };
@@ -879,11 +898,13 @@ class AIManagerService {
             return;
         }
 
-        await executeRecruitment(
+        // _botTry: a refused recruitment (army limit…) must not roll back the whole bot turn
+        const recruited = await this._botTry(client, playerId, turn, 'reclutar', () => executeRecruitment(
             client, playerId,
             { h3_index: recruitH3, unit_type_id: unitType.unit_type_id, quantity: EXPANSIONIST.RECRUIT_QUANTITY, army_name: 'Horda Expansionista' },
             { actorName: botName }
-        );
+        ));
+        if (!recruited) return;
 
         Logger.bot(playerId, `[TURN ${turn}] ⚔️ Reclutó ${EXPANSIONIST.RECRUIT_QUANTITY} tropas en ${recruitH3}`);
     }
@@ -1200,11 +1221,13 @@ class AIManagerService {
             return;
         }
 
-        await executeRecruitment(
+        // _botTry: a refused recruitment must not roll back the whole bot turn
+        const recruited = await this._botTry(client, playerId, turn, 'reclutar', () => executeRecruitment(
             client, playerId,
             { h3_index: recruitH3, unit_type_id: unitType.unit_type_id, quantity: toRecruit, army_name: 'Guardia Equilibrada' },
             { actorName: botName }
-        );
+        ));
+        if (!recruited) return;
 
         Logger.bot(playerId,
             `[TURN ${turn}] ⚖️ Reclutó ${toRecruit} tropas ` +
@@ -1585,21 +1608,18 @@ class AIManagerService {
         }
         if (!targetBuilding || currentGold - parseInt(targetBuilding.gold_cost) < 2_000) return;
 
-        try {
-            const isUpgrade = targetBuilding.id === fortress.id;
-            let started;
+        const isUpgrade = targetBuilding.id === fortress.id;
+        // _botTry (savepoint): a refused works never leaves half-applied writes in the bot turn
+        const started = await this._botTry(client, playerId, turn, 'fortaleza_capital', async () => {
             if (isUpgrade) {
                 // Base building → fortress: same upgrade action a player uses (needs a builder)
-                started = await this._botEnsureBuilder(client, playerId, botName, capitalH3, turn);
-                if (started) await executeBuildingUpgrade(client, playerId, { h3_index: capitalH3 }, { actorName: botName });
-            } else {
-                started = await this._botBuild(client, playerId, botName, capitalH3, targetBuilding.id, turn);
+                const ready = await this._botEnsureBuilder(client, playerId, botName, capitalH3, turn);
+                if (ready) await executeBuildingUpgrade(client, playerId, { h3_index: capitalH3 }, { actorName: botName });
+                return ready;
             }
-            if (started) Logger.bot(playerId, `[TURN ${turn}] Inició ${isUpgrade ? 'la fortaleza' : 'el edificio militar'} en la capital ${capitalH3}`);
-        } catch (err) {
-            if (!(err instanceof GameActionError)) throw err;
-            Logger.bot(playerId, `[TURN ${turn}] Obra militar rechazada: ${err.message}`);
-        }
+            return this._botBuild(client, playerId, botName, capitalH3, targetBuilding.id, turn);
+        });
+        if (started) Logger.bot(playerId, `[TURN ${turn}] Inició ${isUpgrade ? 'la fortaleza' : 'el edificio militar'} en la capital ${capitalH3}`);
     }
 
     /**

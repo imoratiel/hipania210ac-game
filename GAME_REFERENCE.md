@@ -19,7 +19,7 @@ Fuentes principales: `server/src/config/constants.js`, `server/src/logic/turn_en
 ## 2. Inicio de partida
 
 - **Oro inicial:** 1.000.000, o 2.000.000 si se elige un personaje aleatorio (`STARTING_GOLD`). Con `DEBUG_GOLD=true` (y fuera de producción) se multiplica por 100.
-- **Territorio inicial:** el reino crece desde la capital hasta el `min_fiefs_required` del rango 2 de su cultura (unos 50 feudos) y se proclama una comarca inicial (`playerInit.js`).
+- **Territorio inicial:** el reino crece desde la capital hasta el `min_fiefs_required` del rango 2 de su cultura (unos 50 feudos) y se proclama una comarca inicial (`playerInit.js`). La comarca inicial se crea siempre, aunque ríos o vecinos dejen el reino por debajo del mínimo: sin comarca los feudos no pagan impuestos y el reino no podría crecer.
 - **Ejército inicial y familia** según la cultura.
 - Primera colonización manual (exilio o reinicio): gratis, sin adyacencia, e incluye el anillo 2 alrededor de la capital.
 
@@ -352,7 +352,7 @@ Archivo: `services/AIManagerService.js`. Actúan cada 5 turnos, una acción por 
 
 **Los bots siguen exactamente las mismas reglas que el jugador.** Todas sus acciones pasan por las mismas funciones que usan las rutas HTTP (`services/gameActions.js` y `services/territoryActions.js`); no hay lógica de juego exclusiva de los bots.
 
-- **Nacen** con `initializePlayer`, igual que un jugador (territorio, comarca, ejército, guarnición, personajes y oro inicial). Solo eligen la casilla de la capital, cerca de un jugador (17–33 hexágonos, unos 40–80 km).
+- **Nacen** con `initializePlayer`, igual que un jugador (territorio, comarca, ejército, guarnición, personajes y oro inicial). Solo eligen la casilla de la capital, cerca de un jugador (17–33 hexágonos, unos 40–80 km). Prueban hasta 8 sitios y se quedan con el primero que tenga espacio para el reino inicial completo (o con el de más espacio).
 - **Tierra libre:** la colonizan pagando oro (`executeClaim`).
 - **Tierra ajena:** envían su mayor ejército libre con una orden de marcha normal (`executeMoveOrder`). El motor lo mueve turno a turno, gastando estamina, y cuando llega conquistan contra la milicia (`executeFiefConquest`, con el mismo enfriamiento que el jugador).
 - **Construir:** necesitan un constructor en el feudo. Lo contratan en la capital y lo envían andando (`buyWorker`, `executeWorkerDestination`).
