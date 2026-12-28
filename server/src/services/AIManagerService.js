@@ -22,11 +22,14 @@ const { generateAIName } = require('../utils/npcGenerator');
 const KingdomModel       = require('../models/KingdomModel');
 const recruitmentNetwork = require('../logic/recruitmentNetwork');
 const aiProxy            = require('./AIProxyService');
+const RelationService    = require('./RelationService');
+const newbieProtection   = require('../logic/newbieProtection');
 const { executeRecruitment, executeConstruction, executeBuildingUpgrade, buyWorker, GameActionError } = require('./gameActions');
 const {
     executeClaim, executeFiefConquest, executeMoveOrder,
     executeWorkerDestination, executeFarmUpgrade, executeProclaimDivision,
 } = require('./territoryActions');
+const { findContiguousFiefs } = require('../logic/contiguitySearch');
 const ArmyModel          = require('../models/ArmyModel');
 const WorkerModel        = require('../models/WorkerModel');
 const { getSpawnCoordinates, getNearbySpawnHex } = require('./BotService');
@@ -34,6 +37,10 @@ const { initializePlayer } = require('../logic/playerInit');
 const MapService             = require('./MapService');
 const infrastructure = require('../logic/infrastructure');
 const { CONFIG }     = require('../config.js');
+
+// Free fiefs (outside any division) a bot gathers before building a fortress for a new
+// division; the proclamation itself needs the señorío minimum (50) around that fortress.
+const PAGUS_FORTRESS_MIN_FREE = 35;
 
 // ── Constantes del perfil Dummy (no hace nada, solo ocupa territorio) ────────
 const DUMMY = {
@@ -262,6 +269,9 @@ class AIManagerService {
 
         for (const agent of agents) {
             try {
+                // Diplomacy first: answer peace proposals (same accept/reject path as players)
+                await RelationService.answerPeaceProposals(agent.player_id, turn);
+
                 if (aiAvailable) {
                     await this._processAIGuidedTurn(agent, turn);
                 } else {
@@ -334,11 +344,12 @@ class AIManagerService {
         }
 
         // ── Paso D: Fortaleza en capital (solo cuando tiene suficientes territorios) ──
-        if (!state.hasPagus && state.territories.length >= FARMER.PAGUS_MIN_TERRITORIES) {
+        if (state.hasPagus || state.territories.length >= FARMER.PAGUS_MIN_TERRITORIES) {
             const clientD = await pool.connect();
             try {
                 await clientD.query('BEGIN');
-                await this._botBuildFortaleza(clientD, playerId, botName, state, FARMER.GOLD_TO_BUILD_FORTRESS, turn);
+                if (state.hasPagus) await this._botBuildPagusFortress(clientD, playerId, botName, FARMER.GOLD_TO_BUILD_FORTRESS, turn);
+                else await this._botBuildFortaleza(clientD, playerId, botName, state, FARMER.GOLD_TO_BUILD_FORTRESS, turn);
                 await clientD.query('COMMIT');
             } catch (error) {
                 await clientD.query('ROLLBACK').catch(() => {});
@@ -459,7 +470,10 @@ class AIManagerService {
                 parseInt(t.food_output) > 0 && parseInt(t.farm_level || 0) < FARMER.FARM_MAX_LEVEL
             );
 
-            const hasPagus = territories.some(t => t.division_id != null);
+            // Owns a division of its own (a conquered fief may still sit in someone else's)
+            const hasPagus = (await client.query(
+                'SELECT 1 FROM political_divisions WHERE player_id = $1 LIMIT 1', [playerId]
+            )).rows.length > 0;
 
             return {
                 gold, capitalH3, territories, ownedSet, territoriesWithoutBuilding,
@@ -687,6 +701,8 @@ class AIManagerService {
             // C+: Fortaleza en capital — cuando tiene suficientes territorios O está al límite de ejércitos
             if (!state.hasPagus && (state.territories.length >= EXPANSIONIST.PAGUS_MIN_TERRITORIES || state.atArmyLimit)) {
                 await this._botBuildFortaleza(client, playerId, botName, state, EXPANSIONIST.GOLD_TO_BUILD_FORTRESS, turn);
+            } else if (state.hasPagus) {
+                await this._botBuildPagusFortress(client, playerId, botName, EXPANSIONIST.GOLD_TO_BUILD_FORTRESS, turn);
             }
             await client.query('COMMIT');
         } catch (error) {
@@ -761,7 +777,10 @@ class AIManagerService {
                 }
             }
 
-            const hasPagus = territories.some(t => t.division_id != null);
+            // Owns a division of its own (a conquered fief may still sit in someone else's)
+            const hasPagus = (await client.query(
+                'SELECT 1 FROM political_divisions WHERE player_id = $1 LIMIT 1', [playerId]
+            )).rows.length > 0;
 
             // Capacidad de ejércitos (para activar modo pagus cuando está al límite)
             const capacityResult = await client.query(`
@@ -945,6 +964,8 @@ class AIManagerService {
             // C: Fortaleza en capital cuando tiene suficientes territorios
             if (!state.hasPagus && state.territories.length >= BALANCED.PAGUS_MIN_TERRITORIES) {
                 await this._botBuildFortaleza(client, playerId, botName, state, BALANCED.GOLD_TO_BUILD_FORTRESS, turn);
+            } else if (state.hasPagus) {
+                await this._botBuildPagusFortress(client, playerId, botName, BALANCED.GOLD_TO_BUILD_FORTRESS, turn);
             }
             await this._balancedRecruitment(client, playerId, botName, state, turn);  // D: Recruit
             await client.query('COMMIT');
@@ -1041,7 +1062,10 @@ class AIManagerService {
                 }
             }
 
-            const hasPagus = territories.some(t => t.division_id != null);
+            // Owns a division of its own (a conquered fief may still sit in someone else's)
+            const hasPagus = (await client.query(
+                'SELECT 1 FROM political_divisions WHERE player_id = $1 LIMIT 1', [playerId]
+            )).rows.length > 0;
 
             return {
                 gold, capitalH3, territories, ownedSet,
@@ -1401,6 +1425,14 @@ class AIManagerService {
             return { action: 'claim', done: true };
         }
 
+        // Foreign land of a protected new player: the conquest would be refused, so do not
+        // even march there (same rule as players, checked again by executeFiefConquest)
+        const protection = await newbieProtection.checkAttack(client, playerId, owner);
+        if (!protection.ok) {
+            Logger.bot(playerId, `[TURN ${turn}] ${targetH3}: señor protegido, se descarta`);
+            return { action: null, done: false };
+        }
+
         // Foreign land: is one of our field armies already standing on it?
         const here = await client.query(`
             SELECT a.army_id
@@ -1567,6 +1599,95 @@ class AIManagerService {
         } catch (err) {
             if (!(err instanceof GameActionError)) throw err;
             Logger.bot(playerId, `[TURN ${turn}] Obra militar rechazada: ${err.message}`);
+        }
+    }
+
+    /**
+     * Once the first division is founded, fiefs that no division can take stay free (see
+     * joinAdjacentDivision). When enough of them form one block, builds the military chain
+     * (base building, then its fortress upgrade) in the middle of that block, so that
+     * _botFoundPagus can proclaim a new division there. Same actions a player uses.
+     */
+    async _botBuildPagusFortress(client, playerId, botName, goldThreshold, turn) {
+        const goldRow = await client.query('SELECT gold, culture_id FROM players WHERE player_id = $1', [playerId]);
+        const currentGold = parseInt(goldRow.rows[0]?.gold) || 0;
+        const cultureId = goldRow.rows[0]?.culture_id;
+        if (currentGold < goldThreshold || !cultureId) return;
+
+        const fortress = await KingdomModel.GetMilitaryLvl2Building(client, cultureId);
+        if (!fortress) return;
+
+        const freeRes = await client.query(`
+            SELECT m.h3_index
+            FROM h3_map m
+            LEFT JOIN territory_details td ON td.h3_index = m.h3_index
+            WHERE m.player_id = $1 AND td.division_id IS NULL
+        `, [playerId]);
+        const free = new Set(freeRes.rows.map(r => r.h3_index));
+        if (free.size < PAGUS_FORTRESS_MIN_FREE) return;
+        const freeList = [...free];
+
+        // Military buildings the bot already has (any state), to respect the distance rule
+        const milRes = await client.query(`
+            SELECT fb.h3_index, fb.building_id, fb.is_under_construction
+            FROM fief_buildings fb
+            JOIN buildings b ON b.id = fb.building_id
+            JOIN h3_map m ON m.h3_index = fb.h3_index
+            WHERE m.player_id = $1 AND b.type_id = 1
+        `, [playerId]);
+
+        // A military chain already in the free land: wait for it, or upgrade its base
+        const inFree = milRes.rows.filter(r => free.has(r.h3_index));
+        if (inFree.some(r => r.is_under_construction || r.building_id === fortress.id)) return;
+        let target = inFree.find(r => r.building_id === fortress.required_building_id)?.h3_index ?? null;
+        let isUpgrade = target !== null;
+
+        if (!target) {
+            // A builder already heading into the free land keeps its destination
+            const dest = await client.query(
+                'SELECT destination_h3 FROM workers WHERE player_id = $1 AND destination_h3 = ANY($2::text[]) LIMIT 1',
+                [playerId, freeList]
+            );
+            const builtHexes = new Set((await client.query(
+                'SELECT h3_index FROM fief_buildings WHERE h3_index = ANY($1::text[])', [freeList]
+            )).rows.map(r => r.h3_index));
+            const tooClose = (h) => milRes.rows.some(r => {
+                try { return h3.gridDistance(h, r.h3_index) <= 3; } catch { return false; }
+            });
+
+            const pending = dest.rows[0]?.destination_h3;
+            if (pending && !builtHexes.has(pending) && !tooClose(pending)) {
+                target = pending;
+            } else {
+                // Middle of the block: the free fief with most free fiefs around it
+                let bestScore = -1;
+                for (const h of freeList) {
+                    if (builtHexes.has(h) || tooClose(h)) continue;
+                    const score = h3.gridDisk(h, 3).filter(n => free.has(n)).length;
+                    if (score > bestScore) { bestScore = score; target = h; }
+                }
+                if (target && findContiguousFiefs(free, target, PAGUS_FORTRESS_MIN_FREE).length < PAGUS_FORTRESS_MIN_FREE) {
+                    target = null;                                   // free land too scattered
+                }
+            }
+            if (!target) return;
+        }
+
+        const building = isUpgrade
+            ? fortress
+            : (await client.query('SELECT id, gold_cost FROM buildings WHERE id = $1', [fortress.required_building_id])).rows[0];
+        if (!building || currentGold - parseInt(building.gold_cost) < 2_000) return;
+
+        const started = await this._botTry(client, playerId, turn, 'fortaleza_comarca', async () => {
+            if (isUpgrade) {
+                const ready = await this._botEnsureBuilder(client, playerId, botName, target, turn);
+                if (ready) await executeBuildingUpgrade(client, playerId, { h3_index: target }, { actorName: botName });
+                return ready;
+            }
+            return this._botBuild(client, playerId, botName, target, building.id, turn);
+        });
+        if (started) {
+            Logger.bot(playerId, `[TURN ${turn}] Inició ${isUpgrade ? 'la fortaleza' : 'el edificio militar'} para una nueva comarca en ${target} (${free.size} feudos libres)`);
         }
     }
 

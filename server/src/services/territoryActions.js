@@ -34,6 +34,7 @@ const { findContiguousFiefs, senorioMaxFiefs } = require('../logic/contiguitySea
 const { generateDivisionName }  = require('../logic/CulturalNameGenerator');
 const { getUniqueDivisionName } = require('../logic/NamingService');
 const { CONFIG }            = require('../config.js');
+const newbieProtection      = require('../logic/newbieProtection');
 const GAME_CONFIG           = require('../config/constants');
 const { Logger }            = require('../utils/logger');
 const { GameActionError, canPerformAction, applyCooldown, processConquestLoot } = require('./gameActions');
@@ -45,6 +46,51 @@ const CLAIM_COST_GOLD = 100;
 
 const fmt = (n) => Number(n || 0).toLocaleString('es-ES', { useGrouping: 'always' });
 const actor = (meta, playerId) => (meta?.actorName ? `[${meta.actorName}]` : `[Jugador ${playerId}]`);
+
+// ─── Division membership of newly gained fiefs ────────────────────────────────
+
+/**
+ * Puts newly gained fiefs in one of the player's divisions: one that already borders
+ * them and still has room under the señorío maximum (nearest capital first). With no
+ * such division they stay free, so they can later found a new division.
+ *
+ * @returns {Promise<number|null>} the division joined, or null
+ */
+async function joinAdjacentDivision(client, playerId, hexes) {
+    if (!hexes || hexes.length === 0) return null;
+    const own = new Set(hexes);
+    const neighbors = [...new Set(hexes.flatMap(h => h3.gridDisk(h, 1)))].filter(n => !own.has(n));
+
+    const res = await client.query(`
+        SELECT pd.id, pd.capital_h3,
+               (SELECT COUNT(*)::int
+                  FROM territory_details t2 JOIN h3_map m2 ON m2.h3_index = t2.h3_index
+                 WHERE t2.division_id = pd.id AND m2.player_id = $1) AS fief_count
+        FROM political_divisions pd
+        WHERE pd.player_id = $1
+          AND EXISTS (SELECT 1
+                        FROM territory_details td JOIN h3_map m ON m.h3_index = td.h3_index
+                       WHERE td.division_id = pd.id AND m.player_id = $1
+                         AND td.h3_index = ANY($2::text[]))
+    `, [playerId, neighbors]);
+    if (res.rows.length === 0) return null;
+
+    const rank = await DivisionModel.GetSenorioRank(client, await KingdomModel.GetPlayerCulture(client, playerId));
+    const maxLimit = rank ? senorioMaxFiefs(rank) : Infinity;
+
+    let best = null;
+    let bestDist = Infinity;
+    for (const div of res.rows) {
+        if (div.fief_count + hexes.length > maxLimit) continue;
+        let dist = Infinity;
+        try { dist = h3.gridDistance(hexes[0], div.capital_h3); } catch (_) { /* incompatible cells */ }
+        if (best === null || dist < bestDist) { best = div; bestDist = dist; }
+    }
+    if (!best) return null;
+
+    await DivisionModel.AssignFiefsToDivision(client, best.id, hexes);
+    return best.id;
+}
 
 // ─── Claim (colonize a free hex) ──────────────────────────────────────────────
 
@@ -105,20 +151,8 @@ async function executeClaim(client, playerId, { h3_index }, meta = {}) {
         }
     }
 
-    // New fiefs join the player's nearest division (so they pay taxes)
-    const allNewHexes = [h3_index, ...bonusHexes];
-    const divisions = await DivisionModel.GetPlayerDivisions(client, playerId);
-    if (divisions.length > 0) {
-        let bestDiv = divisions[0];
-        let bestDist = Infinity;
-        for (const div of divisions) {
-            try {
-                const dist = h3.gridDistance(h3_index, div.capital_h3);
-                if (dist < bestDist) { bestDist = dist; bestDiv = div; }
-            } catch (_) { /* incompatible cells */ }
-        }
-        await DivisionModel.AssignFiefsToDivision(client, bestDiv.id, allNewHexes);
-    }
+    // New fiefs join a bordering division with room (so they pay taxes); otherwise they stay free
+    await joinAdjacentDivision(client, playerId, [h3_index, ...bonusHexes]);
 
     Logger.action(`${actor(meta, playerId)} colonizó ${h3_index}${isFoundation ? ` (capital) + ${bonusHexes.length} adyacentes` : ''}`, playerId);
 
@@ -252,10 +286,14 @@ async function executeFiefConquest(client, playerId, { army_id, h3_index }, meta
 
     // Taking another lord's fief when not at war with them declares war and ends every treaty
     if (ownedByOther) {
+        const protection = await newbieProtection.checkAttack(client, playerId, hex.player_id);
+        if (!protection.ok) throw new GameActionError(protection.message);
+
         const RelationService = require('./RelationService.js');
         await RelationService.declareWarOnAttack(client, playerId, hex.player_id, {
             target: `el feudo ${hex.fief_name}`,
         });
+        await newbieProtection.waiveOnAttack(client, playerId, hex.player_id);
     }
 
     const troopsBefore = await client.query(
@@ -347,6 +385,17 @@ async function executeFiefConquest(client, playerId, { army_id, h3_index }, meta
         const td = await client.query('SELECT 1 FROM territory_details WHERE h3_index = $1', [h3_index]);
         if (td.rows.length === 0) await KingdomModel.InsertTerritoryDetails(client, h3_index);
         await client.query('UPDATE territory_details SET grace_turns = $1 WHERE h3_index = $2', [GRACE_TURNS_DEFAULT, h3_index]);
+        // A conquered fief leaves the loser's division and joins one of the conqueror's
+        // (if one borders it and has room). A division capital is handled below: its whole
+        // division changes hands.
+        const isDivisionCapital = previousOwner !== null && (await client.query(
+            'SELECT 1 FROM political_divisions WHERE player_id = $1 AND capital_h3 = $2',
+            [previousOwner, h3_index]
+        )).rows.length > 0;
+        if (!isDivisionCapital) {
+            await client.query('UPDATE territory_details SET division_id = NULL WHERE h3_index = $1', [h3_index]);
+            await joinAdjacentDivision(client, playerId, [h3_index]);
+        }
         await captureCharactersOnConquest(client, h3_index, army_id, playerId);
 
         const worldRow = await client.query('SELECT current_turn FROM world_state LIMIT 1');
@@ -631,6 +680,7 @@ module.exports = {
     executeWorkerDestination,
     executeFarmUpgrade,
     executeProclaimDivision,
+    joinAdjacentDivision,
     captureCharactersOnConquest,
     statusFor,
 };

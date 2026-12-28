@@ -97,6 +97,7 @@
       <span class="top-bar-item season-badge" :class="gameSeason.isCampaign ? 'season-campaign' : 'season-winter'" :title="seasonTooltip">
         {{ gameSeason.isCampaign ? 'Campaña' : 'Tregua' }}
       </span>
+      <span v-if="protectionDaysLeft > 0" class="top-bar-item protection-badge" :title="protectionTooltip">Protegido</span>
       <span v-if="isTurnProcessing" class="top-bar-item turn-processing-banner">Calculando turno…</span>
       <span v-else class="top-bar-item">
         Turno {{ currentTurn }}<template v-if="turnCountdownLabel">, siguiente en
@@ -1372,6 +1373,7 @@ import NotificationsPanel from './NotificationsPanel.vue';
 import PendingOrdersPanel from './PendingOrdersPanel.vue';
 import BattleSummaryModal from './BattleSummaryModal.vue';
 import ArmyDetailModal from './ArmyDetailModal.vue';
+import { formatGameSpan } from '../utils/gameTime.js';
 import EconomyPanel from './EconomyPanel.vue';
 import ArmyTransferPanel from './ArmyTransferPanel.vue';
 import ArmySupplyPanel   from './ArmySupplyPanel.vue';
@@ -1436,6 +1438,18 @@ const dayOfYear = computed(() => currentTurn.value % DAYS_PER_YEAR);
 // Season (campaign / winter) from the server calendar
 const gameSeason = ref({ isCampaign: false, nextTransitionMinutes: 0, nextSeason: 'Campaña' });
 // Campaign / truce follow real Spain time (12:00–00:00 / 00:00–12:00); the game date is a separate clock
+// New-player protection (from /auth/me): nobody can attack us until it ends
+const protectionDaysLeft = computed(() => {
+  const until = currentUser.value?.newbie_protection?.until_turn;
+  return until ? until - currentTurn.value : 0;
+});
+const protectionTooltip = computed(() => {
+  const p = currentUser.value?.newbie_protection;
+  if (!p) return '';
+  const divisions = p.max_divisions > 0 ? `reúnas ${p.max_divisions} comarcas o ` : '';
+  return `Eres un señor recién llegado: nadie puede atacarte durante ${formatGameSpan(protectionDaysLeft.value)} más, salvo que antes ${divisions}ataques a otro jugador. Atacar a un bot no cuenta.`;
+});
+
 const seasonTooltip = computed(() => {
   const mins = gameSeason.value.nextTransitionMinutes || 0;
   const left = mins >= 60 ? `${Math.floor(mins / 60)} h ${mins % 60} min` : `${mins} min`;
@@ -8320,6 +8334,7 @@ onBeforeUnmount(() => {
 .top-bar .season-badge { cursor: help; }
 .top-bar .season-campaign { color: var(--gold); }
 .top-bar .season-winter { color: #a9bfd6; }
+.top-bar .protection-badge { cursor: help; color: var(--verdigris-text); }
 
 /* Navigation buttons: icon only, the label stays as accessible name */
 .sidebar-nav {

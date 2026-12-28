@@ -27,6 +27,7 @@ const CharacterModel                    = require('../models/CharacterModel.js')
 const NotificationService               = require('./NotificationService.js');
 const GAME_CONFIG                       = require('../config/constants.js');
 const { applyCooldown } = require('./gameActions.js');
+const newbieProtection = require('../logic/newbieProtection');
 const { isCampaignSeason }               = require('../utils/gameCalendar.js');
 const RelationService                   = require('./RelationService.js');
 
@@ -109,6 +110,13 @@ class CombatService {
                 });
             }
 
+            // New players are protected
+            const protection = await newbieProtection.checkAttack(client, player_id, defender.player_id);
+            if (!protection.ok) {
+                await client.query('ROLLBACK');
+                return res.status(400).json({ success: false, message: protection.message });
+            }
+
             // 4. Obtener turno actual para las notificaciones
             const worldResult = await client.query(
                 'SELECT current_turn FROM world_state LIMIT 1'
@@ -119,6 +127,7 @@ class CombatService {
             await RelationService.declareWarOnAttack(client, player_id, defender.player_id, {
                 target: `al ejército ${defender.name}`, turn,
             });
+            await newbieProtection.waiveOnAttack(client, player_id, defender.player_id, turn);
 
             // Attacking while still recovering from a battle abandons the wounded
             await this._abandonWoundedInStack(client, attackStack.stack, player_id, turn);
@@ -233,6 +242,13 @@ class CombatService {
             const worldResult = await client.query('SELECT current_turn FROM world_state LIMIT 1');
             const turn = worldResult.rows[0]?.current_turn ?? 0;
 
+            // New players are protected
+            const protection = await newbieProtection.checkAttack(client, player_id, defender.player_id);
+            if (!protection.ok) {
+                await client.query('ROLLBACK');
+                return res.status(400).json({ success: false, message: protection.message });
+            }
+
             // Attacking while still recovering from a battle abandons the wounded (before the
             // pre-combat snapshot, so those men do not show up as battle casualties)
             await this._abandonWoundedInStack(client, attackStack.stack, player_id, turn);
@@ -255,6 +271,7 @@ class CombatService {
             await RelationService.declareWarOnAttack(client, player_id, defender.player_id, {
                 target: `al ejército ${defender.name}`, turn,
             });
+            await newbieProtection.waiveOnAttack(client, player_id, defender.player_id, turn);
 
             // 6. Resolver combate — defensor recibe +10% de PC
             const battle = await this.resolveCombat(

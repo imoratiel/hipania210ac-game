@@ -463,7 +463,9 @@ async function initializePlayer(player_id, { forceCultureId = null, randomBonus 
         const debugMult    = CONFIG.DEBUG.ENABLED ? CONFIG.DEBUG.GOLD_MULTIPLIER : 1;
         const startingGold = (randomBonus ? CONFIG.ECONOMY.STARTING_GOLD_RANDOM : CONFIG.ECONOMY.STARTING_GOLD) * debugMult;
         await client.query(
-            'UPDATE players SET is_initialized = TRUE, gold = $1 WHERE player_id = $2',
+            `UPDATE players SET is_initialized = TRUE, gold = $1,
+                    started_turn = (SELECT current_turn FROM world_state WHERE id = 1)
+             WHERE player_id = $2`,
             [startingGold, player_id]
         );
 

@@ -133,6 +133,7 @@ Archivo: `services/CombatService.js`.
   - Después del ataque, todos los supervivientes reciben el enfriamiento, y cada uno que estuviera en recuperación paga la penalización de abandonar heridos.
 - **Se ataca a un señor, no a un ejército:** el ejército que pulsas en el popup (o, desde el panel de tropas, el señor con más tropas en la casilla) solo indica a quién atacas. Combaten todos sus ejércitos de tierra de la casilla, guarniciones incluidas. Hace de defensor principal su ejército de campo con más tropas (`_getDefenseLead`); una guarnición solo si no tiene ejército de campo con tropas.
 - **Declaración de guerra:** atacar a otro señor con el que no hay guerra la declara (ver sección 11).
+- **Protección de recién llegados** (`logic/newbieProtection.js`): nadie, ni jugadores ni bots, puede atacar a un jugador nuevo (sus ejércitos, sus feudos ni sus personajes) hasta que pase lo primero de esto: `newbie_protection_years` años de juego desde que empezó (`players.started_turn`; 1 por defecto, 0 la desactiva), que reúna `newbie_protection_max_divisions` comarcas (2 por defecto, 0 = sin límite) o que él ataque a otro jugador humano (`players.protection_waived`; atacar a bots no cuenta). Los dos valores están en `game_config`, grupo `gameplay`. Los bots nunca tienen protección y no marchan contra feudos de señores protegidos. El jugador lo ve en la barra superior («Protegido»).
 - **Coaliciones:** los ejércitos del mismo jugador en el hexágono se suman. Se suman también terceros con alianza, mercenariado, clientela o devotio con uno de los bandos.
 
 ### Fórmula
@@ -189,6 +190,7 @@ Los feudos sin ejército se defienden con una milicia (`calcMilitiaPower`, ±15 
   - Para proclamar hace falta una fortaleza terminada en la capital (el edificio militar de nivel 2 de la cultura: Castellum, Ciudadela Púnica, Oppida o Castro) y entre 50 y 100 feudos contiguos libres (`min_fiefs_required` y `max_fiefs_limit` del rango 2; migración 113). Si el máximo falta, se usa el doble del mínimo.
   - La comarca fija su tasa de impuestos (1–15 %).
   - Los feudos fuera de una comarca no pagan impuestos.
+  - Un feudo nuevo (colonizado o conquistado) entra en una comarca tuya que ya lo toque y tenga sitio (menos del máximo); si hay varias, la de capital más cercana. Si ninguna tiene sitio, queda libre para fundar otra comarca (`joinAdjacentDivision`). Un feudo conquistado sale de la comarca del antiguo dueño, salvo la capital de una comarca, que se lleva la comarca entera.
 - **Rangos nobiliarios:** se recalculan el día 25 según el número de comarcas (0/3/6/9/14/20). Se sube como mucho un nivel al mes; la degradación es inmediata. Solo afectan a `army_limit` y `fleet_limit` (2/2/2/3/3/4).
 
 ---
@@ -321,9 +323,10 @@ Tratados en `sql/062`. Los pagos se hacen el día 10, de `from` a `to`.
 | Rehenes | 2 % | coalición en un solo sentido |
 | Tributo | 5–10 % de los impuestos | paga quien propone (invertido) |
 | Hospitium | — | ninguno |
-| Guerra | — | bloquea nuevos tratados. Se declara por propuesta o atacando |
+| Guerra | — | bloquea nuevos tratados. Se declara por propuesta o atacando. No se puede romper |
 
 - Romper un tratado cuesta −10 de reputación; la reputación no se usa para nada.
+- **La guerra solo termina con la paz.** Cualquiera de los dos bandos propone la paz desde la tarjeta de la guerra (relación `paz`, que solo existe como propuesta) y el otro la acepta o la rechaza en Propuestas. Al aceptarla (`RelationService._signPeace`) la guerra termina (`end_reason = 'peace'`), sin coste de reputación y sin tregua: se puede volver a atacar, con la penalización normal. Quien la propuso puede retirarla mientras no tenga respuesta.
 - Declarar la guerra por propuesta a un señor que ya está en guerra con un protegido tuyo da +10 de reputación al aceptarse. La reputación va de −100 a 100.
 - **Atacar es declarar la guerra.** Si no hay guerra activa entre los dos señores, atacar a un ejército (`attackSpecificArmy`, `manualAttack`), conquistar un feudo (`executeFiefConquest`) o intentar capturar un personaje (`AttemptCapture`) hace esto antes del combate (`RelationService.declareWarOnAttack`):
   - se terminan todos los tratados y propuestas entre ambos (`end_reason = 'war_declared'`);
@@ -354,7 +357,9 @@ Archivo: `services/AIManagerService.js`. Actúan cada 5 turnos, una acción por 
 - **Tierra ajena:** envían su mayor ejército libre con una orden de marcha normal (`executeMoveOrder`). El motor lo mueve turno a turno, gastando estamina, y cuando llega conquistan contra la milicia (`executeFiefConquest`, con el mismo enfriamiento que el jugador).
 - **Construir:** necesitan un constructor en el feudo. Lo contratan en la capital y lo envían andando (`buyWorker`, `executeWorkerDestination`).
 - **Granjas, fortaleza y comarcas:** `executeFarmUpgrade`, `executeBuildingUpgrade` y `executeProclaimDivision`. El rango lo decide el cálculo mensual, como a todos.
+- **Segunda comarca y siguientes:** cuando reúnen 35 feudos libres contiguos, levantan el edificio militar y luego la fortaleza en el centro de ese bloque (`_botBuildPagusFortress`), y proclaman la comarca al llegar a 50.
 - **Sus personajes** envejecen, tienen hijos y mueren como los de cualquier jugador.
+- **Paz:** al empezar su ciclo responden a las propuestas de paz que han recibido (`RelationService.answerPeaceProposals`), con las mismas funciones que el jugador. Aceptan salvo que sus tropas superen en más de 1,5 veces (`PEACE_BOT_REJECT_RATIO`) a las del señor que la propone. Nunca proponen la paz.
 - No atacan ejércitos enemigos. Como el jugador, pueden conquistar feudos de humanos sin estar en guerra previa; al hacerlo la declaran, igual que el jugador.
 
 ---

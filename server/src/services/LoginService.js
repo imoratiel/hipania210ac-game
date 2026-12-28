@@ -148,6 +148,7 @@ class LoginService {
             const display_name   = row?.display_name ?? req.user.display_name;
             const noble_title    = row?.noble_title ?? null;
             const avatar_version = row?.avatar_version ?? 0;
+            const protection     = await require('../logic/newbieProtection').getProtection(pool, req.user.player_id);
             res.json({
                 success: true,
                 user: {
@@ -161,6 +162,10 @@ class LoginService {
                     culture_name,
                     noble_title,
                     avatar_version,
+                    // New-player protection: null when not protected
+                    newbie_protection: protection.protected
+                        ? { until_turn: protection.until_turn, max_divisions: protection.max_divisions }
+                        : null,
                     impersonated_by:   req.user.impersonated_by,
                     impersonator_name: req.user.impersonator_name,
                 }
