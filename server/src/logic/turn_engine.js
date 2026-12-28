@@ -13,7 +13,7 @@ const { processWorkerMovements } = require('./workerMovement');
 const GAME_CONFIG = require('../config/constants');
 const { getPopulationCap } = require('../config/gameFunctions');
 const { Logger } = require('../utils/logger');
-const { calculateExpectedTurn, msUntilNextBoundary } = require('../utils/gameCalendar');
+const { msUntilNextBoundary } = require('../utils/gameCalendar');
 const cache = require('../services/CacheService');
 const ArmySimulationService = require('../services/ArmySimulationService');
 const NotificationService = require('../services/NotificationService');
@@ -1710,9 +1710,9 @@ async function processGameTurn(pool, config) {
     try {
         await client.query('BEGIN');
 
-        // Check if game is paused; also read epoch and current turn for clock-based calculation
+        // Check if game is paused and read the current turn
         const pauseCheck = await client.query(
-            'SELECT is_paused, current_turn, game_epoch_timestamp FROM world_state WHERE id = 1'
+            'SELECT is_paused, current_turn FROM world_state WHERE id = 1'
         );
         const worldRow = pauseCheck.rows[0];
         if (worldRow?.is_paused === true) {
@@ -1721,25 +1721,16 @@ async function processGameTurn(pool, config) {
             return { success: false, message: 'Game is paused', paused: true };
         }
 
-        // Clock-based turn: derive expected turn from wall clock and fixed epoch.
-        // Falls back to current_turn + 1 if epoch not yet set (pre-migration).
-        const intervalMs = Math.max(2, config.gameplay?.turn_duration_seconds || 60) * 1000;
-        const epochMs    = worldRow.game_epoch_timestamp
-            ? new Date(worldRow.game_epoch_timestamp).getTime()
-            : null;
-        const expectedTurn = epochMs
-            ? calculateExpectedTurn(epochMs, intervalMs)
-            : (worldRow.current_turn + 1);
+        // One turn at a time: downtime (crash, stuck turn, machine off) never advances the
+        // game. The wall clock only decides WHEN the next turn runs, not which turn it is.
+        const newTurnValue = worldRow.current_turn + 1;
 
-        // Guard: never go backwards (e.g. clock skew, DST edge)
-        const newTurnValue = Math.max(worldRow.current_turn + 1, expectedTurn);
+        // Bound a stuck turn: a statement or lock wait that hangs aborts the transaction,
+        // the turn is rolled back and retried at the next boundary.
+        await client.query("SET LOCAL statement_timeout = '120s'");
+        await client.query("SET LOCAL lock_timeout = '30s'");
 
-        const skipped = newTurnValue - worldRow.current_turn - 1;
-        if (skipped > 0) {
-            Logger.engine(`[ENGINE] Gap detected: skipping ${skipped} turn(s), advancing game_date by ${skipped + 1} day(s)`);
-        }
-
-        // Advance turn and date (date advances by the full gap so history stays coherent)
+        // Advance turn and date by one
         const newState = await client.query(`
             UPDATE world_state
             SET current_turn = $1,

@@ -205,7 +205,7 @@ Los feudos sin ejército se defienden con una milicia (`calcMilitiaPower`, ±15 
 
 ### Calendario (por fecha del juego)
 
-Cada evento se dispara cuando el turno **cruza** su fecha. Si un turno avanza varios días (por ejemplo, tras una caída del servidor), no se pierde ninguno: los eventos mensuales se ejecutan una vez y cada cosecha cruzada se ejecuta.
+Cada evento se dispara cuando el turno llega a su fecha. Cada turno avanza exactamente un día: si el servidor se cae, se apaga o un turno se atasca, el tiempo de juego se detiene y continúa donde estaba. Un turno que falla o tarda demasiado (una consulta de más de 120 s o una espera de bloqueo de más de 30 s) se deshace entero y se repite en el siguiente intervalo.
 
 
 | Cuándo | Qué |
