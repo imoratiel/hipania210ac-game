@@ -29,6 +29,7 @@ const GAME_CONFIG                       = require('../config/constants.js');
 const { applyCooldown, GameActionError } = require('./gameActions.js');
 const newbieProtection = require('../logic/newbieProtection');
 const { isCampaignSeason }               = require('../utils/gameCalendar.js');
+const { getArmySupply }                  = require('../logic/supplyLine.js');
 const RelationService                   = require('./RelationService.js');
 
 class CombatService {
@@ -508,11 +509,11 @@ class CombatService {
         // tasaOnB = % de bajas que A inflige sobre B
         // tasaOnA = % de bajas que B inflige sobre A
 
-        // Penalización de aislamiento: ejército sin conexión a territorio propio o libre → ATK y DEF al 50%
-        const armyAIsolated = await this._isArmyIsolated(client, h3Index, armyA.player_id);
-        const armyBIsolated = await this._isArmyIsolated(client, h3Index, armyB.player_id);
-        if (armyAIsolated) Logger.engine(`[COMBAT] Army ${armyAId} (${armyA.name}) aislado en ${h3Index} → penalización 50%`);
-        if (armyBIsolated) Logger.engine(`[COMBAT] Army ${armyBId} (${armyB.name}) aislado en ${h3Index} → penalización 50%`);
+        // Penalización por falta de suministro: ejército sin línea hasta su capital → ATK y DEF al 50%
+        const armyAIsolated = !(await getArmySupply(client, h3Index, armyA.player_id)).supplied;
+        const armyBIsolated = !(await getArmySupply(client, h3Index, armyB.player_id)).supplied;
+        if (armyAIsolated) Logger.engine(`[COMBAT] Army ${armyAId} (${armyA.name}) sin suministro en ${h3Index} → penalización 50%`);
+        if (armyBIsolated) Logger.engine(`[COMBAT] Army ${armyBId} (${armyB.name}) sin suministro en ${h3Index} → penalización 50%`);
 
         dbg('── Cálculo A→B ──────────────────────────────────────────────────');
         const tasaOnB = await this._calculateDamageRate(client, troopsA, troopsB, terrain, bIsDefender, armyA.player_id, armyAId, dbg, h3Index, armyAIsolated, armyBIsolated);
@@ -1457,22 +1458,6 @@ class CombatService {
         }
 
         return events.filter(Boolean);
-    }
-
-    /**
-     * Devuelve true si el ejército está aislado: ninguno de los hexágonos adyacentes
-     * (ni el propio) pertenece al jugador ni es territorio libre.
-     * Los ejércitos rebeldes (player_id NULL) nunca se consideran aislados.
-     */
-    async _isArmyIsolated(client, h3Index, playerId) {
-        if (!playerId) return false;
-        const vicinity = h3.gridDisk(h3Index, 1);
-        const res = await client.query(`
-            SELECT 1 FROM h3_map
-            WHERE h3_index = ANY($1) AND (player_id = $2 OR player_id IS NULL)
-            LIMIT 1
-        `, [vicinity, playerId]);
-        return res.rows.length === 0;
     }
 
     /** Elimina un ejército y su ruta de la base de datos. */

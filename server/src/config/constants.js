@@ -33,6 +33,9 @@ const GAME_CONFIG = {
         COMBAT_DAMAGE_SCALE:  0.10,     // Factor global de bajas (0.10 → 4–8% en combate igualado)
         COMBAT_DRAW_THRESHOLD: 0.02,    // Diferencia mínima de presión para no ser empate (2%)
         COMBAT_DEFENDER_BONUS: 1.15,    // Multiplicador de defensa para el ejército defensor (+15%)
+        SUPPLY_LINE_RANGE:     3,       // Pasos máximos desde el combate hasta la red de suministro (capital + feudos conectados)
+        SUPPLY_DEPOT_MIN_FOOD: 1000,    // Comida mínima en un feudo con cuartel/fortaleza para que abastezca
+        SUPPLY_CONQUER_COOLDOWN: 1,     // Turnos de espera tras conquistar con suministro (sin suministro: 3)
         // 😴 Cansancio post-batalla
         COMBAT_GREAT_BATTLE_RATIO:        1.5,  // ratio ≤ 1.5  → Gran Batalla (estamina hasta 20, perdiendo como mucho el 40%)
         COMBAT_MASSACRE_RATIO:           50,    // ratio ≥ 50   → Matanza (sin pérdida de stamina)

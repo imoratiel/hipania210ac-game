@@ -40,6 +40,7 @@ const { Logger }            = require('../utils/logger');
 const { GameActionError, canPerformAction, applyCooldown, processConquestLoot, inheritCooldowns } = require('./gameActions');
 const { validateName, NAME_RULES } = require('../utils/nameValidator');
 const { isCampaignSeason } = require('../utils/gameCalendar');
+const { getArmySupply }    = require('../logic/supplyLine');
 
 // Gold cost of colonizing a free hex (the first fief and the exile refoundation are free)
 const CLAIM_COST_GOLD = 100;
@@ -523,8 +524,12 @@ async function executeFiefConquest(client, playerId, { army_id, h3_index }, meta
         }
     }
 
-    // Cooldown after attacking another player's fief, whatever the outcome (if the army still exists)
-    if (ownedByOther && !armyDestroyed) await applyCooldown(client, army_id, 'conquer');
+    // Cooldown after attacking another player's fief, whatever the outcome (if the army still exists).
+    // A supplied army settles faster: it advances along its supply line.
+    if (ownedByOther && !armyDestroyed) {
+        const { supplied } = await getArmySupply(client, h3_index, playerId);
+        await applyCooldown(client, army_id, 'conquer', supplied ? GAME_CONFIG.MILITARY.SUPPLY_CONQUER_COOLDOWN : undefined);
+    }
 
     let loot = null;
     if (conquered && !armyDestroyed) {

@@ -17,6 +17,7 @@ const NotificationService = require('./NotificationService.js');
 const { validateName, NAME_RULES } = require('../utils/nameValidator');
 const { parseBounds, cellsInBounds } = require('../utils/bbox');
 const { getVisibleHexes, isHexVisible } = require('../logic/visibility');
+const { getArmySupply } = require('../logic/supplyLine.js');
 
 class ArmyService {
     async GetArmyDetails(req, res) {
@@ -33,10 +34,16 @@ class ArmyService {
                 armies = armies.filter(a => a.player_id === requestingPlayerId);
             }
 
+            // Supply line of the requester's armies on this hex (same for all of them)
+            const ownSupply = armies.some(a => a.player_id === requestingPlayerId)
+                ? await getArmySupply(pool, h3_index, requestingPlayerId)
+                : null;
+
             for (const army of armies) {
                 const isOwn = army.player_id === requestingPlayerId;
 
                 if (isOwn) {
+                    army.supply = ownSupply;
                     // Full intelligence for own army
                     const unitsResult = await ArmyModel.GetArmyUnits(army.army_id);
                     army.units = unitsResult.rows;

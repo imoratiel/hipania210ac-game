@@ -31,6 +31,7 @@ const {
     hasConquestRight, executeMergeArmies,
 } = require('./territoryActions');
 const { findContiguousFiefs } = require('../logic/contiguitySearch');
+const { getArmySupply }       = require('../logic/supplyLine');
 const ArmyModel          = require('../models/ArmyModel');
 const WorkerModel        = require('../models/WorkerModel');
 const { getSpawnCoordinates, getNearbySpawnHex } = require('./BotService');
@@ -1659,7 +1660,17 @@ class AIManagerService {
             FROM armies a JOIN troops t ON t.army_id = a.army_id
             WHERE a.player_id = $1 AND a.h3_index = $2 AND COALESCE(a.is_naval, FALSE) = FALSE
         `, [playerId, targetH3]);
-        const ownTroops = ownRes.rows[0]?.total ?? 0;
+        const rawTroops = ownRes.rows[0]?.total ?? 0;
+
+        // Supply line: an unsupplied side fights at half attack and defence. The bot weighs
+        // its strength by it, with the information a player sees (both sides' fiefs are on
+        // the map), counting an unsupplied army as half its size.
+        const enemyOwner = await client.query('SELECT player_id FROM armies WHERE army_id = $1', [enemyArmyId]);
+        const ownSupplied   = (await getArmySupply(client, targetH3, playerId)).supplied;
+        const enemySupplied = (await getArmySupply(client, targetH3, enemyOwner.rows[0]?.player_id ?? null)).supplied;
+        const supplyFactor  = (ownSupplied ? 1 : 0.5) / (enemySupplied ? 1 : 0.5);
+        const ownTroops     = Math.round(rawTroops * supplyFactor);
+        const supplyNote    = supplyFactor === 1 ? '' : ` [suministro: propio ${ownSupplied ? 'sí' : 'no'}, enemigo ${enemySupplied ? 'sí' : 'no'} → fuerza efectiva ${ownTroops}]`;
 
         const scout = await this._botTry(client, playerId, turn, 'reconocer',
             () => ScoutingService.executeColocatedScout(client, playerId, { army_id: armyId, target_army_id: enemyArmyId }));
@@ -1671,7 +1682,7 @@ class AIManagerService {
             : band === null || ownTroops >= band.min;
         if (!attack) {
             this._skipTarget(playerId, targetH3, turn);
-            Logger.bot(playerId, `[TURN ${turn}] 🛡️ ${targetH3}: ejército enemigo (${seen}) demasiado fuerte para ${ownTroops} hombres, se busca otro objetivo`);
+            Logger.bot(playerId, `[TURN ${turn}] 🛡️ ${targetH3}: ejército enemigo (${seen}) demasiado fuerte para ${rawTroops} hombres${supplyNote}, se busca otro objetivo`);
             return { action: null, done: false };
         }
 
@@ -1682,7 +1693,7 @@ class AIManagerService {
         const outcome = !r.battle ? 'none'
             : r.battle.isDraw ? 'draw'
             : r.battle.winner?.id === r.attacker.army_id ? 'victory' : 'defeat';
-        Logger.bot(playerId, `[TURN ${turn}] ⚔️ Ataca al ejército en ${targetH3} (${seen}, ${ownTroops} hombres): ${outcome}`);
+        Logger.bot(playerId, `[TURN ${turn}] ⚔️ Ataca al ejército en ${targetH3} (${seen}, ${rawTroops} hombres${supplyNote}): ${outcome}`);
         if (outcome === 'defeat') await this._botRetreatHome(client, playerId, botName, r.attacker.army_id, turn);
         return { action: 'attack', done: false, result: outcome };
     }

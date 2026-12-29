@@ -142,7 +142,7 @@ Archivo: `services/CombatService.js`.
   `ATK = Σ cantidad · ataque · (1 + mod. terreno de ataque) · peso de counter · max(0,1, moral/100) · max(0,1, estamina/100)`
   - ×1,05 con devotio.
   - ×(1 + 0,02 · floor(nivel/10)) por el mejor personaje.
-  - ×0,5 si el ejército está aislado (sin feudo propio o libre a radio 1).
+  - ×0,5 en ataque y defensa si el ejército no tiene suministro. Lo tiene si está a 3 casillas o menos, por tierra, de su red: la capital, los almacenes (feudos propios con cuartel o fortaleza terminados y al menos 1.000 de comida) y los feudos propios o aliados (alianza, mercenariado) unidos a ellos sin cortes, más los puentes. El mar y los ríos sin puente cortan el camino; los feudos enemigos no. Un enclave separado de la capital no abastece. Sin capital, basta con tener tierra propia o libre en la casilla o al lado. Los rebeldes nunca sufren esta penalización.
 - **Defensa media** del bando contrario: `avgDEF = Σ cantidad · defensa · (1 + mod. terreno de defensa) · edificio · moral · estamina / cantidad total`.
   - **Edificio:** fortificación de nivel 1, ×1,10 para infantería y ×1,25 para arqueros; fortaleza, ×1,20 / ×1,50. Ambos escalan con la conservación.
   - **Defensor:** ×1,15.
@@ -181,7 +181,7 @@ Los feudos sin ejército se defienden con una milicia (`calcMilitiaPower`, ±15 
 ## 8. Conquista y territorio
 
 - **Colonizar un feudo libre:** 100 de oro. Tiene que ser adyacente a territorio propio; no hay tope.
-- **Conquistar:** con un ejército en el feudo enemigo, contra su guarnición o su milicia. `executeFiefConquest` aplica un enfriamiento de 3 turnos solo al conquistar (o intentarlo) el feudo de otro jugador; la tierra sin dueño se puede tomar turno tras turno. El popup del ejército muestra los turnos que faltan.
+- **Conquistar:** con un ejército en el feudo enemigo, contra su guarnición o su milicia. `executeFiefConquest` aplica un enfriamiento solo al conquistar (o intentarlo) el feudo de otro jugador: 1 turno si el ejército tiene suministro en esa casilla tras el combate, 3 si no; la tierra sin dueño se puede tomar turno tras turno. El popup del ejército muestra los turnos que faltan.
 - **Adyacencia de la conquista:** el feudo de otro señor solo se puede conquistar si linda con uno propio o con tierra libre (los ríos no cuentan), para que un dominio se vaya tomando desde el borde. La tierra libre no tiene esta regla: un ejército puede tomarla aunque esté rodeada por otro señor.
 - **Periodo de gracia (`grace_turns`):** hoy solo impide reforzar en ese feudo; no protege de la conquista.
 - **Capital:**

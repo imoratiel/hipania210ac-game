@@ -223,13 +223,24 @@ const pages = [
       <ol>
         <li>Se calcula el <strong>Poder de Combate (PC)</strong> de cada ejército:<br>
           <code>PC = Σ (cantidad × ataque × terreno × contador × moral × estamina)</code></li>
-        <li>El defensor recibe un <strong>+10% de bonus defensivo</strong>.</li>
+        <li>El defensor recibe un <strong>+15% de bonus defensivo</strong>.</li>
+        <li>Un ejército <strong>sin suministro</strong> lucha con la mitad de ataque y de defensa.</li>
         <li>Se calcula el ratio R = PC_mayor / PC_menor:<br>
           Si R &lt; 1,1 hay <strong>empate</strong>: ambos pierden un 5–10% y nadie retrocede.<br>
           Si R ≥ 1,1 hay <strong>victoria</strong>: el ganador pierde un 0–10% y el perdedor un 5–20% y huye.</li>
         <li>El perdedor huye al hex adyacente más cercano sin enemigos. Si no hay salida, el ejército es destruido.</li>
         <li>El ganador saquea entre 25% y 75% de las provisiones del perdedor.</li>
       </ol>
+
+      <h3>Línea de suministro</h3>
+      <p>Tu ejército tiene suministro si está a <strong>3 casillas o menos</strong> de tu red: tu capital, tus cuarteles y fortalezas con al menos 1.000 de comida en el feudo, y los feudos unidos a ellos sin cortes, incluidos los de tus aliados y los puentes. Puedes adentrarte en tierra enemiga mientras no te alejes más de eso.</p>
+      <ul>
+        <li>El mar y los ríos sin puente cortan el camino.</li>
+        <li>Un feudo tuyo que el enemigo ha separado de tu capital y de tus cuarteles no abastece. Cortar las líneas del rival le debilita.</li>
+        <li>Con suministro, tras conquistar un feudo enemigo solo esperas 1 turno para volver a conquistar; sin suministro, 3.</li>
+        <li>Si no tienes capital, basta con tener tierra tuya o libre en la casilla o al lado.</li>
+      </ul>
+      <div class="help-tip">El popup del ejército avisa con «Sin suministro» antes de que ataques.</div>
 
       <h3>Ventajas entre unidades</h3>
       <p>Algunas unidades tienen ventaja contra otras. Elegir bien contra quién luchas puede multiplicar tu poder de combate efectivo. Revisa las estadísticas de cada unidad en el panel de reclutamiento.</p>

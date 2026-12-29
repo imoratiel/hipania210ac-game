@@ -303,6 +303,8 @@ function _ensureFadeAnimation() {
   }
 }
 
+const SUPPLY_HELP = 'Un ejército tiene suministro si está a 3 casillas o menos de tu capital, de un cuartel o fortaleza con comida o de los feudos unidos a ellos (también los de tus aliados). El mar y los ríos sin puente cortan el camino.';
+
 export function generateArmyPopup(armyData, config) {
   const {
     currentPlayerId,
@@ -363,6 +365,9 @@ export function generateArmyPopup(armyData, config) {
     popupContent += '</div>';
 
     if (isOwnArmy) {
+      if (army.supply && !army.supply.supplied) {
+        popupContent += `<p class="army-supply-warning" style="margin:6px 0 0;font-size:0.78rem;color:#e07a63;" title="${escapeHtml(SUPPLY_HELP)}">⚠️ Sin suministro: lucharía con la mitad de ataque y defensa</p>`;
+      }
       // ── TROOPS ──────────────────────────────────────────────────────────
       if ((army.units && army.units.length > 0) || army.commander) {
         popupContent += '<div class="army-troops-section">';
@@ -482,7 +487,7 @@ export function generateArmyPopup(armyData, config) {
       const recruitTitle = canRecruitHere
         ? 'Reclutar tropas para este ejército'
         : (isMoving ? 'No se puede reclutar mientras el ejército se mueve' : 'Solo se puede reclutar en un territorio propio');
-      popupContent += `<button id="army-recruit-${army.army_id}" class="army-action-icon${canRecruitHere ? '' : ' army-action-disabled'}" ${canRecruitHere ? '' : 'disabled'} title="${recruitTitle}" aria-label="${recruitTitle}">${iconSvg('troops')}</button>`;
+      const recruitButton = `<button id="army-recruit-${army.army_id}" class="army-action-icon${canRecruitHere ? '' : ' army-action-disabled'}" ${canRecruitHere ? '' : 'disabled'} title="${recruitTitle}" aria-label="${recruitTitle}">${iconSvg('troops')}</button>`;
 
       if (!isGarrison) {
         const canMove = !isRecovering && !hasForceRest;
@@ -501,7 +506,7 @@ export function generateArmyPopup(armyData, config) {
         const conquerBlocked = hasEnemiesInHex || onCooldown;
         const conquerClass = conquerBlocked ? 'army-action-icon army-action-disabled' : 'army-action-icon army-action-conquer';
         const conquerTitle = hasEnemiesInHex
-          ? 'Hay ejércitos enemigos en el hex — derrotalos primero'
+          ? 'Hay ejércitos enemigos en el territorio. Derrótalos primero'
           : (onCooldown ? `En recuperación: faltan ${cooldownTurns} turno${cooldownTurns !== 1 ? 's' : ''}` : 'Conquistar territorio');
         popupContent += `<button id="army-conquer-${army.army_id}" class="${conquerClass}" ${conquerBlocked ? 'disabled' : ''} title="${conquerTitle}" aria-label="${conquerTitle}">${iconSvg('attack')}</button>`;
         popupContent += `<button id="army-split-${army.army_id}" class="army-action-icon" title="Separar" aria-label="Separar">${iconSvg('split')}</button>`;
@@ -512,6 +517,7 @@ export function generateArmyPopup(armyData, config) {
       const mergeTitle = isGarrison ? (canMerge ? 'Transferir tropas con ejército co-ubicado' : 'No hay ejércitos en esta casilla') : 'Unir';
       popupContent += `<button id="army-merge-${army.army_id}" class="${mergeClass}" ${!canMerge ? 'disabled' : ''} title="${mergeTitle}" aria-label="${mergeTitle}">${iconSvg('merge')}</button>`;
 
+      popupContent += recruitButton;
       popupContent += `<button id="army-supply-${army.army_id}" class="army-action-icon" title="Abastecer" aria-label="Abastecer">${iconSvg('supply')}</button>`;
 
       // Botón comandante: si ya tiene → retirar; si no y hay personaje en hex → asignar
@@ -546,8 +552,12 @@ export function generateArmyPopup(armyData, config) {
 
       // Botón ATACAR
       const attackEnabled = attackingArmyId !== null;
+      const ownHere = attackEnabled ? armyData.armies.find(a => a.army_id === attackingArmyId) : null;
+      const ownUnsupplied = !!(ownHere?.supply && !ownHere.supply.supplied);
       const attackTitle = attackEnabled
-        ? `Atacar con tu ejército (mismo hexágono)`
+        ? (ownUnsupplied
+            ? 'Atacar con tu ejército. Sin suministro: lucharía con la mitad de ataque y defensa'
+            : 'Atacar con tu ejército (mismo hexágono)')
         : 'Necesitas un ejército propio en el mismo hexágono';
       const attackClass = attackEnabled
         ? 'army-action-icon army-action-conquer'
