@@ -98,7 +98,7 @@ class WorkerModel {
     async GetWorkersInBounds(h3CellsArray) {
         const result = await pool.query(
             `SELECT w.h3_index, w.player_id,
-                    p.username        AS player_name,
+                    COALESCE(p.display_name, p.username) AS player_name,
                     p.color           AS player_color,
                     wt.name           AS worker_type,
                     COUNT(w.id)::int  AS worker_count,
