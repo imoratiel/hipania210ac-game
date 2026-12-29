@@ -327,7 +327,7 @@ async function executeFiefConquest(client, playerId, { army_id, h3_index }, meta
     const ownedByOther = hex.player_id !== null;
     // Taking another lord's fief is war: not during the truce (free land can still be claimed)
     if (ownedByOther && !isCampaignSeason()) {
-        throw new GameActionError('Es tiempo de tregua: no puedes conquistar feudos de otros señores hasta las 12:00 (hora de España), cuando empieza la campaña.');
+        throw new GameActionError('Es tiempo de tregua: no puedes conquistar feudos de otros señores hasta las 08:00 (hora de España), cuando empieza la campaña.');
     }
     if (ownedByOther && !(await canPerformAction(client, army_id, 'conquer'))) {
         throw new GameActionError(

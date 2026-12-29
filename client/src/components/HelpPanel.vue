@@ -84,7 +84,7 @@ const pages = [
           <div><strong>Turnos de 10 minutos</strong><br>El juego avanza automáticamente. No es necesario estar conectado todo el tiempo.</div>
         </div>
         <div class="help-card">
-          <div><strong>Campaña y tregua</strong><br>Solo se puede combatir entre las 12:00 y las 00:00, hora de España. El resto del día es tregua, tiempo de construir.</div>
+          <div><strong>Campaña y tregua</strong><br>Solo se puede combatir entre las 08:00 y las 00:00, hora de España. El resto del día es tregua, tiempo de construir.</div>
         </div>
         <div class="help-card">
           <div><strong>Tu capital</strong><br>El primer territorio que colonices será tu capital. No puede ser conquistada directamente.</div>
@@ -217,7 +217,7 @@ const pages = [
       <h3>Cómo atacar</h3>
       <p>Mueve tu ejército al mismo hexágono que un ejército enemigo. Aparecerá el botón <em>Atacar</em> en el panel de tropas. El combate es <strong>manual</strong>: solo ocurre cuando tú pulsas atacar.</p>
 
-      <div class="help-tip">Solo puedes atacar durante la <strong>campaña</strong> (de 12:00 a 00:00, hora de España).</div>
+      <div class="help-tip">Solo puedes atacar durante la <strong>campaña</strong> (de 08:00 a 00:00, hora de España).</div>
 
       <h3>Resolución de batalla</h3>
       <ol>
@@ -295,7 +295,7 @@ const pages = [
         <li>Aparece un ejército rebelde ("Rebeldes") que intentará recuperar el territorio.</li>
         <li>Si derrota a los rebeldes, puede generar hasta 2 ejércitos por ciclo.</li>
       </ol>
-      <div class="help-tip">Las rebeliones <strong>no ocurren durante la tregua</strong> (de 00:00 a 12:00). Aprovéchala para asentar las conquistas recientes.</div>
+      <div class="help-tip">Las rebeliones <strong>no ocurren durante la tregua</strong> (de 00:00 a 08:00). Aprovéchala para asentar las conquistas recientes.</div>
 
       <h3>Territorios sin comarca</h3>
       <p>Los feudos que no pertenecen a ninguna comarca no pagan impuestos, pero su felicidad depende de la tasa del último edicto fiscal del reino.</p>
@@ -319,7 +319,7 @@ const pages = [
       <div class="season-blocks">
         <div class="season-block campaign">
           <div class="sb-header">Campaña</div>
-          <div class="sb-time">De 12:00 a 00:00, hora de España</div>
+          <div class="sb-time">De 08:00 a 00:00, hora de España</div>
           <ul>
             <li class="ok">Atacar ejércitos enemigos</li>
             <li class="ok">Conquistar territorios</li>
@@ -329,7 +329,7 @@ const pages = [
         </div>
         <div class="season-block winter">
           <div class="sb-header">Tregua</div>
-          <div class="sb-time">De 00:00 a 12:00, hora de España</div>
+          <div class="sb-time">De 00:00 a 08:00, hora de España</div>
           <ul>
             <li class="no">Sin combate</li>
             <li class="no">Sin conquistar feudos de otros señores</li>
@@ -343,8 +343,8 @@ const pages = [
       <h3>Cómo aprovecharlo</h3>
       <ul>
         <li>Usa la <strong>tregua</strong> para construir cuarteles, consolidar conquistas y asentar comarcas recién tomadas.</li>
-        <li>La resistencia sigue acumulándose durante la tregua, pero ninguna rebelión estalla hasta que empieza la campaña a las 12:00.</li>
-        <li>Mueve y deja descansar a tus ejércitos por la mañana para llegar a mediodía con la estamina llena.</li>
+        <li>La resistencia sigue acumulándose durante la tregua, pero ninguna rebelión estalla hasta que empieza la campaña a las 08:00.</li>
+        <li>Mueve y deja descansar a tus ejércitos de madrugada para llegar a las 08:00 con la estamina llena.</li>
       </ul>
     `
   }

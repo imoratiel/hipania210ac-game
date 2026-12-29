@@ -1437,7 +1437,7 @@ const dayOfYear = computed(() => currentTurn.value % DAYS_PER_YEAR);
 
 // Season (campaign / winter) from the server calendar
 const gameSeason = ref({ isCampaign: false, nextTransitionMinutes: 0, nextSeason: 'Campaña' });
-// Campaign / truce follow real Spain time (12:00–00:00 / 00:00–12:00); the game date is a separate clock
+// Campaign / truce follow real Spain time (08:00–00:00 / 00:00–08:00); the game date is a separate clock
 // New-player protection (from /auth/me): nobody can attack us until it ends
 const protectionDaysLeft = computed(() => {
   const until = currentUser.value?.newbie_protection?.until_turn;
@@ -1454,8 +1454,8 @@ const seasonTooltip = computed(() => {
   const mins = gameSeason.value.nextTransitionMinutes || 0;
   const left = mins >= 60 ? `${Math.floor(mins / 60)} h ${mins % 60} min` : `${mins} min`;
   return gameSeason.value.isCampaign
-    ? `Campaña (de 12:00 a 00:00, hora de España): se puede atacar y conquistar, y puede haber rebeliones. La tregua empieza en ${left}.`
-    : `Tregua (de 00:00 a 12:00, hora de España): no se puede atacar y no hay rebeliones. Se puede colonizar, construir, reclutar y mover ejércitos. La campaña empieza en ${left}.`;
+    ? `Campaña (de 08:00 a 00:00, hora de España): se puede atacar y conquistar, y puede haber rebeliones. La tregua empieza en ${left}.`
+    : `Tregua (de 00:00 a 08:00, hora de España): no se puede atacar y no hay rebeliones. Se puede colonizar, construir, reclutar y mover ejércitos. La campaña empieza en ${left}.`;
 });
 
 // Computed property for next harvest information

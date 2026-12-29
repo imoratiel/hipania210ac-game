@@ -82,7 +82,7 @@ class CombatService {
      */
     async executeAttack(client, playerId, { army_id }) {
         if (!isCampaignSeason()) {
-            throw new GameActionError('Es tiempo de tregua: los ejércitos no pueden atacar hasta las 12:00 (hora de España), cuando empieza la campaña.', 'FORBIDDEN');
+            throw new GameActionError('Es tiempo de tregua: los ejércitos no pueden atacar hasta las 08:00 (hora de España), cuando empieza la campaña.', 'FORBIDDEN');
         }
 
         // 1. Verificar que el ejército pertenece al jugador
@@ -172,11 +172,11 @@ class CombatService {
             return res.status(400).json({ success: false, message: 'No puedes atacar tu propio ejército' });
         }
 
-        // ── Seasonal lock: no attacks during the truce (00:00–12:00 Spain) ─────
+        // ── Seasonal lock: no attacks during the truce (00:00–08:00 Spain) ─────
         if (!isCampaignSeason()) {
             return res.status(403).json({
                 success: false,
-                message: 'Es tiempo de tregua: los ejércitos no pueden atacar hasta las 12:00 (hora de España), cuando empieza la campaña.'
+                message: 'Es tiempo de tregua: los ejércitos no pueden atacar hasta las 08:00 (hora de España), cuando empieza la campaña.'
             });
         }
 

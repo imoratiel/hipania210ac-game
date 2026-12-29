@@ -585,6 +585,7 @@ class AdminService {
     async GetDashboard(req, res) {
         try {
             const { isEngineActive, getEngineInfo } = require('../logic/turn_engine');
+            const { isCampaignSeason } = require('../utils/gameCalendar');
             const { CONFIG } = require('../config.js');
 
             const spainHour = parseInt(
@@ -639,9 +640,9 @@ class AdminService {
                     next_turn_ms:     nextTurnMs,
                 },
                 season: {
-                    is_campaign: spainHour >= 12,
+                    is_campaign: isCampaignSeason(),
                     spain_hour:  spainHour,
-                    label:       spainHour >= 12 ? 'Campaña' : 'Tregua',
+                    label:       isCampaignSeason() ? 'Campaña' : 'Tregua',
                 },
             });
         } catch (error) {
