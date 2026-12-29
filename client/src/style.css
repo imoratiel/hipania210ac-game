@@ -869,6 +869,12 @@ button {
   font-weight: 600;
 }
 
+/* Explicit dark ink: the name otherwise inherits a light popup colour and is unreadable
+   on the pale header (enemy armies in particular). */
+.leaflet-popup-content .army-owner {
+  color: #3b2a1c !important;
+}
+
 /* Location Info Box */
 .army-info-box {
   background: rgba(93, 78, 55, 0.08);
