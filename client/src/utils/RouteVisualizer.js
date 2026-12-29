@@ -12,7 +12,7 @@
  *   RouteVisualizer.clear();                              // para limpiar todo
  *
  * Visualización en dos segmentos:
- *   - Naranja sólido  → casillas del TURNO ACTUAL (primeras MAX_CELLS_PER_TURN)
+ *   - Naranja sólido  → casillas del TURNO ACTUAL (velocidad del ejército, 4 si no se conoce)
  *   - Gris discontinuo → casillas de TURNOS FUTUROS (resto de la ruta)
  */
 
@@ -21,7 +21,18 @@ import 'leaflet-polylinedecorator';
 import { cellToLatLng, gridPathCells } from 'h3-js';
 
 // Máximo de casillas que recorre un ejército por turno (debe coincidir con backend)
-const MAX_CELLS_PER_TURN = 4;
+// (fallback cuando no se conoce la velocidad real: personajes, respuesta inmediata)
+const DEFAULT_CELLS_PER_TURN = 4;
+
+// Marca numerada donde termina cada jornada (turno) de marcha
+const dayMarkerIcon = (day, isLast) => L.divIcon({
+  className: 'route-day-marker',
+  html: `<span style="display:flex;align-items:center;justify-content:center;width:16px;height:16px;border-radius:50%;` +
+        `background:${isLast ? '#000' : '#f4ead7'};color:${isLast ? '#f4ead7' : '#000'};border:1.5px solid #000;` +
+        `font:700 9px/1 sans-serif;">${day}</span>`,
+  iconSize: [16, 16],
+  iconAnchor: [8, 8]
+});
 
 // Segmento del turno actual: negro fino
 const ROUTE_STYLE_CURRENT = {
@@ -69,6 +80,12 @@ class RouteVisualizer {
      * @type {Map<number|string, L.PolylineDecorator|null>}
      */
     this._armyArrows = new Map();
+
+    /**
+     * armyId → L.Marker[] (marcas de fin de jornada)
+     * @type {Map<number|string, L.Marker[]>}
+     */
+    this._armyDayMarkers = new Map();
   }
 
   /**
@@ -101,15 +118,17 @@ class RouteVisualizer {
   /**
    * Dibuja (o actualiza) la ruta de un ejército en el mapa.
    * Divide la ruta en dos segmentos visuales:
-   *   - Segmento actual (primeras MAX_CELLS_PER_TURN casillas): naranja
+   *   - Segmento actual (casillas de este turno): naranja
    *   - Segmento futuro (resto): gris tenue
    * Si ya existía una ruta para ese ejército, se elimina antes de dibujar la nueva.
    *
    * @param {number|string} armyId   - ID del ejército
    * @param {string[]}      h3Path   - Array de índices H3 que forman la ruta (sin la posición actual)
    * @param {string}        currentH3 - Índice H3 de la posición actual del ejército
+   * @param {number|null}   [cellsPerTurn] - Casillas que avanza por turno (unidad más lenta).
+   *                                         Si se conoce, se marca dónde acaba cada jornada.
    */
-  drawPath(armyId, h3Path, currentH3) {
+  drawPath(armyId, h3Path, currentH3, cellsPerTurn = null) {
     if (!this._routeLayer) {
       console.warn('[RouteVisualizer] No inicializado — llama a init(map) primero');
       return;
@@ -122,17 +141,19 @@ class RouteVisualizer {
       return;
     }
 
-    // ── Segmento ACTUAL: posición actual + primeras MAX_CELLS_PER_TURN casillas ──
-    const currentSegmentHexes = [currentH3, ...h3Path.slice(0, MAX_CELLS_PER_TURN)];
+    const perTurn = Number(cellsPerTurn) > 0 ? Number(cellsPerTurn) : DEFAULT_CELLS_PER_TURN;
+
+    // ── Segmento ACTUAL: posición actual + casillas de este turno ──
+    const currentSegmentHexes = [currentH3, ...h3Path.slice(0, perTurn)];
     const currentCoords = currentSegmentHexes.map(hex => cellToLatLng(hex));
     const currentPolyline = L.polyline(currentCoords, ROUTE_STYLE_CURRENT);
     this._routeLayer.addLayer(currentPolyline);
 
-    // ── Segmento FUTURO: desde la casilla MAX_CELLS_PER_TURN en adelante ────────
+    // ── Segmento FUTURO: desde el final de este turno en adelante ────────
     let futurePolyline = null;
-    if (h3Path.length > MAX_CELLS_PER_TURN) {
+    if (h3Path.length > perTurn) {
       // El segmento futuro arranca donde termina el actual para que haya continuidad visual
-      const futureSegmentHexes = h3Path.slice(MAX_CELLS_PER_TURN - 1);
+      const futureSegmentHexes = h3Path.slice(perTurn - 1);
       const futureCoords = futureSegmentHexes.map(hex => cellToLatLng(hex));
       futurePolyline = L.polyline(futureCoords, ROUTE_STYLE_FUTURE);
       this._routeLayer.addLayer(futurePolyline);
@@ -160,9 +181,29 @@ class RouteVisualizer {
     }).addTo(this._map);
     this._armyArrows.set(armyId, arrowDecorator);
 
+    // ── Marcas de fin de jornada (solo con la velocidad real del ejército) ────
+    if (Number(cellsPerTurn) > 0) {
+      const markers = [];
+      const days = Math.ceil(h3Path.length / perTurn);
+      for (let day = 1; day <= days; day++) {
+        const idx = Math.min(day * perTurn, h3Path.length) - 1;
+        const isLast = day === days;
+        const marker = L.marker(cellToLatLng(h3Path[idx]), {
+          icon: dayMarkerIcon(day, isLast),
+          pane: 'routePane',
+          interactive: false,
+          keyboard: false,
+          title: isLast ? `Llegada en la jornada ${day}` : `Fin de la jornada ${day}`
+        });
+        this._routeLayer.addLayer(marker);
+        markers.push(marker);
+      }
+      this._armyDayMarkers.set(armyId, markers);
+    }
+
     console.log(
       `[RouteVisualizer] Ejército ${armyId}: ${currentSegmentHexes.length - 1} casillas este turno` +
-      (futurePolyline ? `, ${h3Path.length - MAX_CELLS_PER_TURN} casillas en turnos futuros` : '')
+      (futurePolyline ? `, ${h3Path.length - perTurn} casillas en turnos futuros` : '')
     );
   }
 
@@ -177,6 +218,11 @@ class RouteVisualizer {
       if (existing.future)  this._routeLayer.removeLayer(existing.future);
       this._armyPolylines.delete(armyId);
     }
+    const markers = this._armyDayMarkers.get(armyId);
+    if (markers && this._routeLayer) {
+      for (const m of markers) this._routeLayer.removeLayer(m);
+    }
+    this._armyDayMarkers.delete(armyId);
     const arrow = this._armyArrows.get(armyId);
     if (arrow && this._map) {
       this._map.removeLayer(arrow);
@@ -254,6 +300,7 @@ class RouteVisualizer {
       this._routeLayer.clearLayers();
     }
     this._armyPolylines.clear();
+    this._armyDayMarkers.clear();
     if (this._map) {
       this._armyArrows.forEach(arrow => this._map.removeLayer(arrow));
     }

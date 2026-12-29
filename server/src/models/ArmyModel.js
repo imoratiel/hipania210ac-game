@@ -408,7 +408,16 @@ class ArmyModel {
     }
     async GetMyRoutes(player_id) {
         const result = await db.query(
-            `SELECT a.army_id, a.name, a.h3_index, a.destination, ar.path
+            `SELECT a.army_id, a.name, a.h3_index, a.destination, ar.path,
+                    -- Cells advanced per turn, as executeArmyTurn computes it: slowest ship or unit
+                    CASE WHEN a.is_naval
+                         THEN (SELECT MIN(st.speed) FROM fleet_ships fs
+                               JOIN ship_types st ON st.id = fs.ship_type_id
+                               WHERE fs.army_id = a.army_id)
+                         ELSE (SELECT MIN(ut.speed) FROM troops t
+                               JOIN unit_types ut ON ut.unit_type_id = t.unit_type_id
+                               WHERE t.army_id = a.army_id)
+                    END::int AS cells_per_turn
              FROM armies a
              JOIN army_routes ar ON ar.army_id = a.army_id
              WHERE a.player_id = $1`,

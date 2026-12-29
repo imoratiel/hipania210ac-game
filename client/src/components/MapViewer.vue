@@ -3387,7 +3387,7 @@ const fetchAndDrawRoutes = async () => {
     // Rutas de ejércitos
     for (const route of routeData.routes) {
       if (route.path && route.path.length > 0) {
-        RouteVisualizer.drawPath(route.army_id, route.path, route.h3_index);
+        RouteVisualizer.drawPath(route.army_id, route.path, route.h3_index, route.cells_per_turn);
       }
     }
 
