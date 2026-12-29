@@ -449,7 +449,7 @@ export function generateArmyPopup(armyData, config) {
       // Conquest cooldown: only blocks conquering fiefs owned by another player
       const cooldownTurns = Number(army.conquer_cooldown_turns) || 0;
       const cooldownText = cooldownTurns > 0
-        ? `Tus tropas están asentándose en el terreno, necesitan ${cooldownTurns} turno${cooldownTurns !== 1 ? 's' : ''} más`
+        ? `Tus tropas están recuperándose de la batalla, necesitan ${cooldownTurns} turno${cooldownTurns !== 1 ? 's' : ''} más`
         : '';
       if (cooldownTurns > 0 && !isGarrison) popupContent += `<p class="status-text">${cooldownText}</p>`;
       popupContent += '</div>';
@@ -475,6 +475,14 @@ export function generateArmyPopup(armyData, config) {
       // ── ACTIONS (own army only) ──────────────────────────────────────────
       popupContent += '<div class="army-actions-compact">';
       popupContent += `<button id="army-details-${army.army_id}" class="army-action-icon" title="Ver detalles" aria-label="Ver detalles">${iconSvg('details')}</button>`;
+
+      // Recruit into this army: only standing on an own fief (the detail window explains
+      // the remaining rules: capital or military building, fief not under occupation)
+      const canRecruitHere = hexOwnerId !== null && hexOwnerId === currentPlayerId && !isMoving;
+      const recruitTitle = canRecruitHere
+        ? 'Reclutar tropas para este ejército'
+        : (isMoving ? 'No se puede reclutar mientras el ejército se mueve' : 'Solo se puede reclutar en un territorio propio');
+      popupContent += `<button id="army-recruit-${army.army_id}" class="army-action-icon${canRecruitHere ? '' : ' army-action-disabled'}" ${canRecruitHere ? '' : 'disabled'} title="${recruitTitle}" aria-label="${recruitTitle}">${iconSvg('troops')}</button>`;
 
       if (!isGarrison) {
         const canMove = !isRecovering && !hasForceRest;

@@ -541,6 +541,7 @@ class ArmyModel {
         const result = await db.query(
             `SELECT
                 a.army_id, a.name, a.is_garrison,
+                (SELECT COALESCE(SUM(t.quantity), 0)::int FROM troops t WHERE t.army_id = a.army_id) AS total_troops,
                 CASE WHEN c.id IS NOT NULL THEN json_build_object(
                     'id',              c.id,
                     'name',            c.name,

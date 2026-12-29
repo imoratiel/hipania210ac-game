@@ -884,6 +884,7 @@
               :armyLimit="armyLimit"
               :recruitablePool="recruitablePool"
               :playerCultureId="currentUser?.culture_id ?? null"
+              :fieldArmies="recruitmentFieldArmies"
               @bulkRecruit="handleRecruitmentEmit"
               @back="activeKingdomTab = 'fiefs'"
             />
@@ -1132,8 +1133,9 @@
     <ArmyDetailModal
       :show="armyDetailVisible"
       :army="armyDetailArmy"
+      :autoReinforce="armyDetailAutoReinforce"
       :playerCultureId="currentUser?.culture_id ?? null"
-      @close="armyDetailVisible = false"
+      @close="armyDetailVisible = false; armyDetailAutoReinforce = false"
       @dismissed="handleArmyDismissed"
       @open-character-profile="openProfileFromArmyDetail"
     />
@@ -5925,6 +5927,7 @@ const handleArmyCommander = async (army, h3_index) => {
  */
 const armyDetailVisible = ref(false);
 const armyDetailArmy    = ref(null);
+const armyDetailAutoReinforce = ref(false);
 const openProfileFromArmyDetail = (id) => {
   armyDetailVisible.value = false;
   window.__openCharacterProfile(id);
@@ -5935,6 +5938,15 @@ const attachArmyDetailsButton = (army) => {
   const detailsBtn = document.getElementById(`army-details-${army.army_id}`);
   if (detailsBtn) detailsBtn.addEventListener('click', () => {
     map.closePopup();
+    armyDetailAutoReinforce.value = false;
+    armyDetailArmy.value = army;
+    armyDetailVisible.value = true;
+  });
+  // "Reclutar" opens the same window with the reinforce section already expanded
+  const recruitBtn = document.getElementById(`army-recruit-${army.army_id}`);
+  if (recruitBtn && !recruitBtn.disabled) recruitBtn.addEventListener('click', () => {
+    map.closePopup();
+    armyDetailAutoReinforce.value = true;
     armyDetailArmy.value = army;
     armyDetailVisible.value = true;
   });
@@ -7046,14 +7058,23 @@ const handleNotificationsReadTab = async (type) => {
 /**
  * Switch to military tab for a specific fief
  */
+// Own field armies standing on the recruitment fief (targets for "Reforzar ejército")
+const recruitmentFieldArmies = ref([]);
+const loadRecruitmentFieldArmies = async (h3_index) => {
+  const data = await mapApi.getArmiesAtHex(h3_index).catch(() => null);
+  recruitmentFieldArmies.value = (data?.armies ?? []).filter(a => !a.is_garrison);
+};
+
 const openRecruitmentForFief = async (fief) => {
   activeKingdomTab.value = 'military';
   selectedRecruitmentFief.value = fief;
   recruitablePool.value = null;
+  recruitmentFieldArmies.value = [];
 
   const [, poolData] = await Promise.all([
     unitTypes.value.length === 0 ? fetchUnitTypes() : Promise.resolve(),
     mapApi.getRecruitablePool(fief.h3_index).catch(() => null),
+    loadRecruitmentFieldArmies(fief.h3_index),
   ]);
   if (poolData?.success) recruitablePool.value = poolData.recruitable;
 };
@@ -7061,9 +7082,23 @@ const openRecruitmentForFief = async (fief) => {
 /**
  * Handle recruitment event from MilitaryPanel
  */
-const handleRecruitmentEmit = async ({ fief, army_name, units, mode = 'field' }) => {
+const handleRecruitmentEmit = async ({ fief, army_name, units, mode = 'field', army_id = null }) => {
   try {
     isRecruiting.value = true;
+    if (mode === 'reinforce') {
+      const result = await mapApi.reinforceArmy(army_id, units);
+      if (!result.success) { showToast(result.message, 'error'); return; }
+      const target = recruitmentFieldArmies.value.find(a => a.army_id === army_id);
+      const totalTroops = units.reduce((s, u) => s + u.quantity, 0);
+      showToast(`${target?.name ?? 'El ejército'} recibe ${totalTroops} soldados en ${fief.name}`, 'success');
+      await fetchPlayerData();
+      await updateFiefsUI();
+      activeKingdomTab.value = 'fiefs';
+      selectedRecruitmentFief.value = null;
+      recruitablePool.value = null;
+      recruitmentFieldArmies.value = [];
+      return;
+    }
     const response = await mapApi.bulkRecruit({
       h3_index: fief.h3_index,
       army_name,
