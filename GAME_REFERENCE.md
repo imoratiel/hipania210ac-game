@@ -101,6 +101,7 @@ Multiplicador de estamina por clase: CAVALRY_1 ×0,5, CAVALRY_2 ×0,7, ELITE ×1
 - **Límite de ejércitos:** `noble_ranks.army_limit` (3/4/5/7/9/11 según el rango; migración 122). Las guarniciones y las flotas no cuentan.
 - El servidor **no comprueba la cultura** de la unidad (ver revisión).
 - Se descuenta la población de la red al reclutar, también en los bots.
+- **Reclutar en un ejército que ya existe** (reforzar, o reclutar con el mismo nombre en el mismo feudo): los reclutas se suman a la tropa de esa unidad, con experiencia, moral y estamina en media ponderada. Hay una sola fila por ejército y unidad (índice único, migración 123).
 
 ---
 

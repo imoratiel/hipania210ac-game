@@ -285,11 +285,24 @@ class ArmyModel {
         );
         return result.rows[0] || null;
     }
+    /**
+     * Adds fresh recruits to an army. One row per (army, unit type): if the army already
+     * has that unit, the recruits join it and experience, morale and stamina become the
+     * weighted average (unique index troops_army_unit_uidx, migration 123).
+     */
     async AddTroops(client, army_id, unit_type_id, quantity) {
         await client.query(
             `INSERT INTO troops (army_id, unit_type_id, quantity, experience, morale, stamina, force_rest)
              SELECT $1, $2, $3, COALESCE(ut.initial_experience, 0), 50.00, 100.00, false
-             FROM unit_types ut WHERE ut.unit_type_id = $2`,
+             FROM unit_types ut WHERE ut.unit_type_id = $2
+             ON CONFLICT (army_id, unit_type_id) DO UPDATE SET
+                 quantity   = troops.quantity + EXCLUDED.quantity,
+                 experience = ROUND((troops.experience * troops.quantity + EXCLUDED.experience * EXCLUDED.quantity)
+                                    / NULLIF(troops.quantity + EXCLUDED.quantity, 0), 2),
+                 morale     = ROUND((troops.morale * troops.quantity + EXCLUDED.morale * EXCLUDED.quantity)
+                                    / NULLIF(troops.quantity + EXCLUDED.quantity, 0), 2),
+                 stamina    = ROUND((troops.stamina * troops.quantity + EXCLUDED.stamina * EXCLUDED.quantity)
+                                    / NULLIF(troops.quantity + EXCLUDED.quantity, 0), 2)`,
             [army_id, unit_type_id, quantity]
         );
     }
@@ -642,28 +655,9 @@ class ArmyModel {
         }
     }
 
-    /**
-     * Adds troops to an existing army, merging with existing rows of the same unit type.
-     * If no row exists for that unit_type_id, inserts a fresh one (initial_experience from unit_types, morale=50).
-     */
+    /** Adds troops to an existing army (same as AddTroops: joins the row of that unit type). */
     async ReinforceTroops(client, army_id, unit_type_id, quantity) {
-        const existing = await client.query(
-            'SELECT troop_id FROM troops WHERE army_id = $1 AND unit_type_id = $2',
-            [army_id, unit_type_id]
-        );
-        if (existing.rows.length > 0) {
-            await client.query(
-                'UPDATE troops SET quantity = quantity + $1 WHERE army_id = $2 AND unit_type_id = $3',
-                [quantity, army_id, unit_type_id]
-            );
-        } else {
-            await client.query(
-                `INSERT INTO troops (army_id, unit_type_id, quantity, experience, morale, stamina, force_rest)
-                 SELECT $1, $2, $3, COALESCE(ut.initial_experience, 0), 50.00, 100.00, false
-                 FROM unit_types ut WHERE ut.unit_type_id = $2`,
-                [army_id, unit_type_id, quantity]
-            );
-        }
+        await this.AddTroops(client, army_id, unit_type_id, quantity);
     }
 }
 
