@@ -5,7 +5,7 @@
  */
 const { isProfane } = require('./profanityFilter');
 
-const NAME_RE = /^[\p{L}\p{N}][\p{L}\p{N} '.\-]*$/u;
+const NAME_RE = /^[\p{L}\p{N}][\p{L}\p{N} '.\-_]*$/u;
 
 /**
  * @param {*} value - the raw value from the request
@@ -19,7 +19,7 @@ function validateName(value, { min, max, label }) {
         return `${label} debe tener entre ${min} y ${max} caracteres.`;
     }
     if (!NAME_RE.test(name)) {
-        return `${label} solo puede contener letras, números, espacios, guiones, apóstrofos y puntos.`;
+        return `${label} solo puede contener letras, números, espacios, guiones, guiones bajos, apóstrofos y puntos, y debe empezar por una letra o un número.`;
     }
     if (isProfane(name)) return 'Ese nombre no está permitido.';
     return null;
@@ -29,6 +29,7 @@ const NAME_RULES = {
     army:     { min: 3, max: 25, label: 'El nombre del ejército' },
     division: { min: 3, max: 50, label: 'El nombre de la comarca' },
     person:   { min: 2, max: 40, label: 'El nombre' },
+    lineage:  { min: 3, max: 30, label: 'El nombre del linaje' },
 };
 
 module.exports = { validateName, NAME_RULES };
