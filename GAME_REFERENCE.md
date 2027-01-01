@@ -197,7 +197,8 @@ Los feudos sin ejército se defienden con una milicia (`calcMilitiaPower`, ±15 
   - Para proclamar hace falta una fortaleza terminada en la capital (el edificio militar de nivel 2 de la cultura: Castellum, Ciudadela Púnica, Oppida o Castro) y entre 50 y 100 feudos contiguos libres (`min_fiefs_required` y `max_fiefs_limit` del rango 2; migración 113). Si el máximo falta, se usa el doble del mínimo.
   - La comarca fija su tasa de impuestos (1–15 %).
   - Los feudos fuera de una comarca no pagan impuestos.
-  - Un feudo nuevo (colonizado o conquistado) entra en una comarca tuya que ya lo toque y tenga sitio (menos del máximo); si hay varias, la de capital más cercana. Si ninguna tiene sitio, queda libre para fundar otra comarca (`joinAdjacentDivision`). Un feudo conquistado sale de la comarca del antiguo dueño, salvo la capital de una comarca, que se lleva la comarca entera.
+  - Un feudo colonizado, o uno conquistado que no tenía comarca, entra en una comarca tuya que ya lo toque y tenga sitio (menos del máximo); si hay varias, la de capital más cercana. Si ninguna tiene sitio, queda libre para fundar otra comarca (`joinAdjacentDivision`).
+  - Las comarcas no cambian con las conquistas. Un feudo conquistado sale de la comarca del antiguo dueño pero la recuerda (`origin_division_id`) y no entra en las del conquistador. Cuando el señor de esa comarca lo recupera, vuelve a ella. La capital de una comarca es la excepción: se lleva la comarca entera.
 - **Rangos nobiliarios:** se recalculan el día 25 según el número de comarcas (0/3/6/9/14/20). Se sube como mucho un nivel al mes; la degradación es inmediata. Solo afectan a `army_limit` (3/4/5/7/9/11) y `fleet_limit` (2/2/2/3/3/4).
 
 ---

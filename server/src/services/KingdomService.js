@@ -1,7 +1,7 @@
 const { Logger, logGameEvent } = require('../utils/logger');
 const { publicError, isPublic, publicMessage } = require('../utils/publicError');
 const { initializePlayer } = require('../logic/playerInit.js');
-const { isProfane } = require('../utils/profanityFilter.js');
+const { validateName, NAME_RULES } = require('../utils/nameValidator');
 const KingdomModel = require('../models/KingdomModel.js');
 const { CONFIG } = require('../config.js');
 const GAME_CONFIG = require('../config/constants.js');
@@ -533,14 +533,10 @@ class KingdomService {
         const gender         = req.query?.gender === 'F' ? 'F' : 'M';
 
         // Validate linaje
-        if (!linaje || linaje.length < 3 || linaje.length > 30) {
-            return res.status(400).json({ success: false, message: 'El nombre del linaje debe tener entre 3 y 30 caracteres.' });
-        }
-        if (!/^[\p{L}\s\-']+$/u.test(linaje)) {
-            return res.status(400).json({ success: false, message: 'El linaje solo puede contener letras, espacios y guiones.' });
-        }
-        if (isProfane(linaje)) {
-            return res.status(400).json({ success: false, message: 'Ese nombre no está permitido.' });
+        // Letters, digits, spaces and - _ ' . (shared rule for player-chosen names; also checks profanity)
+        const linajeError = validateName(linaje, NAME_RULES.lineage);
+        if (linajeError) {
+            return res.status(400).json({ success: false, message: linajeError });
         }
 
         Logger.action(`[Init] player=${player_id} culture_id=${forceCultureId} random_bonus=${randomBonus} linaje=${linaje} gender=${gender}`, player_id);

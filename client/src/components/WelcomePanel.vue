@@ -178,12 +178,13 @@ function validateLinaje() {
     linajeError.value = '';
     return false;
   }
-  if (val.length < 3) {
-    linajeError.value = 'Necesita al menos 3 letras.';
+  if (val.length < 3 || val.length > 30) {
+    linajeError.value = 'Debe tener entre 3 y 30 caracteres.';
     return false;
   }
-  if (!/^[\p{L}\s\-']+$/u.test(val)) {
-    linajeError.value = 'Usa solo letras, espacios, guiones o apóstrofos.';
+  // Same rule as the server (server/src/utils/nameValidator.js)
+  if (!/^[\p{L}\p{N}][\p{L}\p{N} '.\-_]*$/u.test(val)) {
+    linajeError.value = 'Usa letras, números, espacios y - _ \' . (empezando por letra o número).';
     return false;
   }
   linajeError.value = '';

@@ -458,16 +458,47 @@ async function executeFiefConquest(client, playerId, { army_id, h3_index }, meta
         const td = await client.query('SELECT 1 FROM territory_details WHERE h3_index = $1', [h3_index]);
         if (td.rows.length === 0) await KingdomModel.InsertTerritoryDetails(client, h3_index);
         await client.query('UPDATE territory_details SET grace_turns = $1 WHERE h3_index = $2', [GRACE_TURNS_DEFAULT, h3_index]);
-        // A conquered fief leaves the loser's division and joins one of the conqueror's
-        // (if one borders it and has room). A division capital is handled below: its whole
-        // division changes hands.
+        // Comarcas do not change with conquests. A conquered fief leaves the loser's comarca but
+        // remembers it (origin_division_id); when the lord of that comarca retakes it, it returns.
+        // A fief that had no comarca may join a bordering one of the conqueror's.
+        // A division capital is handled below: its whole division changes hands.
         const isDivisionCapital = previousOwner !== null && (await client.query(
             'SELECT 1 FROM political_divisions WHERE player_id = $1 AND capital_h3 = $2',
             [previousOwner, h3_index]
         )).rows.length > 0;
         if (!isDivisionCapital) {
-            await client.query('UPDATE territory_details SET division_id = NULL WHERE h3_index = $1', [h3_index]);
-            await joinAdjacentDivision(client, playerId, [h3_index]);
+            const { rows: [fiefDiv] } = await client.query(`
+                SELECT td.division_id, td.origin_division_id,
+                       cur.player_id  AS division_owner,
+                       orig.player_id AS origin_owner
+                FROM territory_details td
+                LEFT JOIN political_divisions cur  ON cur.id  = td.division_id
+                LEFT JOIN political_divisions orig ON orig.id = td.origin_division_id
+                WHERE td.h3_index = $1
+            `, [h3_index]);
+            // The comarca it belongs to "by right": the one it remembers, else its current one
+            // when that is the loser's
+            const originId = fiefDiv?.origin_division_id
+                ?? (fiefDiv?.division_id && fiefDiv.division_owner !== playerId ? fiefDiv.division_id : null);
+            const originOwner = fiefDiv?.origin_division_id ? fiefDiv.origin_owner : fiefDiv?.division_owner;
+
+            if (fiefDiv?.division_id && fiefDiv.division_owner === playerId) {
+                // Already in one of the conqueror's comarcas: nothing changes
+            } else if (originId && originOwner === playerId) {
+                // Taking back our own land: it returns to its comarca
+                await client.query(
+                    'UPDATE territory_details SET division_id = $1, origin_division_id = NULL WHERE h3_index = $2',
+                    [originId, h3_index]
+                );
+            } else if (originId) {
+                await client.query(
+                    'UPDATE territory_details SET division_id = NULL, origin_division_id = $1 WHERE h3_index = $2',
+                    [originId, h3_index]
+                );
+            } else {
+                await client.query('UPDATE territory_details SET division_id = NULL WHERE h3_index = $1', [h3_index]);
+                await joinAdjacentDivision(client, playerId, [h3_index]);
+            }
         }
         await captureCharactersOnConquest(client, h3_index, army_id, playerId);
 
