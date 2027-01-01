@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.28.0](https://github.com/imoratiel/hipania210ac-game/compare/v0.27.0...v0.28.0) (2027-01-01)
+
+
+### Nuevas funcionalidades
+
+* **conquest:** las comarcas no cambian con las conquistas ([54afafe](https://github.com/imoratiel/hipania210ac-game/commit/54afafe3d7f313717af8b7093b7ee587208d02a1))
+* **names:** el linaje admite números y - _ ' . ([bd48681](https://github.com/imoratiel/hipania210ac-game/commit/bd486815d76f46da528badaec5a4ea3578527e6f))
+
 ## [0.27.0](https://github.com/imoratiel/hipania210ac-game/compare/v0.26.0...v0.27.0) (2027-01-01)
 
 
