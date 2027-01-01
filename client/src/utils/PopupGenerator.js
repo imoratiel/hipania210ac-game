@@ -4,6 +4,7 @@
  */
 import { cellToLatLng } from 'h3-js';
 import { iconSvg } from './icons.js';
+import { getRealmColor } from './mapStyles.js';
 
 
 /** Escapes text that comes from players or the server before it goes into popup HTML */
@@ -103,7 +104,7 @@ export function generateCellPopupContent(cell, config) {
   // ── Facts ──
   html += '<dl class="cip-facts">';
   if (cell.player_name) {
-    const swatch = `<span class="cip-swatch" style="background:${escapeHtml(cell.player_color || '#9b8f7d')}"></span>`;
+    const swatch = `<span class="cip-swatch" style="background:${escapeHtml(getRealmColor(cell.player_id, playerId, cell.player_color))}"></span>`;
     const owner = cell.owner_main_character_id
       ? `<button type="button" id="char-owner-btn-${h3_index}" data-char-id="${escapeHtml(cell.owner_main_character_id)}" class="cip-link">${swatch}${escapeHtml(cell.player_name)}</button>`
       : `<span class="cip-owner">${swatch}${escapeHtml(cell.player_name)}</span>`;
@@ -355,7 +356,7 @@ export function generateArmyPopup(armyData, config) {
     // HEADER
     popupContent += `<div class="army-header ${armyClass}">`;
     popupContent += `<h3 class="army-title">${isOwnArmy ? '🛡️ ' : '⚔️ '}${escapeHtml(army.name || 'Ejército sin nombre')}</h3>`;
-    popupContent += `<p class="army-owner" style="border-bottom:2px solid ${escapeHtml(army.player_color ?? '#e07a63')}">👤 ${escapeHtml(army.player_name ?? 'Rebeldes')}</p>`;
+    popupContent += `<p class="army-owner" style="border-bottom:2px solid ${escapeHtml(army.player_id ? getRealmColor(army.player_id, currentPlayerId, army.player_color) : '#e07a63')}">👤 ${escapeHtml(army.player_name ?? 'Rebeldes')}</p>`;
     popupContent += `</div>`;
 
     // LOCATION

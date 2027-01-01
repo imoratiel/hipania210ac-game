@@ -20,6 +20,7 @@ const NotificationService = require('../services/NotificationService');
 const CharacterService = require('../services/CharacterService');
 const { calculateHappiness } = require('../services/FiefService');
 const h3 = require('h3-js');
+const { refreshRealmColors } = require('./realmColors');
 
 /** Formats an H3 index as "lat, lng (h3_index)" for player-facing notifications */
 function fmtHex(h3_index) {
@@ -2054,6 +2055,10 @@ async function processGameTurn(pool, config) {
             const AIManagerService = require('../services/AIManagerService');
             await AIManagerService.processAITurn(newTurn);
         }
+
+        // Realm colours on the map: repaint only realms that now share a colour with a neighbour
+        await refreshRealmColors(pool);
+
         Logger.engine(`[TURN ${newTurn}] Completed successfully - Next turn in ${config.gameplay?.turn_duration_seconds || 60}s`);
 
         return { success: true, turn: newTurn, date: newDate, dayOfYear: crossedDays[crossedDays.length - 1]?.doy ?? null };

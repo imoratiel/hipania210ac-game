@@ -1355,7 +1355,7 @@ import { cellToBoundary, cellToLatLng, cellsToMultiPolygon, gridDistance, gridPa
 import 'leaflet/dist/leaflet.css';
 
 // Import map utilities
-import { getHexagonStyles, getTerritoryOutlineStyle } from '@/utils/mapStyles.js';
+import { getHexagonStyles, getTerritoryOutlineStyle, setFriendlyRealms } from '@/utils/mapStyles.js';
 import { iconSvg } from '@/utils/icons.js';
 const uiIcon = iconSvg;
 import { generateCellPopupContent, generateArmyPopup, generateWorkerPopup, escapeHtml, popupAction, installPopupActions } from '@/utils/PopupGenerator.js';
@@ -2621,6 +2621,28 @@ const clearHexagons = () => {
   }
 };
 
+// Treaties that paint another realm in the friendly (blue) family on the map
+const FRIENDLY_RELATIONS = new Set(['alianza', 'clientela', 'hospitium', 'mercenariado']);
+const FRIENDLY_REFRESH_MS = 60_000;
+let _friendlyLoadedAt = 0;
+
+/** Loads the viewer's active friendly treaties (at most once a minute) for the map colours. */
+const refreshFriendlyRealms = async () => {
+  if (Date.now() - _friendlyLoadedAt < FRIENDLY_REFRESH_MS) return;
+  try {
+    const data = await mapApi.getMyRelations();
+    if (!data?.success) return;
+    const me = Number(playerId.value);
+    const ids = data.relations
+      .filter(r => r.status === 'active' && FRIENDLY_RELATIONS.has(r.type_code))
+      .map(r => (Number(r.from_player_id) === me ? r.to_player_id : r.from_player_id));
+    setFriendlyRealms(ids);
+    _friendlyLoadedAt = Date.now();
+  } catch (err) {
+    console.warn('[Map] No se pudieron cargar los tratados para colorear el mapa:', err);
+  }
+};
+
 /**
  * Fetch hexagon data from backend API based on current map bounds and resolution
  */
@@ -2640,7 +2662,7 @@ const fetchHexagonData = async () => {
     };
 
     console.log(`Fetching hexagons at resolution ${currentResolution.value}...`);
-    const hexagons = await mapApi.getMapRegion(params);
+    const [hexagons] = await Promise.all([mapApi.getMapRegion(params), refreshFriendlyRealms()]);
 
     hexagonCount.value = hexagons.length;
     renderHexagons(hexagons);
@@ -4421,8 +4443,10 @@ const renderHexagons = (hexagons) => {
 const renderTerritoryOutlines = (hexagons) => {
   const cellsByOwner = new Map();
   const noDivisionByOwner = new Map();
+  const baseColorByOwner = new Map();
   for (const hex of hexagons) {
     if (!hex.player_id) continue;
+    if (hex.player_color) baseColorByOwner.set(hex.player_id, hex.player_color);
     if (!cellsByOwner.has(hex.player_id)) cellsByOwner.set(hex.player_id, []);
     cellsByOwner.get(hex.player_id).push(hex.h3_index);
     if (hex.no_division) {
@@ -4444,7 +4468,7 @@ const renderTerritoryOutlines = (hexagons) => {
   }
   for (const [ownerId, cells] of cellsByOwner) {
     try {
-      const { color, under } = getTerritoryOutlineStyle(ownerId, playerId.value);
+      const { color, under } = getTerritoryOutlineStyle(ownerId, playerId.value, baseColorByOwner.get(ownerId));
       // [polygon][loop][[lat, lng]] — Leaflet accepts it directly as a multipolygon
       const shape = cellsToMultiPolygon(cells, false);
       const common = { pane: 'borderPane', fill: false, interactive: false, lineJoin: 'round', lineCap: 'round' };

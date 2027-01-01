@@ -140,6 +140,8 @@ app.listen(PORT, async () => {
   // The turn itself was rolled back, so clear the flag before the engine starts.
   await pool.query('UPDATE world_state SET is_processing = FALSE WHERE id = 1')
     .catch(err => console.error('No se pudo limpiar is_processing:', err.message));
+  // Realm colours: fix any clash left by older colour rules before the first turn
+  await require('./src/logic/realmColors').refreshRealmColors(pool);
 
   if (shouldAutoStart) {
     startTimeEngine(pool, CONFIG);

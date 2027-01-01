@@ -3,41 +3,54 @@
  * Funciones y constantes para los estilos visuales del mapa
  */
 
-// "Tabula aenea": own territory in verdigris, rivals in antique red/earth pigments.
+// Realm colours depend on who is looking:
+//   · own realm → always green
+//   · friendly realms (alianza, protección, hospitium, mercenariado) → blue family
+//   · everyone else → its base colour (players.color), which the server picks from a
+//     palette with no greens or blues so that neighbours differ (server/src/logic/realmColors.js)
 // Fills stay light so the terrain underneath remains readable; the outer outline of each
 // realm is drawn separately (renderTerritoryOutlines in MapViewer).
-const OWN_FILL    = '#4f8f7f'; // cardenillo
-const OWN_OUTLINE = '#7cc0ac'; // cardenillo claro (legible sobre el terreno)
+const OWN_FILL    = '#2e9d48'; // verde
+const OWN_OUTLINE = '#8be08f'; // verde claro (legible sobre el terreno)
 const OUTLINE_UNDER = '#2a211a'; // umbra: trazo inferior que separa el contorno del terreno
 const INNER_GRID  = '#2a211a'; // líneas tenues entre hexágonos de un mismo dominio
 
-// Pigmentos para rivales (se asignan por player_id); todos legibles con el trazo inferior oscuro
-const ENEMY_PALETTE = [
-  '#d0533e', // Minio
-  '#c2414f', // Carmín
-  '#b5603a', // Almagre claro
-  '#a8324a', // Rubia
-  '#9b5a8a', // Púrpura de Tiro
-  '#c9773a', // Ocre rojo
-  '#8c2f23', // Almagre oscuro
-];
+// Friendly realms: shades of blue, so two friends side by side still differ
+const FRIEND_PALETTE = ['#1e63c8', '#3fa0e6', '#5b5fd6', '#1d8fb0'];
+
+// Fallback when a realm has no usable base colour (old rows, default grey)
+const FALLBACK_PALETTE = ['#c62828', '#ef6c00', '#f9a825', '#6a1b9a', '#d81b60', '#8d6e63'];
+
+const hashIdx = (playerId, n) => Math.abs(playerId * 2654435761 >>> 0) % n;
+
+/** Players friendly to the viewer; set by MapViewer from /api/relations/my. */
+let friendlyRealms = new Set();
+
+/** @param {Iterable<number>} playerIds */
+export function setFriendlyRealms(playerIds) {
+  friendlyRealms = new Set([...playerIds].map(Number));
+}
 
 /**
- * Asigna un color de la paleta enemiga de forma determinista según player_id.
- * El mismo player_id siempre recibe el mismo color en cualquier sesión.
+ * Colour of a realm as seen by the current player.
+ * @param {number}      ownerId
+ * @param {number}      currentPlayerId
+ * @param {string|null} baseColor - players.color of the owner
  */
-function getEnemyColor(playerId) {
-  const idx = Math.abs(playerId * 2654435761 >>> 0) % ENEMY_PALETTE.length;
-  return ENEMY_PALETTE[idx];
+export function getRealmColor(ownerId, currentPlayerId, baseColor = null) {
+  if (ownerId === currentPlayerId) return OWN_FILL;
+  if (friendlyRealms.has(Number(ownerId))) return FRIEND_PALETTE[hashIdx(ownerId, FRIEND_PALETTE.length)];
+  if (baseColor && /^#[0-9a-f]{6}$/i.test(baseColor) && baseColor.toLowerCase() !== '#cccccc') return baseColor;
+  return FALLBACK_PALETTE[hashIdx(ownerId, FALLBACK_PALETTE.length)];
 }
 
 /**
  * Colour of a realm's outer outline.
  * @returns {{ color: string, under: string }}
  */
-export function getTerritoryOutlineStyle(ownerId, currentPlayerId) {
+export function getTerritoryOutlineStyle(ownerId, currentPlayerId, baseColor = null) {
   return {
-    color: ownerId === currentPlayerId ? OWN_OUTLINE : getEnemyColor(ownerId),
+    color: ownerId === currentPlayerId ? OWN_OUTLINE : getRealmColor(ownerId, currentPlayerId, baseColor),
     under: OUTLINE_UNDER,
   };
 }
@@ -62,7 +75,7 @@ export function getHexagonFillStyle(hex, config) {
     fillColor = OWN_FILL;
     fillOpacity = 0.6;
   } else if (hex.player_id) {
-    fillColor = getEnemyColor(hex.player_id);
+    fillColor = getRealmColor(hex.player_id, playerId, hex.player_color);
     fillOpacity = 0.6;
   } else if (!showTerrainLayer) {
     fillOpacity = 0.7;
