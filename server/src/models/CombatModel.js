@@ -1,5 +1,9 @@
 const pool = require('../../db.js');
 
+// Per-process caches of static balance tables (unit_terrain_modifiers, unit_combat_counters)
+const terrainModifierCache = new Map();
+const combatCounterCache   = new Map();
+
 class CombatModel {
     /**
      * Find all hexes with armies from two or more different players (conflict zones).
@@ -63,12 +67,18 @@ class CombatModel {
      * Returns null if no specific modifier exists (means 1.0, i.e. no bonus/penalty).
      */
     async getTerrainModifier(client, unitTypeId, terrainName) {
+        // Static balance table (changes only through migrations, which restart the server):
+        // cached per process so a battle does not query it for every troop row.
+        const key = `${unitTypeId}|${terrainName}`;
+        if (terrainModifierCache.has(key)) return terrainModifierCache.get(key);
         const result = await client.query(`
             SELECT attack_modificator, defense_modificator
             FROM unit_terrain_modifiers
             WHERE unit_type_id = $1 AND terrain_type = $2
         `, [unitTypeId, terrainName]);
-        return result.rows[0] || null;
+        const mod = result.rows[0] || null;
+        terrainModifierCache.set(key, mod);
+        return mod;
     }
 
     /**
@@ -76,13 +86,18 @@ class CombatModel {
      * Returns 1.0 (no modifier) if no entry exists in the counters table.
      */
     async getCombatCounter(client, attackerTypeId, defenderTypeId) {
+        // Static balance table, cached per process (see getTerrainModifier)
+        const key = `${attackerTypeId}|${defenderTypeId}`;
+        if (combatCounterCache.has(key)) return combatCounterCache.get(key);
         const result = await client.query(`
             SELECT damage_multiplier
             FROM unit_combat_counters
             WHERE attacker_type_id = $1 AND defender_type_id = $2
         `, [attackerTypeId, defenderTypeId]);
         // DECIMAL returned as string by node-postgres — parse it
-        return parseFloat(result.rows[0]?.damage_multiplier ?? 1.0);
+        const mult = parseFloat(result.rows[0]?.damage_multiplier ?? 1.0);
+        combatCounterCache.set(key, mult);
+        return mult;
     }
 
     /**

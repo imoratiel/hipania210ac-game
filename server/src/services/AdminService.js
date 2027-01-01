@@ -390,7 +390,19 @@ class AdminService {
     }
 
     async ListPlayers(req, res) {
-        const { search = '', page = 1, per_page = 30 } = req.query;
+        const { search = '', page = 1, per_page = 30, sort = 'created_at', dir = 'desc' } = req.query;
+        // Whitelisted ORDER BY (never interpolate the raw query value)
+        const SORTS = {
+            name:            'LOWER(COALESCE(p.display_name, p.username))',
+            culture:         'LOWER(c.name)',
+            gold:            'p.gold',
+            territory_count: 'territory_count',
+            division_count:  'division_count',
+            status:          'CASE WHEN p.is_blocked THEN 0 WHEN NOT p.is_initialized THEN 1 ELSE 2 END',
+            created_at:      'p.created_at',
+        };
+        const orderCol = SORTS[sort] ?? SORTS.created_at;
+        const orderDir = String(dir).toLowerCase() === 'asc' ? 'ASC' : 'DESC';
         const offset = (parseInt(page) - 1) * parseInt(per_page);
         try {
             const searchClause = search
@@ -405,13 +417,14 @@ class AdminService {
                     p.is_blocked, p.blocked_reason, p.deleted, p.is_test_account,
                     p.is_initialized, p.gold, p.color, p.capital_h3, p.created_at,
                     c.name AS culture_name,
-                    COUNT(DISTINCT m.h3_index)::int AS territory_count
+                    COUNT(DISTINCT m.h3_index)::int AS territory_count,
+                    (SELECT COUNT(*)::int FROM political_divisions pd WHERE pd.player_id = p.player_id) AS division_count
                 FROM players p
                 LEFT JOIN cultures c  ON c.id = p.culture_id
                 LEFT JOIN h3_map m    ON m.player_id = p.player_id
                 WHERE p.is_ai = $3 AND p.deleted = $3 ${searchClause}
                 GROUP BY p.player_id, c.name
-                ORDER BY p.created_at DESC
+                ORDER BY ${orderCol} ${orderDir} NULLS LAST, p.player_id
                 LIMIT $1 OFFSET $2
             `, params);
 
@@ -572,6 +585,7 @@ class AdminService {
     async GetDashboard(req, res) {
         try {
             const { isEngineActive, getEngineInfo } = require('../logic/turn_engine');
+            const { isCampaignSeason } = require('../utils/gameCalendar');
             const { CONFIG } = require('../config.js');
 
             const spainHour = parseInt(
@@ -626,9 +640,9 @@ class AdminService {
                     next_turn_ms:     nextTurnMs,
                 },
                 season: {
-                    is_campaign: spainHour >= 12,
+                    is_campaign: isCampaignSeason(),
                     spain_hour:  spainHour,
-                    label:       spainHour >= 12 ? 'Campaña' : 'Tregua',
+                    label:       isCampaignSeason() ? 'Campaña' : 'Tregua',
                 },
             });
         } catch (error) {

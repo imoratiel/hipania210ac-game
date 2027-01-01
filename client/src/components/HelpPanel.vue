@@ -84,7 +84,7 @@ const pages = [
           <div><strong>Turnos de 10 minutos</strong><br>El juego avanza automáticamente. No es necesario estar conectado todo el tiempo.</div>
         </div>
         <div class="help-card">
-          <div><strong>Campaña y tregua</strong><br>Solo se puede combatir entre las 12:00 y las 00:00, hora de España. El resto del día es tregua, tiempo de construir.</div>
+          <div><strong>Campaña y tregua</strong><br>Solo se puede combatir entre las 08:00 y las 00:00, hora de España. El resto del día es tregua, tiempo de construir.</div>
         </div>
         <div class="help-card">
           <div><strong>Tu capital</strong><br>El primer territorio que colonices será tu capital. No puede ser conquistada directamente.</div>
@@ -217,19 +217,30 @@ const pages = [
       <h3>Cómo atacar</h3>
       <p>Mueve tu ejército al mismo hexágono que un ejército enemigo. Aparecerá el botón <em>Atacar</em> en el panel de tropas. El combate es <strong>manual</strong>: solo ocurre cuando tú pulsas atacar.</p>
 
-      <div class="help-tip">Solo puedes atacar durante la <strong>campaña</strong> (de 12:00 a 00:00, hora de España).</div>
+      <div class="help-tip">Solo puedes atacar durante la <strong>campaña</strong> (de 08:00 a 00:00, hora de España).</div>
 
       <h3>Resolución de batalla</h3>
       <ol>
         <li>Se calcula el <strong>Poder de Combate (PC)</strong> de cada ejército:<br>
           <code>PC = Σ (cantidad × ataque × terreno × contador × moral × estamina)</code></li>
-        <li>El defensor recibe un <strong>+10% de bonus defensivo</strong>.</li>
+        <li>El defensor recibe un <strong>+15% de bonus defensivo</strong>.</li>
+        <li>Un ejército <strong>sin suministro</strong> lucha con la mitad de ataque y de defensa.</li>
         <li>Se calcula el ratio R = PC_mayor / PC_menor:<br>
           Si R &lt; 1,1 hay <strong>empate</strong>: ambos pierden un 5–10% y nadie retrocede.<br>
           Si R ≥ 1,1 hay <strong>victoria</strong>: el ganador pierde un 0–10% y el perdedor un 5–20% y huye.</li>
         <li>El perdedor huye al hex adyacente más cercano sin enemigos. Si no hay salida, el ejército es destruido.</li>
         <li>El ganador saquea entre 25% y 75% de las provisiones del perdedor.</li>
       </ol>
+
+      <h3>Línea de suministro</h3>
+      <p>Tu ejército tiene suministro si está a <strong>3 casillas o menos</strong> de tu red: tu capital, tus cuarteles y fortalezas con al menos 1.000 de comida en el feudo, y los feudos unidos a ellos sin cortes, incluidos los de tus aliados y los puentes. Puedes adentrarte en tierra enemiga mientras no te alejes más de eso.</p>
+      <ul>
+        <li>El mar y los ríos sin puente cortan el camino.</li>
+        <li>Un feudo tuyo que el enemigo ha separado de tu capital y de tus cuarteles no abastece. Cortar las líneas del rival le debilita.</li>
+        <li>Con suministro, tras conquistar un feudo enemigo solo esperas 1 turno para volver a conquistar; sin suministro, 3.</li>
+        <li>Si no tienes capital, basta con tener tierra tuya o libre en la casilla o al lado.</li>
+      </ul>
+      <div class="help-tip">El popup del ejército avisa con «Sin suministro» antes de que ataques.</div>
 
       <h3>Ventajas entre unidades</h3>
       <p>Algunas unidades tienen ventaja contra otras. Elegir bien contra quién luchas puede multiplicar tu poder de combate efectivo. Revisa las estadísticas de cada unidad en el panel de reclutamiento.</p>
@@ -295,7 +306,7 @@ const pages = [
         <li>Aparece un ejército rebelde ("Rebeldes") que intentará recuperar el territorio.</li>
         <li>Si derrota a los rebeldes, puede generar hasta 2 ejércitos por ciclo.</li>
       </ol>
-      <div class="help-tip">Las rebeliones <strong>no ocurren durante la tregua</strong> (de 00:00 a 12:00). Aprovéchala para asentar las conquistas recientes.</div>
+      <div class="help-tip">Las rebeliones <strong>no ocurren durante la tregua</strong> (de 00:00 a 08:00). Aprovéchala para asentar las conquistas recientes.</div>
 
       <h3>Territorios sin comarca</h3>
       <p>Los feudos que no pertenecen a ninguna comarca no pagan impuestos, pero su felicidad depende de la tasa del último edicto fiscal del reino.</p>
@@ -319,7 +330,7 @@ const pages = [
       <div class="season-blocks">
         <div class="season-block campaign">
           <div class="sb-header">Campaña</div>
-          <div class="sb-time">De 12:00 a 00:00, hora de España</div>
+          <div class="sb-time">De 08:00 a 00:00, hora de España</div>
           <ul>
             <li class="ok">Atacar ejércitos enemigos</li>
             <li class="ok">Conquistar territorios</li>
@@ -329,7 +340,7 @@ const pages = [
         </div>
         <div class="season-block winter">
           <div class="sb-header">Tregua</div>
-          <div class="sb-time">De 00:00 a 12:00, hora de España</div>
+          <div class="sb-time">De 00:00 a 08:00, hora de España</div>
           <ul>
             <li class="no">Sin combate</li>
             <li class="no">Sin conquistar feudos de otros señores</li>
@@ -343,8 +354,8 @@ const pages = [
       <h3>Cómo aprovecharlo</h3>
       <ul>
         <li>Usa la <strong>tregua</strong> para construir cuarteles, consolidar conquistas y asentar comarcas recién tomadas.</li>
-        <li>La resistencia sigue acumulándose durante la tregua, pero ninguna rebelión estalla hasta que empieza la campaña a las 12:00.</li>
-        <li>Mueve y deja descansar a tus ejércitos por la mañana para llegar a mediodía con la estamina llena.</li>
+        <li>La resistencia sigue acumulándose durante la tregua, pero ninguna rebelión estalla hasta que empieza la campaña a las 08:00.</li>
+        <li>Mueve y deja descansar a tus ejércitos de madrugada para llegar a las 08:00 con la estamina llena.</li>
       </ul>
     `
   }

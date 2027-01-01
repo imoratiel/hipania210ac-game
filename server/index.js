@@ -136,6 +136,13 @@ app.listen(PORT, async () => {
   // Respect engine_auto_start flag persisted in game_config.
   // Defaults to true (start engine) unless an admin explicitly stopped it.
   const shouldAutoStart = CONFIG.system?.engine_auto_start !== false;
+  // A crash in the middle of a turn leaves the flag set and blocks every action.
+  // The turn itself was rolled back, so clear the flag before the engine starts.
+  await pool.query('UPDATE world_state SET is_processing = FALSE WHERE id = 1')
+    .catch(err => console.error('No se pudo limpiar is_processing:', err.message));
+  // Realm colours: fix any clash left by older colour rules before the first turn
+  await require('./src/logic/realmColors').refreshRealmColors(pool);
+
   if (shouldAutoStart) {
     startTimeEngine(pool, CONFIG);
   } else {

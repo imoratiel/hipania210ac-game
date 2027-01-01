@@ -43,6 +43,10 @@ const REPUTATION_MAX = 100;
 // 1 turno = 1 día de juego → 1 mes ≈ 30 turnos
 const TURNS_PER_MONTH = 30;
 
+// ── Paz con un bot ─────────────────────────────────────────────
+// A bot accepts a peace proposal unless its troops exceed the proposer's by this ratio
+const PEACE_BOT_REJECT_RATIO = 1.5;
+
 // ── Día del mes en que se procesan los tributos ───────────────
 // Mismo día que la recaudación fiscal (tax_collector.js)
 const TRIBUTE_COLLECTION_DAY = 10;
@@ -69,5 +73,6 @@ module.exports = {
     REPUTATION_MIN,
     REPUTATION_MAX,
     TURNS_PER_MONTH,
+    PEACE_BOT_REJECT_RATIO,
     TRIBUTE_COLLECTION_DAY,
 };

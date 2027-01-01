@@ -34,13 +34,14 @@
             </div>
           </div>
           <p class="dip-oath">{{ rel.oath }}</p>
-          <ul v-if="rel.effective_rate || rel.terms_fixed_pay || rel.expires_at_turn" class="dip-facts">
+          <ul v-if="rel.days_active != null || rel.effective_rate || rel.terms_fixed_pay || rel.expires_at_turn" class="dip-facts">
+            <li v-if="rel.days_active != null">{{ treatyAge(rel.days_active) }}</li>
             <li v-if="rel.effective_rate">{{ (rel.effective_rate * 100).toFixed(0) }}% de los ingresos</li>
             <li v-if="rel.terms_fixed_pay"><span class="dip-gold">{{ fmtGold(rel.terms_fixed_pay) }} de oro</span> al mes</li>
             <li v-if="rel.expires_at_turn">Vence en el turno {{ rel.expires_at_turn }}</li>
           </ul>
           <details v-if="treatyInfo(rel.type_code)" class="dip-terms">
-            <summary>Condiciones del tratado</summary>
+            <summary>Detalles</summary>
             <p class="dip-terms-desc">{{ treatyInfo(rel.type_code).desc }}</p>
             <dl class="dip-terms-list">
               <dt>Duración</dt><dd>{{ treatyInfo(rel.type_code).duration }}</dd>
@@ -49,7 +50,23 @@
             </dl>
           </details>
           <div class="dip-actions">
-            <template v-if="rel.can_break">
+            <!-- War: it ends only through a peace both sides accept -->
+            <template v-if="rel.type_code === 'guerra'">
+              <template v-if="rel.peace_proposed_by === myPlayerId">
+                <span class="dip-locked">Has propuesto la paz. Esperando su respuesta.</span>
+                <button type="button" class="dip-btn dip-btn--quiet" :disabled="peaceBusy === rel.relation_id" @click="withdrawPeace(rel)">
+                  {{ peaceBusy === rel.relation_id ? 'Retirando…' : 'Retirar la propuesta' }}
+                </button>
+              </template>
+              <template v-else-if="rel.peace_proposed_by">
+                <span class="dip-locked">Te ha propuesto la paz.</span>
+                <button type="button" class="dip-btn dip-btn--primary" @click="activeTab = 'pending'">Ver la propuesta</button>
+              </template>
+              <button v-else type="button" class="dip-btn" :disabled="peaceBusy === rel.relation_id" @click="proposePeace(rel)">
+                {{ peaceBusy === rel.relation_id ? 'Enviando…' : 'Proponer la paz' }}
+              </button>
+            </template>
+            <template v-else-if="rel.can_break">
               <template v-if="confirmingBreak === rel.relation_id">
                 <span class="dip-confirm-text">¿Romper este tratado? La otra parte lo sabrá.</span>
                 <button type="button" class="dip-btn dip-btn--quiet" @click="confirmingBreak = null">Cancelar</button>
@@ -85,7 +102,7 @@
             <li v-if="rel.terms_duration_months">Durante {{ rel.terms_duration_months }} meses</li>
           </ul>
           <details v-if="treatyInfo(rel.type_code)" class="dip-terms">
-            <summary>Condiciones del tratado</summary>
+            <summary>Detalles</summary>
             <p class="dip-terms-desc">{{ treatyInfo(rel.type_code).desc }}</p>
             <dl class="dip-terms-list">
               <dt>Duración</dt><dd>{{ treatyInfo(rel.type_code).duration }}</dd>
@@ -98,7 +115,7 @@
               {{ breaking === rel.relation_id ? 'Rechazando…' : 'Rechazar' }}
             </button>
             <button type="button" class="dip-btn dip-btn--primary" :disabled="accepting === rel.relation_id || breaking === rel.relation_id" @click="doAccept(rel)">
-              {{ accepting === rel.relation_id ? 'Aceptando…' : 'Aceptar' }}
+              {{ accepting === rel.relation_id ? 'Aceptando…' : (rel.type_code === 'paz' ? 'Aceptar la paz' : 'Aceptar') }}
             </button>
           </div>
         </li>
@@ -226,6 +243,7 @@ import {
   proposeRelation, acceptRelation, breakRelation, searchPlayers,
 } from '@/services/mapApi.js';
 import { iconSvg } from '../utils/icons.js';
+import { formatGameSpan } from '../utils/gameTime.js';
 
 const props = defineProps({
   myPlayerId:    { type: Number, required: true },
@@ -236,7 +254,7 @@ const emit = defineEmits(['refresh']);
 
 // ── Estado ────────────────────────────────────────────────────
 const tabs = [
-  { id: 'active',  label: 'Tratados en vigor' },
+  { id: 'active',  label: 'Estado de mi facción' },
   { id: 'pending', label: 'Propuestas recibidas' },
   { id: 'propose', label: 'Proponer un tratado' },
 ];
@@ -251,6 +269,7 @@ const accepting   = ref(null);
 const proposing   = ref(false);
 const proposeError = ref('');
 const proposeOk    = ref('');
+const peaceBusy   = ref(null);   // war relation_id whose peace proposal is being sent or withdrawn
 const confirmingBreak = ref(null);   // relation_id awaiting inline confirmation
 
 const form = ref({
@@ -302,6 +321,7 @@ function clearPlayer() {
 const selectedType = computed(() => types.value.find(t => t.code === form.value.type_code) ?? null);
 
 const availableTypes = computed(() => types.value.filter(t => {
+  if (t.code === 'paz') return false; // proposed from the war card, not from this form
   if (!t.creator_cultures || t.creator_cultures.length === 0) return true;
   return props.myCultureId !== null && t.creator_cultures.includes(props.myCultureId);
 }));
@@ -368,6 +388,33 @@ async function doBreak(rel) {
   }
 }
 
+async function proposePeace(war) {
+  peaceBusy.value = war.relation_id;
+  errorMsg.value  = '';
+  try {
+    const enemyId = war.from_player_id === props.myPlayerId ? war.to_player_id : war.from_player_id;
+    await proposeRelation({ to_player_id: enemyId, type_code: 'paz' });
+    await loadRelations();
+  } catch (e) {
+    errorMsg.value = e?.response?.data?.message ?? 'No se pudo proponer la paz.';
+  } finally {
+    peaceBusy.value = null;
+  }
+}
+
+async function withdrawPeace(war) {
+  peaceBusy.value = war.relation_id;
+  errorMsg.value  = '';
+  try {
+    await breakRelation(war.peace_relation_id);
+    await loadRelations();
+  } catch (e) {
+    errorMsg.value = e?.response?.data?.message ?? 'No se pudo retirar la propuesta.';
+  } finally {
+    peaceBusy.value = null;
+  }
+}
+
 async function doPropose() {
   proposeError.value = '';
   proposeOk.value    = '';
@@ -423,6 +470,7 @@ const TYPE_LABELS = {
   alianza:      'Firmar alianza',
   tributo:      'Exigir tributo',
   guerra:       'Declarar la guerra',
+  paz:          'Proponer la paz',
 };
 
 function typeLabel(t) {
@@ -438,6 +486,7 @@ const TYPE_ICONS = {
   alianza:      'merge',
   tributo:      'economy',
   guerra:       'attack',
+  paz:          'diplomacy',
 };
 function typeIcon(code, size = 20) {
   return iconSvg(TYPE_ICONS[code] ?? 'orders', size);
@@ -496,11 +545,23 @@ const TREATY_INFO = {
   },
   guerra: {
     desc:     'Estado de guerra abierta declarada formalmente. Habilita el combate sin restricciones, el saqueo y la conquista de territorios.',
-    duration: 'Indefinida hasta que se firme la paz o uno de los bandos sea derrotado.',
-    breaking: 'Termina por acuerdo mutuo de paz o por victoria militar.',
+    duration: 'Indefinida, hasta que se firme la paz.',
+    breaking: 'No se puede romper. Solo termina si un bando propone la paz y el otro la acepta.',
     implies:  'Bloquea la firma de nuevos tratados con el bloque enemigo. Libre combate y saqueo. No hay paso seguro.',
   },
+  paz: {
+    desc:     'Propuesta para terminar la guerra entre los dos señores.',
+    duration: 'Si se acepta, la guerra termina en el acto. No deja tregua: se puede volver a atacar, con la pérdida de reputación habitual.',
+    breaking: 'Quien la propone puede retirarla mientras no tenga respuesta; quien la recibe puede rechazarla.',
+    implies:  'Firmar la paz no cuesta reputación.',
+  },
 };
+
+// Game time since the treaty started
+function treatyAge(days) {
+  const d = Math.max(0, Math.floor(Number(days) || 0));
+  return d === 0 ? 'Firmado hoy' : `Desde hace ${formatGameSpan(d)}`;
+}
 
 function treatyInfo(code) {
   return TREATY_INFO[code] ?? null;

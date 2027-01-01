@@ -24,12 +24,14 @@
         <table class="adm-table">
           <thead>
             <tr>
-              <th scope="col">Jugador</th>
-              <th scope="col">Cultura</th>
-              <th scope="col" class="num">Oro</th>
-              <th scope="col" class="num">Territorios</th>
-              <th scope="col">Estado</th>
-              <th scope="col">Alta</th>
+              <SortTh :sort="playerSort" col="name">Jugador</SortTh>
+              <SortTh :sort="playerSort" col="culture">Cultura</SortTh>
+              <SortTh :sort="playerSort" col="gold" num>Oro</SortTh>
+              <SortTh :sort="playerSort" col="territory_count" num>Territorios</SortTh>
+              <SortTh :sort="playerSort" col="division_count" num>Comarcas</SortTh>
+              <SortTh :sort="playerSort" col="status">Estado</SortTh>
+              <SortTh :sort="playerSort" col="created_at">Alta</SortTh>
+              <th scope="col"><span class="adm-sr">Capital</span></th>
             </tr>
           </thead>
           <tbody>
@@ -47,12 +49,19 @@
               <td>{{ p.culture_name || '—' }}</td>
               <td class="num adm-gold">{{ fmt(p.gold) }}</td>
               <td class="num">{{ p.territory_count }}</td>
+              <td class="num">{{ p.division_count }}</td>
               <td>
                 <span v-if="p.is_blocked" class="adm-tag adm-tag--bad">Bloqueado</span>
                 <span v-else-if="!p.is_initialized" class="adm-tag">Sin empezar</span>
                 <span v-else class="adm-tag adm-tag--ok">Activo</span>
               </td>
               <td class="muted">{{ fmtDate(p.created_at) }}</td>
+              <td class="num">
+                <a v-if="mapUrlFor(p.capital_h3)" :href="mapUrlFor(p.capital_h3)" target="_blank" rel="noopener"
+                  class="adm-icon-btn ply-map" @click.stop
+                  :aria-label="`Ver la capital de ${p.display_name || p.username} en el mapa`"
+                  title="Ver su capital en el mapa (pestaña nueva)" v-html="iconSvg('locate', 16)"></a>
+              </td>
             </tr>
           </tbody>
         </table>
@@ -167,6 +176,9 @@
 import { ref, computed, onMounted, onUnmounted } from 'vue'
 import axios from 'axios'
 import { iconSvg } from '../../utils/icons.js'
+import SortTh from '../SortTh.vue'
+import { mapUrlFor } from '../mapLink.js'
+import { useTableSort } from '../useTableSort.js'
 
 const players   = ref([])
 const total     = ref(0)
@@ -184,6 +196,18 @@ const actionMsgCls = ref('')
 const PER_PAGE   = 30
 const totalPages = computed(() => Math.max(1, Math.ceil(total.value / PER_PAGE)))
 
+// Sorted by the server (the list is paginated): a click reloads from page 1
+const playerSort = useTableSort({
+  initial: { key: 'created_at', dir: 'desc' },
+  columns: {
+    gold:            { first: 'desc' },
+    territory_count: { first: 'desc' },
+    division_count:  { first: 'desc' },
+    created_at:      { first: 'desc' },
+  },
+  onChange: () => { page.value = 1; load() },
+})
+
 let debounceTimer = null
 function debouncedLoad() {
   clearTimeout(debounceTimer)
@@ -194,7 +218,10 @@ async function load() {
   loading.value = true
   try {
     const { data } = await axios.get('/api/admin/players', {
-      params: { search: search.value, page: page.value, per_page: PER_PAGE },
+      params: {
+        search: search.value, page: page.value, per_page: PER_PAGE,
+        sort: playerSort.key.value, dir: playerSort.dir.value,
+      },
       withCredentials: true,
     })
     if (data.success) { players.value = data.players; total.value = data.total }
@@ -342,6 +369,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKey))
 </script>
 
 <style scoped>
+.ply-map { display: inline-grid; margin-left: auto; }
 .ply-search { width: 260px; }
 .ply-who { display: flex; align-items: center; gap: 10px; padding: 0; background: none; border: 0; text-align: left; cursor: pointer; }
 .ply-display { display: block; }

@@ -882,11 +882,20 @@ class CharacterService {
             const turnResult = await client.query('SELECT current_turn FROM world_state WHERE id = 1');
             const currentTurn = turnResult.rows[0]?.current_turn ?? 0;
 
+            // New players are protected
+            const newbieProtection = require('../logic/newbieProtection');
+            const protection = await newbieProtection.checkAttack(client, playerId, char.player_id);
+            if (!protection.ok) {
+                await client.query('ROLLBACK');
+                return res.status(400).json({ success: false, message: protection.message });
+            }
+
             // Trying to seize another lord's character when not at war with them declares war
             const RelationService = require('./RelationService.js');
             await RelationService.declareWarOnAttack(client, playerId, char.player_id, {
                 target: `al personaje ${char.name}`, turn: currentTurn,
             });
+            await newbieProtection.waiveOnAttack(client, playerId, char.player_id, currentTurn);
 
             // 5. Roll de muerte (3%)
             if (Math.random() < 0.03) {

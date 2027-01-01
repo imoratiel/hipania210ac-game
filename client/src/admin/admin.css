@@ -172,6 +172,19 @@ button, input, select, textarea { font: inherit; color: inherit; font-variant-nu
 .adm-table tbody tr:last-child td { border-bottom: 0; }
 .adm-table tbody tr:hover { background: rgba(58, 46, 36, 0.45); }
 .adm-table .num { text-align: right; font-variant-numeric: tabular-nums; }
+
+/* Sortable headers (SortTh.vue) */
+.adm-sort {
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 0; border: 0; background: none;
+  font: inherit; color: inherit; white-space: nowrap; cursor: pointer;
+}
+.adm-sort:hover, .adm-sort--on { color: var(--bone); }
+.adm-sort:focus-visible { outline: 2px solid var(--bronze-light); outline-offset: 3px; border-radius: 2px; }
+.adm-sort-mark { font-size: 0.65rem; color: var(--bronze-light); opacity: 0; transition: opacity 0.12s; }
+.adm-sort:hover .adm-sort-mark { opacity: 0.45; }
+.adm-sort--on .adm-sort-mark, .adm-sort--on:hover .adm-sort-mark { opacity: 1; }
+@media (prefers-reduced-motion: reduce) { .adm-sort-mark { transition: none; } }
 .adm-table .muted { color: var(--stone); font-size: 0.9rem; white-space: nowrap; }
 .adm-row-link { cursor: pointer; }
 .adm-row-dim td { opacity: 0.55; }

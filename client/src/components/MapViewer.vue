@@ -97,6 +97,7 @@
       <span class="top-bar-item season-badge" :class="gameSeason.isCampaign ? 'season-campaign' : 'season-winter'" :title="seasonTooltip">
         {{ gameSeason.isCampaign ? 'Campaña' : 'Tregua' }}
       </span>
+      <span v-if="protectionDaysLeft > 0" class="top-bar-item protection-badge" :title="protectionTooltip">Protegido</span>
       <span v-if="isTurnProcessing" class="top-bar-item turn-processing-banner">Calculando turno…</span>
       <span v-else class="top-bar-item">
         Turno {{ currentTurn }}<template v-if="turnCountdownLabel">, siguiente en
@@ -883,6 +884,7 @@
               :armyLimit="armyLimit"
               :recruitablePool="recruitablePool"
               :playerCultureId="currentUser?.culture_id ?? null"
+              :fieldArmies="recruitmentFieldArmies"
               @bulkRecruit="handleRecruitmentEmit"
               @back="activeKingdomTab = 'fiefs'"
             />
@@ -1127,6 +1129,17 @@
       </div>
     </div>
 
+    <!-- Army Detail Modal (opened from the map popup; same window as the troops panel) -->
+    <ArmyDetailModal
+      :show="armyDetailVisible"
+      :army="armyDetailArmy"
+      :autoReinforce="armyDetailAutoReinforce"
+      :playerCultureId="currentUser?.culture_id ?? null"
+      @close="armyDetailVisible = false; armyDetailAutoReinforce = false"
+      @dismissed="handleArmyDismissed"
+      @open-character-profile="openProfileFromArmyDetail"
+    />
+
     <!-- Battle Summary Modal -->
     <BattleSummaryModal
       :show="battleSummaryVisible"
@@ -1342,7 +1355,7 @@ import { cellToBoundary, cellToLatLng, cellsToMultiPolygon, gridDistance, gridPa
 import 'leaflet/dist/leaflet.css';
 
 // Import map utilities
-import { getHexagonStyles, getTerritoryOutlineStyle } from '@/utils/mapStyles.js';
+import { getHexagonStyles, getTerritoryOutlineStyle, setFriendlyRealms } from '@/utils/mapStyles.js';
 import { iconSvg } from '@/utils/icons.js';
 const uiIcon = iconSvg;
 import { generateCellPopupContent, generateArmyPopup, generateWorkerPopup, escapeHtml, popupAction, installPopupActions } from '@/utils/PopupGenerator.js';
@@ -1361,6 +1374,8 @@ import TroopsPanel from './TroopsPanel.vue';
 import NotificationsPanel from './NotificationsPanel.vue';
 import PendingOrdersPanel from './PendingOrdersPanel.vue';
 import BattleSummaryModal from './BattleSummaryModal.vue';
+import ArmyDetailModal from './ArmyDetailModal.vue';
+import { formatGameSpan } from '../utils/gameTime.js';
 import EconomyPanel from './EconomyPanel.vue';
 import ArmyTransferPanel from './ArmyTransferPanel.vue';
 import ArmySupplyPanel   from './ArmySupplyPanel.vue';
@@ -1424,13 +1439,25 @@ const dayOfYear = computed(() => currentTurn.value % DAYS_PER_YEAR);
 
 // Season (campaign / winter) from the server calendar
 const gameSeason = ref({ isCampaign: false, nextTransitionMinutes: 0, nextSeason: 'Campaña' });
-// Campaign / truce follow real Spain time (12:00–00:00 / 00:00–12:00); the game date is a separate clock
+// Campaign / truce follow real Spain time (08:00–00:00 / 00:00–08:00); the game date is a separate clock
+// New-player protection (from /auth/me): nobody can attack us until it ends
+const protectionDaysLeft = computed(() => {
+  const until = currentUser.value?.newbie_protection?.until_turn;
+  return until ? until - currentTurn.value : 0;
+});
+const protectionTooltip = computed(() => {
+  const p = currentUser.value?.newbie_protection;
+  if (!p) return '';
+  const divisions = p.max_divisions > 0 ? `reúnas ${p.max_divisions} comarcas o ` : '';
+  return `Eres un señor recién llegado: nadie puede atacarte durante ${formatGameSpan(protectionDaysLeft.value)} más, salvo que antes ${divisions}ataques a otro jugador. Atacar a un bot no cuenta.`;
+});
+
 const seasonTooltip = computed(() => {
   const mins = gameSeason.value.nextTransitionMinutes || 0;
   const left = mins >= 60 ? `${Math.floor(mins / 60)} h ${mins % 60} min` : `${mins} min`;
   return gameSeason.value.isCampaign
-    ? `Campaña (de 12:00 a 00:00, hora de España): se puede atacar y conquistar, y puede haber rebeliones. La tregua empieza en ${left}.`
-    : `Tregua (de 00:00 a 12:00, hora de España): no se puede atacar y no hay rebeliones. Se puede colonizar, construir, reclutar y mover ejércitos. La campaña empieza en ${left}.`;
+    ? `Campaña (de 08:00 a 00:00, hora de España): se puede atacar y conquistar, y puede haber rebeliones. La tregua empieza en ${left}.`
+    : `Tregua (de 00:00 a 08:00, hora de España): no se puede atacar y no hay rebeliones. Se puede colonizar, construir, reclutar y mover ejércitos. La campaña empieza en ${left}.`;
 });
 
 // Computed property for next harvest information
@@ -2594,6 +2621,28 @@ const clearHexagons = () => {
   }
 };
 
+// Treaties that paint another realm in the friendly (blue) family on the map
+const FRIENDLY_RELATIONS = new Set(['alianza', 'clientela', 'hospitium', 'mercenariado']);
+const FRIENDLY_REFRESH_MS = 60_000;
+let _friendlyLoadedAt = 0;
+
+/** Loads the viewer's active friendly treaties (at most once a minute) for the map colours. */
+const refreshFriendlyRealms = async () => {
+  if (Date.now() - _friendlyLoadedAt < FRIENDLY_REFRESH_MS) return;
+  try {
+    const data = await mapApi.getMyRelations();
+    if (!data?.success) return;
+    const me = Number(playerId.value);
+    const ids = data.relations
+      .filter(r => r.status === 'active' && FRIENDLY_RELATIONS.has(r.type_code))
+      .map(r => (Number(r.from_player_id) === me ? r.to_player_id : r.from_player_id));
+    setFriendlyRealms(ids);
+    _friendlyLoadedAt = Date.now();
+  } catch (err) {
+    console.warn('[Map] No se pudieron cargar los tratados para colorear el mapa:', err);
+  }
+};
+
 /**
  * Fetch hexagon data from backend API based on current map bounds and resolution
  */
@@ -2613,7 +2662,7 @@ const fetchHexagonData = async () => {
     };
 
     console.log(`Fetching hexagons at resolution ${currentResolution.value}...`);
-    const hexagons = await mapApi.getMapRegion(params);
+    const [hexagons] = await Promise.all([mapApi.getMapRegion(params), refreshFriendlyRealms()]);
 
     hexagonCount.value = hexagons.length;
     renderHexagons(hexagons);
@@ -3360,7 +3409,7 @@ const fetchAndDrawRoutes = async () => {
     // Rutas de ejércitos
     for (const route of routeData.routes) {
       if (route.path && route.path.length > 0) {
-        RouteVisualizer.drawPath(route.army_id, route.path, route.h3_index);
+        RouteVisualizer.drawPath(route.army_id, route.path, route.h3_index, route.cells_per_turn);
       }
     }
 
@@ -4394,8 +4443,10 @@ const renderHexagons = (hexagons) => {
 const renderTerritoryOutlines = (hexagons) => {
   const cellsByOwner = new Map();
   const noDivisionByOwner = new Map();
+  const baseColorByOwner = new Map();
   for (const hex of hexagons) {
     if (!hex.player_id) continue;
+    if (hex.player_color) baseColorByOwner.set(hex.player_id, hex.player_color);
     if (!cellsByOwner.has(hex.player_id)) cellsByOwner.set(hex.player_id, []);
     cellsByOwner.get(hex.player_id).push(hex.h3_index);
     if (hex.no_division) {
@@ -4417,7 +4468,7 @@ const renderTerritoryOutlines = (hexagons) => {
   }
   for (const [ownerId, cells] of cellsByOwner) {
     try {
-      const { color, under } = getTerritoryOutlineStyle(ownerId, playerId.value);
+      const { color, under } = getTerritoryOutlineStyle(ownerId, playerId.value, baseColorByOwner.get(ownerId));
       // [polygon][loop][[lat, lng]] — Leaflet accepts it directly as a multipolygon
       const shape = cellsToMultiPolygon(cells, false);
       const common = { pane: 'borderPane', fill: false, interactive: false, lineJoin: 'round', lineCap: 'round' };
@@ -5898,8 +5949,37 @@ const handleArmyCommander = async (army, h3_index) => {
  * Attaches click listeners to action buttons of the currently visible army in the popup.
  * Called after popup renders (setTimeout) and after each navigation step.
  */
+const armyDetailVisible = ref(false);
+const armyDetailArmy    = ref(null);
+const armyDetailAutoReinforce = ref(false);
+const openProfileFromArmyDetail = (id) => {
+  armyDetailVisible.value = false;
+  window.__openCharacterProfile(id);
+};
+
+// "Ver detalles" in the army popup (own or enemy): opens ArmyDetailModal
+const attachArmyDetailsButton = (army) => {
+  const detailsBtn = document.getElementById(`army-details-${army.army_id}`);
+  if (detailsBtn) detailsBtn.addEventListener('click', () => {
+    map.closePopup();
+    armyDetailAutoReinforce.value = false;
+    armyDetailArmy.value = army;
+    armyDetailVisible.value = true;
+  });
+  // "Reclutar" opens the same window with the reinforce section already expanded
+  const recruitBtn = document.getElementById(`army-recruit-${army.army_id}`);
+  if (recruitBtn && !recruitBtn.disabled) recruitBtn.addEventListener('click', () => {
+    map.closePopup();
+    armyDetailAutoReinforce.value = true;
+    armyDetailArmy.value = army;
+    armyDetailVisible.value = true;
+  });
+};
+
 const attachArmyListeners = (army, h3_index) => {
   if (army.player_id !== playerId.value) return;
+
+  attachArmyDetailsButton(army);
 
   const moveBtn = document.getElementById(`army-move-${army.army_id}`);
   if (moveBtn && !moveBtn.disabled) moveBtn.addEventListener('click', () => handleArmyMove(army));
@@ -5970,6 +6050,8 @@ const _getScoutingInfo = (armies) => {
 /** Adjunta listeners a los botones de un ejército ENEMIGO en el popup. */
 const attachEnemyListeners = (army) => {
   if (army.player_id === playerId.value) return;
+
+  attachArmyDetailsButton(army);
 
   const attackBtn = document.getElementById(`army-attack-${army.army_id}`);
   if (attackBtn && !attackBtn.disabled) {
@@ -6791,6 +6873,11 @@ const handleArmyConquer = async (army, h3_index) => {
     // Mostrar modal de resultado de batalla
     battleSummaryData.value = result;
     battleSummaryVisible.value = true;
+    // Conquering from exile rebuilds the realm on that fief
+    if (result?.realm_refounded) {
+      isExiled.value = false;
+      capitalH3Index.value = h3_index;
+    }
     // Refrescar mapa y tropas
     await Promise.all([fetchHexagonData(), fetchTroops(), fetchArmyData()]);
   } catch (err) {
@@ -6995,14 +7082,23 @@ const handleNotificationsReadTab = async (type) => {
 /**
  * Switch to military tab for a specific fief
  */
+// Own field armies standing on the recruitment fief (targets for "Reforzar ejército")
+const recruitmentFieldArmies = ref([]);
+const loadRecruitmentFieldArmies = async (h3_index) => {
+  const data = await mapApi.getArmiesAtHex(h3_index).catch(() => null);
+  recruitmentFieldArmies.value = (data?.armies ?? []).filter(a => !a.is_garrison);
+};
+
 const openRecruitmentForFief = async (fief) => {
   activeKingdomTab.value = 'military';
   selectedRecruitmentFief.value = fief;
   recruitablePool.value = null;
+  recruitmentFieldArmies.value = [];
 
   const [, poolData] = await Promise.all([
     unitTypes.value.length === 0 ? fetchUnitTypes() : Promise.resolve(),
     mapApi.getRecruitablePool(fief.h3_index).catch(() => null),
+    loadRecruitmentFieldArmies(fief.h3_index),
   ]);
   if (poolData?.success) recruitablePool.value = poolData.recruitable;
 };
@@ -7010,9 +7106,23 @@ const openRecruitmentForFief = async (fief) => {
 /**
  * Handle recruitment event from MilitaryPanel
  */
-const handleRecruitmentEmit = async ({ fief, army_name, units, mode = 'field' }) => {
+const handleRecruitmentEmit = async ({ fief, army_name, units, mode = 'field', army_id = null }) => {
   try {
     isRecruiting.value = true;
+    if (mode === 'reinforce') {
+      const result = await mapApi.reinforceArmy(army_id, units);
+      if (!result.success) { showToast(result.message, 'error'); return; }
+      const target = recruitmentFieldArmies.value.find(a => a.army_id === army_id);
+      const totalTroops = units.reduce((s, u) => s + u.quantity, 0);
+      showToast(`${target?.name ?? 'El ejército'} recibe ${totalTroops} soldados en ${fief.name}`, 'success');
+      await fetchPlayerData();
+      await updateFiefsUI();
+      activeKingdomTab.value = 'fiefs';
+      selectedRecruitmentFief.value = null;
+      recruitablePool.value = null;
+      recruitmentFieldArmies.value = [];
+      return;
+    }
     const response = await mapApi.bulkRecruit({
       h3_index: fief.h3_index,
       army_name,
@@ -8288,6 +8398,7 @@ onBeforeUnmount(() => {
 .top-bar .season-badge { cursor: help; }
 .top-bar .season-campaign { color: var(--gold); }
 .top-bar .season-winter { color: #a9bfd6; }
+.top-bar .protection-badge { cursor: help; color: var(--verdigris-text); }
 
 /* Navigation buttons: icon only, the label stays as accessible name */
 .sidebar-nav {

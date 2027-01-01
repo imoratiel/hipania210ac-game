@@ -26,8 +26,10 @@ const ArmyModel                         = require('../models/ArmyModel.js');
 const CharacterModel                    = require('../models/CharacterModel.js');
 const NotificationService               = require('./NotificationService.js');
 const GAME_CONFIG                       = require('../config/constants.js');
-const { applyCooldown } = require('./gameActions.js');
+const { applyCooldown, GameActionError } = require('./gameActions.js');
+const newbieProtection = require('../logic/newbieProtection');
 const { isCampaignSeason }               = require('../utils/gameCalendar.js');
+const { getArmySupply }                  = require('../logic/supplyLine.js');
 const RelationService                   = require('./RelationService.js');
 
 class CombatService {
@@ -51,107 +53,103 @@ class CombatService {
             return res.status(400).json({ success: false, message: 'armyId es requerido' });
         }
 
-        // ── Seasonal lock: same truce rule as attack-army ─────────────────────
-        if (!isCampaignSeason()) {
-            return res.status(403).json({
-                success: false,
-                message: 'Es tiempo de tregua: los ejércitos no pueden atacar hasta las 12:00 (hora de España), cuando empieza la campaña.'
-            });
-        }
-
         const client = await pool.connect();
         try {
             await client.query('BEGIN');
             await client.query("SET LOCAL lock_timeout = '8000ms'");
-
-            // 1. Verificar que el ejército pertenece al jugador
-            const ownResult = await client.query(
-                'SELECT h3_index FROM armies WHERE army_id = $1 AND player_id = $2',
-                [armyId, player_id]
-            );
-            if (ownResult.rows.length === 0) {
-                await client.query('ROLLBACK');
-                return res.status(404).json({
-                    success: false,
-                    message: 'Ejército no encontrado o no te pertenece'
-                });
-            }
-
-            // 2. Todos tus ejércitos de la casilla atacan juntos; al menos uno sin enfriamiento
-            const attackStack = await this._getAttackStack(client, player_id, ownResult.rows[0].h3_index);
-            if (attackStack.error) {
-                await client.query('ROLLBACK');
-                return res.status(400).json({ success: false, message: attackStack.error, code: attackStack.code });
-            }
-            const attacker = attackStack.lead;
-
-            // 3. Señor atacado: el de mayor fuerza enemiga en la casilla (rebeldes incluidos,
-            //    player_id NULL). Se le ataca entero: todos sus ejércitos de la casilla combaten.
-            const enemyOwnerResult = await client.query(
-                `SELECT a.player_id
-                 FROM armies a
-                 LEFT JOIN troops t ON t.army_id = a.army_id
-                 WHERE a.h3_index = $1 AND (a.player_id != $2 OR a.player_id IS NULL)
-                   AND COALESCE(a.is_naval, FALSE) = FALSE
-                 GROUP BY a.player_id
-                 ORDER BY COALESCE(SUM(t.quantity), 0) DESC
-                 LIMIT 1`,
-                [attacker.h3_index, player_id]
-            );
-            const defender = enemyOwnerResult.rows.length
-                ? await this._getDefenseLead(client, enemyOwnerResult.rows[0].player_id, attacker.h3_index)
-                : null;
-            if (!defender) {
-                await client.query('ROLLBACK');
-                return res.status(400).json({
-                    success: false,
-                    message: 'No hay ejércitos enemigos en este hexágono'
-                });
-            }
-
-            // 4. Obtener turno actual para las notificaciones
-            const worldResult = await client.query(
-                'SELECT current_turn FROM world_state LIMIT 1'
-            );
-            const turn = worldResult.rows[0]?.current_turn ?? 0;
-
-            // Attacking a lord we are not at war with declares war and ends every treaty
-            await RelationService.declareWarOnAttack(client, player_id, defender.player_id, {
-                target: `al ejército ${defender.name}`, turn,
-            });
-
-            // Attacking while still recovering from a battle abandons the wounded
-            await this._abandonWoundedInStack(client, attackStack.stack, player_id, turn);
-
-            // 5. Resolver combate — el atacante NO recibe el bono defensivo
-            const battle = await this.resolveCombat(
-                client,
-                attacker.army_id,
-                defender.army_id,
-                attacker.h3_index,
-                turn,
-                attacker.army_id   // ← identifica al atacante para calcular el bono
-            );
-
-            // 6. Cooldown de ataque (1 turno) a todos los ejércitos que atacaron
-            await this._cooldownStack(client, attackStack.stack);
-
+            const { battle } = await this.executeAttack(client, player_id, { army_id: armyId });
             await client.query('COMMIT');
-
-            Logger.action(
-                `Player ${player_id} attacked with army ${attacker.army_id} (+${attackStack.stack.length - 1}) vs ${defender.army_id} at ${attacker.h3_index}`,
-                { player_id, attacker_army: attacker.army_id, stack: attackStack.stack.map(a => a.army_id), defender_army: defender.army_id, h3_index: attacker.h3_index }
-            );
-
             return res.json({ success: true, battle });
-
         } catch (error) {
             await client.query('ROLLBACK').catch(() => {});
+            if (error instanceof GameActionError) {
+                const status = error.code === 'FORBIDDEN' ? 403 : error.code === 'NOT_FOUND' ? 404 : 400;
+                return res.status(status).json({ success: false, message: error.message, code: error.code });
+            }
             Logger.error(error, { context: 'CombatService.manualAttack', player_id, armyId });
             return res.status(500).json({ success: false, message: 'Error al procesar el combate' });
         } finally {
             client.release();
         }
+    }
+
+    /**
+     * Shared action (players and bots): every army of the attacker on its cell attacks the
+     * strongest enemy lord there. Same rules for everyone: truce, newbie protection, war on
+     * attack, wounded abandoned, attack cooldown. Caller owns the transaction.
+     * Throws GameActionError when a rule refuses the attack.
+     *
+     * @returns {Promise<{ battle: object|null, attacker: object, defender: object, stack: object[] }>}
+     */
+    async executeAttack(client, playerId, { army_id }) {
+        if (!isCampaignSeason()) {
+            throw new GameActionError('Es tiempo de tregua: los ejércitos no pueden atacar hasta las 08:00 (hora de España), cuando empieza la campaña.', 'FORBIDDEN');
+        }
+
+        // 1. Verificar que el ejército pertenece al jugador
+        const ownResult = await client.query(
+            'SELECT h3_index FROM armies WHERE army_id = $1 AND player_id = $2',
+            [army_id, playerId]
+        );
+        if (ownResult.rows.length === 0) {
+            throw new GameActionError('Ejército no encontrado o no te pertenece', 'NOT_FOUND');
+        }
+
+        // 2. Todos tus ejércitos de la casilla atacan juntos; al menos uno sin enfriamiento
+        const attackStack = await this._getAttackStack(client, playerId, ownResult.rows[0].h3_index);
+        if (attackStack.error) throw new GameActionError(attackStack.error, attackStack.code);
+        const attacker = attackStack.lead;
+
+        // 3. Señor atacado: el de mayor fuerza enemiga en la casilla (rebeldes incluidos,
+        //    player_id NULL). Se le ataca entero: todos sus ejércitos de la casilla combaten.
+        const enemyOwnerResult = await client.query(
+            `SELECT a.player_id
+             FROM armies a
+             LEFT JOIN troops t ON t.army_id = a.army_id
+             WHERE a.h3_index = $1 AND (a.player_id != $2 OR a.player_id IS NULL)
+               AND COALESCE(a.is_naval, FALSE) = FALSE
+             GROUP BY a.player_id
+             ORDER BY COALESCE(SUM(t.quantity), 0) DESC
+             LIMIT 1`,
+            [attacker.h3_index, playerId]
+        );
+        const defender = enemyOwnerResult.rows.length
+            ? await this._getDefenseLead(client, enemyOwnerResult.rows[0].player_id, attacker.h3_index)
+            : null;
+        if (!defender) throw new GameActionError('No hay ejércitos enemigos en este hexágono');
+
+        // New players are protected
+        const protection = await newbieProtection.checkAttack(client, playerId, defender.player_id);
+        if (!protection.ok) throw new GameActionError(protection.message);
+
+        // 4. Obtener turno actual para las notificaciones
+        const worldResult = await client.query('SELECT current_turn FROM world_state LIMIT 1');
+        const turn = worldResult.rows[0]?.current_turn ?? 0;
+
+        // Attacking a lord we are not at war with declares war and ends every treaty
+        await RelationService.declareWarOnAttack(client, playerId, defender.player_id, {
+            target: `al ejército ${defender.name}`, turn,
+        });
+        await newbieProtection.waiveOnAttack(client, playerId, defender.player_id, turn);
+
+        // Attacking while still recovering from a battle abandons the wounded
+        await this._abandonWoundedInStack(client, attackStack.stack, playerId, turn);
+
+        // 5. Resolver combate — el atacante NO recibe el bono defensivo
+        const battle = await this.resolveCombat(
+            client, attacker.army_id, defender.army_id, attacker.h3_index, turn,
+            attacker.army_id   // ← identifica al atacante para calcular el bono
+        );
+
+        // 6. Cooldown de ataque (1 turno) a todos los ejércitos que atacaron
+        await this._cooldownStack(client, attackStack.stack);
+
+        Logger.action(
+            `Player ${playerId} attacked with army ${attacker.army_id} (+${attackStack.stack.length - 1}) vs ${defender.army_id} at ${attacker.h3_index}`,
+            { player_id: playerId, attacker_army: attacker.army_id, stack: attackStack.stack.map(a => a.army_id), defender_army: defender.army_id, h3_index: attacker.h3_index }
+        );
+
+        return { battle, attacker, defender, stack: attackStack.stack };
     }
 
     // ─────────────────────────────────────────────────────────────────────────
@@ -175,11 +173,11 @@ class CombatService {
             return res.status(400).json({ success: false, message: 'No puedes atacar tu propio ejército' });
         }
 
-        // ── Seasonal lock: no attacks during the truce (00:00–12:00 Spain) ─────
+        // ── Seasonal lock: no attacks during the truce (00:00–08:00 Spain) ─────
         if (!isCampaignSeason()) {
             return res.status(403).json({
                 success: false,
-                message: 'Es tiempo de tregua: los ejércitos no pueden atacar hasta las 12:00 (hora de España), cuando empieza la campaña.'
+                message: 'Es tiempo de tregua: los ejércitos no pueden atacar hasta las 08:00 (hora de España), cuando empieza la campaña.'
             });
         }
 
@@ -233,6 +231,13 @@ class CombatService {
             const worldResult = await client.query('SELECT current_turn FROM world_state LIMIT 1');
             const turn = worldResult.rows[0]?.current_turn ?? 0;
 
+            // New players are protected
+            const protection = await newbieProtection.checkAttack(client, player_id, defender.player_id);
+            if (!protection.ok) {
+                await client.query('ROLLBACK');
+                return res.status(400).json({ success: false, message: protection.message });
+            }
+
             // Attacking while still recovering from a battle abandons the wounded (before the
             // pre-combat snapshot, so those men do not show up as battle casualties)
             await this._abandonWoundedInStack(client, attackStack.stack, player_id, turn);
@@ -255,6 +260,7 @@ class CombatService {
             await RelationService.declareWarOnAttack(client, player_id, defender.player_id, {
                 target: `al ejército ${defender.name}`, turn,
             });
+            await newbieProtection.waiveOnAttack(client, player_id, defender.player_id, turn);
 
             // 6. Resolver combate — defensor recibe +10% de PC
             const battle = await this.resolveCombat(
@@ -503,11 +509,11 @@ class CombatService {
         // tasaOnB = % de bajas que A inflige sobre B
         // tasaOnA = % de bajas que B inflige sobre A
 
-        // Penalización de aislamiento: ejército sin conexión a territorio propio o libre → ATK y DEF al 50%
-        const armyAIsolated = await this._isArmyIsolated(client, h3Index, armyA.player_id);
-        const armyBIsolated = await this._isArmyIsolated(client, h3Index, armyB.player_id);
-        if (armyAIsolated) Logger.engine(`[COMBAT] Army ${armyAId} (${armyA.name}) aislado en ${h3Index} → penalización 50%`);
-        if (armyBIsolated) Logger.engine(`[COMBAT] Army ${armyBId} (${armyB.name}) aislado en ${h3Index} → penalización 50%`);
+        // Penalización por falta de suministro: ejército sin línea hasta su capital → ATK y DEF al 50%
+        const armyAIsolated = !(await getArmySupply(client, h3Index, armyA.player_id)).supplied;
+        const armyBIsolated = !(await getArmySupply(client, h3Index, armyB.player_id)).supplied;
+        if (armyAIsolated) Logger.engine(`[COMBAT] Army ${armyAId} (${armyA.name}) sin suministro en ${h3Index} → penalización 50%`);
+        if (armyBIsolated) Logger.engine(`[COMBAT] Army ${armyBId} (${armyB.name}) sin suministro en ${h3Index} → penalización 50%`);
 
         dbg('── Cálculo A→B ──────────────────────────────────────────────────');
         const tasaOnB = await this._calculateDamageRate(client, troopsA, troopsB, terrain, bIsDefender, armyA.player_id, armyAId, dbg, h3Index, armyAIsolated, armyBIsolated);
@@ -1261,7 +1267,7 @@ class CombatService {
         if (rows.length === 0) return { error: 'No tienes ejércitos en esta casilla.' };
         const free = rows.filter(r => !r.on_cooldown);
         if (free.length === 0) {
-            return { error: 'Ninguno de tus ejércitos en esta casilla puede atacar todavía. Deben esperar a que pase el período de enfriamiento.', code: 'COOLDOWN_ACTIVE' };
+            return { error: 'Ninguno de tus ejércitos en esta casilla puede atacar todavía. Deben esperar a que termine su recuperación.', code: 'COOLDOWN_ACTIVE' };
         }
         free.sort((a, b) =>
             (a.troops > 0) !== (b.troops > 0) ? (a.troops > 0 ? -1 : 1)
@@ -1452,22 +1458,6 @@ class CombatService {
         }
 
         return events.filter(Boolean);
-    }
-
-    /**
-     * Devuelve true si el ejército está aislado: ninguno de los hexágonos adyacentes
-     * (ni el propio) pertenece al jugador ni es territorio libre.
-     * Los ejércitos rebeldes (player_id NULL) nunca se consideran aislados.
-     */
-    async _isArmyIsolated(client, h3Index, playerId) {
-        if (!playerId) return false;
-        const vicinity = h3.gridDisk(h3Index, 1);
-        const res = await client.query(`
-            SELECT 1 FROM h3_map
-            WHERE h3_index = ANY($1) AND (player_id = $2 OR player_id IS NULL)
-            LIMIT 1
-        `, [vicinity, playerId]);
-        return res.rows.length === 0;
     }
 
     /** Elimina un ejército y su ruta de la base de datos. */

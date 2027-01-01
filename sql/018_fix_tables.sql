@@ -10,7 +10,8 @@ ADD COLUMN IF NOT EXISTS recovering INT4 DEFAULT 0;
 -- 3. Registrar el cambio en tu tabla de versiones manual
 -- (Cambiando el nombre al que corresponda en tu secuencia)
 INSERT INTO schema_migrations (script_name) 
-VALUES ('018_fix_tablesds.sql');
+VALUES ('018_fix_tablesds.sql')
+ON CONFLICT DO NOTHING;
 
 -- 4. Verificar que se han creado correctamente
 SELECT column_name, data_type, character_maximum_length 

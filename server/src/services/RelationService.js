@@ -11,9 +11,11 @@ const _DIP_MSG = {
         alianza:      ({ from }) => `El clan ${from} propone sellar una alianza entre vuestros pueblos. Unidos, podríais hacer temblar a vuestros enemigos comunes. La propuesta merece deliberación.`,
         tributo:      ({ from, rate, months }) => `El jefe del clan ${from} exige un tributo del ${rate}% de vuestros ingresos durante ${months} meses. Debéis meditar detenidamente vuestra respuesta, pues una negativa puede ser entendida como una declaración de guerra.`,
         guerra:       ({ from }) => `El clan ${from} os declara la guerra formalmente. Las fronteras ya no son seguras. Preparad vuestras defensas y encomendaos a vuestros dioses.`,
+        paz:          ({ from }) => `El clan ${from} os ofrece la paz. Si la aceptáis, la guerra entre vuestros pueblos terminará. Respondedle en Propuestas.`,
         _default:     ({ from, typeName }) => `El clan ${from} os propone un tratado de ${typeName}. Revisad la propuesta y responded con sabiduría.`,
     },
     propose_confirm: {
+        paz:      ({ to }) => `Vuestra propuesta de paz ha sido enviada al clan ${to}. La guerra sigue mientras no responda.`,
         _default: ({ to, typeName }) => `Vuestra propuesta de ${typeName} ha sido enviada al clan ${to}. Aguardad su respuesta con paciencia... o con la espada lista.`,
     },
     accept: {
@@ -25,9 +27,11 @@ const _DIP_MSG = {
         alianza:      ({ to }) => `El clan ${to} acepta la alianza. Vuestras tropas combatirán codo a codo contra cualquier enemigo común. Que tiemblen vuestros rivales.`,
         tributo:      ({ to, rate, months }) => `El clan ${to} acepta rendir tributo. Durante los próximos ${months} meses, el ${rate}% de sus ingresos fluirá hacia vuestras arcas.`,
         guerra:       ({ to }) => `El clan ${to} acepta el estado de guerra. Que los dioses decidan el destino de ambos pueblos. Que hablen las armas.`,
+        paz:          ({ to }) => `El clan ${to} acepta vuestra paz. La guerra entre vuestros pueblos ha terminado.`,
         _default:     ({ to, typeName }) => `El clan ${to} ha aceptado vuestra propuesta de ${typeName}.`,
     },
     accept_confirm: {
+        paz:      ({ from }) => `Habéis aceptado la paz que os ofrecía el clan ${from}. La guerra entre vuestros pueblos ha terminado.`,
         _default: ({ from, typeName }) => `Habéis sellado el tratado de ${typeName} con el clan ${from}. Que los dioses sean testigos de vuestro juramento.`,
     },
     reject: {
@@ -39,9 +43,18 @@ const _DIP_MSG = {
         alianza:      ({ to }) => `El clan ${to} rechaza vuestra propuesta de alianza. Vuestra posición estratégica queda debilitada.`,
         tributo:      ({ to }) => `El clan ${to} se niega a pagar el tributo exigido. Esta afrenta pública no puede quedar sin respuesta.`,
         guerra:       ({ to }) => `El clan ${to} ignora vuestra declaración de guerra. Decidid si presionaréis o esperáis un momento más propicio.`,
+        paz:          ({ to }) => `El clan ${to} rechaza vuestra paz. La guerra continúa.`,
         _default:     ({ to, typeName }) => `El clan ${to} ha rechazado vuestra propuesta de ${typeName}.`,
     },
+    withdraw: {
+        paz:      ({ breaker }) => `El clan ${breaker} ha retirado su propuesta de paz. La guerra continúa.`,
+        _default: ({ breaker, typeName }) => `El clan ${breaker} ha retirado su propuesta de ${typeName}.`,
+    },
+    withdraw_confirm: {
+        _default: ({ other, typeName }) => `Habéis retirado vuestra propuesta de ${typeName} al clan ${other}.`,
+    },
     reject_confirm: {
+        paz:      ({ from }) => `Habéis rechazado la paz que os ofrecía el clan ${from}. La guerra continúa.`,
         _default: ({ from, typeName }) => `Habéis rechazado la propuesta de ${typeName} del clan ${from}. Vuestros mensajeros llevan ya vuestra respuesta.`,
     },
     break: {
@@ -95,6 +108,7 @@ const {
     REPUTATION_WAR_BY_ATTACK, REPUTATION_WAR_BREAKING_TREATIES, REPUTATION_WAR_DEFENDING_CLIENT,
     REPUTATION_MIN, REPUTATION_MAX,
     TURNS_PER_MONTH,
+    PEACE_BOT_REJECT_RATIO,
 } = require('../config/RelationConfig.js');
 
 const MAX_PENDING_PROPOSALS = 5;
@@ -139,6 +153,9 @@ class RelationService {
             terms_duration_months:  rel.terms_duration_months,
             expires_at_turn:        rel.expires_at_turn,
             started_at:     rel.started_at,
+            days_active:    rel.days_active ?? null,   // game days (1 turn = 1 day)
+            peace_proposed_by: rel.peace_proposed_by ?? null,
+            peace_relation_id: rel.peace_relation_id ?? null,
             proposed_at:    rel.proposed_at,
             can_break:      isPayer ? rel.breakable_by_payer : rel.breakable_by_receiver,
         };
@@ -159,6 +176,15 @@ class RelationService {
      * Devuelve { ok: true } o { ok: false, message: '...' }.
      */
     async _validateNewRelation(client, fromId, toId, type, terms = {}) {
+        // Peace: only between two lords at war; none of the treaty rules apply
+        if (type.code === 'paz') {
+            const between = await RelationModel.getActiveBetween(client, fromId, toId);
+            if (!between.some(r => r.code === 'guerra')) {
+                return { ok: false, message: 'No estáis en guerra con ese señor.' };
+            }
+            return { ok: true };
+        }
+
         // 1. Restricción de cultura
         if (type.creator_cultures && type.creator_cultures.length > 0) {
             const { rows } = await client.query(
@@ -270,6 +296,17 @@ class RelationService {
                  WHERE from_player_id = $1 AND status = 'pending'`,
                 [from_player_id, to_player_id, type.id]
             );
+            if (type.code === 'paz') {
+                const { rows: theirs } = await client.query(
+                    `SELECT 1 FROM player_relations
+                     WHERE from_player_id = $1 AND to_player_id = $2 AND type_id = $3 AND status = 'pending'`,
+                    [to_player_id, from_player_id, type.id]
+                );
+                if (theirs.length > 0) {
+                    await client.query('ROLLBACK');
+                    return res.status(400).json({ success: false, message: 'Ese señor ya te ha propuesto la paz. Acéptala en Propuestas.' });
+                }
+            }
             if (pendingRows[0].same > 0) {
                 await client.query('ROLLBACK');
                 return res.status(400).json({ success: false, message: 'Ya le has hecho esta propuesta y está pendiente de respuesta.' });
@@ -374,6 +411,13 @@ class RelationService {
             const { rows: ws } = await client.query('SELECT current_turn FROM world_state WHERE id = 1');
             const currentTurn  = ws[0]?.current_turn ?? 0;
 
+            if (rel.code === 'paz') {
+                await this._signPeace(client, rel, currentTurn);
+                await client.query('COMMIT');
+                Logger.action(`Player ${player_id} acepta la paz con player ${rel.from_player_id}`, { relation_id });
+                return res.json({ success: true, peace: true });
+            }
+
             const activated = await RelationModel.activate(client, relation_id, currentTurn, TURNS_PER_MONTH);
             if (!activated) {
                 await client.query('ROLLBACK');
@@ -454,6 +498,11 @@ class RelationService {
             // the breakable_by_* rules and the reputation penalty are for active relations
             const isPending = rel.status === 'pending';
 
+            if (!isPending && rel.code === 'guerra') {
+                await client.query('ROLLBACK');
+                return res.status(403).json({ success: false, message: 'La guerra no se puede romper. Propón la paz y espera a que la otra parte la acepte.' });
+            }
+
             // Devotio: irrompible por cualquiera
             if (!isPending && !rel.breakable_by_payer && !rel.breakable_by_receiver) {
                 await client.query('ROLLBACK');
@@ -491,9 +540,10 @@ class RelationService {
             const otherPlayerId = isPayer ? rel.to_player_id   : rel.from_player_id;
             const otherName     = isPayer ? rel.to_display_name : rel.from_display_name;
             const breakerName   = isPayer ? rel.from_display_name : rel.to_display_name;
-            const isRejection   = rel.status === 'pending';
-            const action        = isRejection ? 'reject' : 'break';
-            const confirmAction = isRejection ? 'reject_confirm' : 'break_confirm';
+            // Pending: the proposer withdraws it, the recipient rejects it
+            const isWithdrawal  = isPending && isPayer;
+            const action        = isWithdrawal ? 'withdraw' : isPending ? 'reject' : 'break';
+            const confirmAction = `${action}_confirm`;
             const msgParams3    = { from: rel.from_display_name, to: rel.to_display_name, breaker: breakerName, other: otherName, typeName: rel.type_name };
 
             await Promise.all([
@@ -607,6 +657,119 @@ class RelationService {
         } finally {
             client.release();
         }
+    }
+
+    // ── Paz ───────────────────────────────────────────────────
+
+    /**
+     * Accepted peace proposal: ends the war between the two lords and the proposal itself.
+     * No reputation change. Both notices are written inside the transaction.
+     * Used by RelationService.accept (players) and answerPeaceProposals (bots).
+     *
+     * @param {object} client - pg client with an open transaction
+     * @param {object} rel    - the pending "paz" relation (RelationModel.getById row)
+     */
+    async _signPeace(client, rel, turn) {
+        const { rows: wars } = await client.query(`
+            UPDATE player_relations pr
+            SET status = 'ended', ended_at = NOW(), end_reason = 'peace'
+            FROM relation_types rt
+            WHERE rt.id = pr.type_id AND rt.code = 'guerra' AND pr.status = 'active'
+              AND ((pr.from_player_id = $1 AND pr.to_player_id = $2) OR
+                   (pr.from_player_id = $2 AND pr.to_player_id = $1))
+            RETURNING pr.relation_id
+        `, [rel.from_player_id, rel.to_player_id]);
+        for (const war of wars) {
+            await RelationModel.logEvent(client, {
+                relation_id: war.relation_id, event_type: 'peace',
+                actor_player_id: rel.to_player_id, turn_number: turn,
+            });
+        }
+
+        await RelationModel.end(client, rel.relation_id, 'accepted');
+        await RelationModel.logEvent(client, {
+            relation_id: rel.relation_id, event_type: 'accepted',
+            actor_player_id: rel.to_player_id, turn_number: turn,
+        });
+
+        const params = { from: rel.from_display_name, to: rel.to_display_name, typeName: rel.type_name };
+        await NotificationService.createInTransaction(client, rel.from_player_id, 'General', _dipMsg('accept', 'paz', params), turn);
+        await NotificationService.createInTransaction(client, rel.to_player_id,   'General', _dipMsg('accept_confirm', 'paz', params), turn);
+    }
+
+    /** Rejected peace proposal (bots; players reject through breakRelation) */
+    async _rejectPeace(client, rel, turn) {
+        await RelationModel.end(client, rel.relation_id, 'broken_receiver');
+        await RelationModel.logEvent(client, {
+            relation_id: rel.relation_id, event_type: 'broken',
+            actor_player_id: rel.to_player_id, turn_number: turn, details: { reason: 'rejected' },
+        });
+        const params = { from: rel.from_display_name, to: rel.to_display_name, typeName: rel.type_name };
+        await NotificationService.createInTransaction(client, rel.from_player_id, 'General', _dipMsg('reject', 'paz', params), turn);
+        await NotificationService.createInTransaction(client, rel.to_player_id,   'General', _dipMsg('reject_confirm', 'paz', params), turn);
+    }
+
+    /**
+     * A bot answers the peace proposals it has received: it accepts unless its troops exceed
+     * the proposer's by PEACE_BOT_REJECT_RATIO. Each answer runs in its own transaction.
+     * @returns {Promise<Array<{relation_id:number, accepted:boolean}>>}
+     */
+    async answerPeaceProposals(botPlayerId, turn) {
+        const { rows: proposals } = await pool.query(`
+            SELECT pr.relation_id
+            FROM player_relations pr
+            JOIN relation_types rt ON rt.id = pr.type_id
+            WHERE rt.code = 'paz' AND pr.status = 'pending' AND pr.to_player_id = $1
+            ORDER BY pr.proposed_at
+        `, [botPlayerId]);
+
+        const answers = [];
+        for (const { relation_id } of proposals) {
+            const client = await pool.connect();
+            try {
+                await client.query('BEGIN');
+                const rel = await RelationModel.getById(client, relation_id);
+                if (!rel || rel.status !== 'pending') { await client.query('ROLLBACK'); continue; }
+                await client.query(
+                    'SELECT player_id FROM players WHERE player_id = ANY($1::int[]) ORDER BY player_id FOR NO KEY UPDATE',
+                    [[rel.from_player_id, rel.to_player_id]]
+                );
+
+                // The war may have ended meanwhile: the proposal is then void
+                const type = await RelationModel.getType(client, 'paz');
+                const check = await this._validateNewRelation(client, rel.from_player_id, rel.to_player_id, type);
+                if (!check.ok) {
+                    await RelationModel.end(client, relation_id, 'invalid');
+                    await client.query('COMMIT');
+                    continue;
+                }
+
+                const { rows: strength } = await client.query(`
+                    SELECT a.player_id, COALESCE(SUM(t.quantity), 0)::int AS troops
+                    FROM armies a
+                    JOIN troops t ON t.army_id = a.army_id
+                    WHERE a.player_id = ANY($1::int[])
+                    GROUP BY a.player_id
+                `, [[rel.from_player_id, rel.to_player_id]]);
+                const troopsOf = (id) => strength.find(r => r.player_id === id)?.troops ?? 0;
+                const botTroops      = troopsOf(rel.to_player_id);
+                const proposerTroops = troopsOf(rel.from_player_id);
+                const accepted = botTroops <= proposerTroops * PEACE_BOT_REJECT_RATIO;
+
+                if (accepted) await this._signPeace(client, rel, turn);
+                else          await this._rejectPeace(client, rel, turn);
+                await client.query('COMMIT');
+
+                Logger.bot(botPlayerId, `[TURN ${turn}] paz con ${rel.from_display_name}: ${accepted ? 'aceptada' : 'rechazada'} (tropas ${botTroops} vs ${proposerTroops})`);
+                answers.push({ relation_id, accepted });
+            } catch (err) {
+                await client.query('ROLLBACK').catch(() => {});
+                Logger.error(err, { context: 'RelationService.answerPeaceProposals', botPlayerId, relation_id, turn });
+            } finally {
+                client.release();
+            }
+        }
+        return answers;
     }
 
     // ── Hook: ataque a un señor con el que no hay guerra ──────

@@ -45,10 +45,26 @@
             <span class="mil-mode-desc">Se queda a defender este territorio</span>
           </span>
         </button>
+        <button v-if="fieldArmies.length" type="button" role="radio" class="mil-mode-btn" :aria-checked="recruitMode === 'reinforce'" @click="recruitMode = 'reinforce'">
+          <span class="mil-mode-icon" v-html="iconSvg('merge', 18)"></span>
+          <span class="mil-mode-text">
+            <span class="mil-mode-name">Reforzar ejército</span>
+            <span class="mil-mode-desc">Se suman a un ejército que está aquí</span>
+          </span>
+        </button>
+      </div>
+
+      <div v-if="recruitMode === 'reinforce'" class="mil-section">
+        <label for="mil-target" class="mil-section-title">Ejército</label>
+        <select id="mil-target" v-model="targetArmyId" class="mil-text">
+          <option v-for="a in fieldArmies" :key="a.army_id" :value="a.army_id">
+            {{ a.name }} ({{ formatNumber(a.total_troops) }} soldados)
+          </option>
+        </select>
       </div>
 
       <p v-if="atFieldArmyLimit" class="mil-note mil-note--bad">
-        Ya mandas {{ armyCount }} de {{ armyLimit }} ejércitos. Para formar otro necesitas más territorios; mientras tanto puedes reclutar como guarnición.
+        Ya mandas {{ armyCount }} de {{ armyLimit }} ejércitos. Para formar otro necesitas más territorios; mientras tanto puedes reclutar como guarnición<template v-if="fieldArmies.length"> o reforzar un ejército que esté aquí</template>.
       </p>
       <p v-else-if="recruitMode === 'garrison'" class="mil-note">
         Las tropas no podrán moverse, pero defenderán el territorio con el bono de su edificio militar. Si ya hay guarnición, se suman a ella.
@@ -98,6 +114,7 @@
         <button type="button" class="mil-btn mil-btn--primary" :disabled="!canBulkRecruit || isRecruiting" @click="handleBulkRecruit">
           <template v-if="isRecruiting">Reclutando…</template>
           <template v-else-if="recruitMode === 'garrison'">Acuartelar {{ formatNumber(totalSelectedTroops) }}</template>
+          <template v-else-if="recruitMode === 'reinforce'">Reforzar con {{ formatNumber(totalSelectedTroops) }}</template>
           <template v-else>Reclutar {{ formatNumber(totalSelectedTroops) }}</template>
         </button>
       </footer>
@@ -106,7 +123,7 @@
 </template>
 
 <script setup>
-import { ref, reactive, computed } from 'vue';
+import { ref, reactive, computed, watch } from 'vue';
 import { iconSvg } from '../utils/icons.js';
 
 const props = defineProps({
@@ -119,12 +136,27 @@ const props = defineProps({
   armyLimit: { type: Number, default: 2 },
   recruitablePool: { type: Number, default: null },
   playerCultureId: { type: Number, default: null },
+  // Own field armies standing on this fief: [{ army_id, name, total_troops }]
+  fieldArmies: { type: Array, default: () => [] },
 });
 
 const emit = defineEmits(['bulkRecruit', 'back']);
 
 const armyName = ref('');
-const recruitMode = ref('field');  // 'field' | 'garrison'
+const recruitMode = ref('field');  // 'field' | 'garrison' | 'reinforce'
+const targetArmyId = ref(null);
+
+// Default target: the biggest army here. Drop the mode if no army is left.
+watch(() => props.fieldArmies, (list) => {
+  if (!list.length) {
+    targetArmyId.value = null;
+    if (recruitMode.value === 'reinforce') recruitMode.value = 'field';
+    return;
+  }
+  if (!list.some(a => a.army_id === targetArmyId.value)) {
+    targetArmyId.value = [...list].sort((a, b) => b.total_troops - a.total_troops)[0].army_id;
+  }
+}, { immediate: true });
 const unitQuantities = reactive({});
 
 // Solo muestra unidades de la cultura del jugador
@@ -207,6 +239,7 @@ const atFieldArmyLimit = computed(() =>
 
 const canBulkRecruit = computed(() => {
   if (!props.fief || totalSelectedTroops.value === 0) return false;
+  if (recruitMode.value === 'reinforce' && !targetArmyId.value) return false;
   const c = totalCost.value;
   if (overPool.value) return false;
   if (props.playerGold < c.gold) return false;
@@ -226,6 +259,7 @@ const handleBulkRecruit = () => {
     army_name: armyName.value.trim(),
     units,
     mode: recruitMode.value,
+    army_id: recruitMode.value === 'reinforce' ? targetArmyId.value : null,
   });
 
   Object.keys(unitQuantities).forEach(k => { unitQuantities[k] = 0; });
@@ -254,7 +288,7 @@ const handleBulkRecruit = () => {
 .mil-gold { color: var(--gold); font-weight: 700; }
 .mil-short { color: var(--minium-text); font-weight: 700; }
 
-.mil-mode { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.mil-mode { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
 .mil-mode-btn {
   display: flex; align-items: center; gap: 12px; padding: 12px 14px; text-align: left; cursor: pointer;
   background: var(--umbra); border: 1px solid var(--umbra-line); border-radius: 4px; font-family: var(--font-text);

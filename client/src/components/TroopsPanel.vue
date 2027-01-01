@@ -292,7 +292,7 @@ const status = (army) => {
 /** Actions available for an army, in a stable order */
 const actionsFor = (army) => {
   const acts = [
-    { key: 'inspect', icon: 'scout',  title: 'Ver detalles', run: () => openInspect(army) },
+    { key: 'inspect', icon: 'details',  title: 'Ver detalles', run: () => openInspect(army) },
     { key: 'locate',  icon: 'locate', title: 'Localizar en el mapa', run: () => handleLocate(army) },
   ];
   if (army.destination) {

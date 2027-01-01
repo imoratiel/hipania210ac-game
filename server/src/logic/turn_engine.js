@@ -13,13 +13,14 @@ const { processWorkerMovements } = require('./workerMovement');
 const GAME_CONFIG = require('../config/constants');
 const { getPopulationCap } = require('../config/gameFunctions');
 const { Logger } = require('../utils/logger');
-const { calculateExpectedTurn, msUntilNextBoundary } = require('../utils/gameCalendar');
+const { msUntilNextBoundary } = require('../utils/gameCalendar');
 const cache = require('../services/CacheService');
 const ArmySimulationService = require('../services/ArmySimulationService');
 const NotificationService = require('../services/NotificationService');
 const CharacterService = require('../services/CharacterService');
 const { calculateHappiness } = require('../services/FiefService');
 const h3 = require('h3-js');
+const { refreshRealmColors } = require('./realmColors');
 
 /** Formats an H3 index as "lat, lng (h3_index)" for player-facing notifications */
 function fmtHex(h3_index) {
@@ -289,10 +290,10 @@ async function processSoldadas(client, turn) {
     try {
         Logger.engine(`[TURN ${turn}] Processing soldadas...`);
 
+        // Every player with armies, also one with no fiefs left (its armies pay from their provisions)
         const playersRes = await client.query(`
-            SELECT DISTINCT p.player_id FROM players p
-            JOIN h3_map m ON p.player_id = m.player_id
-            WHERE m.player_id IS NOT NULL
+            SELECT DISTINCT a.player_id FROM armies a
+            WHERE a.player_id IS NOT NULL AND a.is_rebel = FALSE
         `);
 
         for (const player of playersRes.rows) {
@@ -494,7 +495,6 @@ async function processMilitaryConsumption(client, turn, config) {
         }
 
         const randInt = (min, max) => Math.floor(Math.random() * (max - min + 1)) + min;
-        const SMALL_ARMY = 200;
 
         for (const { army } of armiesNeedingAttrition.values()) {
             const isStarving = starving.some(s => s.army_id === army.army_id);
@@ -504,18 +504,11 @@ async function processMilitaryConsumption(client, turn, config) {
                          :                          'falta de paga';
 
             const totalTroops = parseInt(army.total_troops);
-            let lost;
 
-            if (totalTroops < SMALL_ARMY) {
-                // Bajas fijas para ejércitos pequeños
-                const starvationLoss  = isStarving ? randInt(20, 30) : 0;
-                const desertionLoss   = isUnpaid   ? randInt(10, 20) : 0;
-                lost = starvationLoss + desertionLoss;
-            } else {
-                // Porcentaje para ejércitos grandes
-                const rate = (isStarving ? STARVATION_ATTRITION : 0) + (isUnpaid ? DESERTION_ATTRITION : 0);
-                lost = Math.ceil(totalTroops * rate);
-            }
+            // A percentage of the army with a floor, so a small army does not bleed one man at a time
+            const starvationLoss = isStarving ? Math.max(Math.ceil(totalTroops * STARVATION_ATTRITION), randInt(20, 30)) : 0;
+            const desertionLoss  = isUnpaid   ? Math.max(Math.ceil(totalTroops * DESERTION_ATTRITION),  randInt(10, 20)) : 0;
+            const lost = Math.min(totalTroops, starvationLoss + desertionLoss);
 
             await client.query(`
                 UPDATE troops SET quantity = GREATEST(0, quantity - CEIL(quantity::float / $1 * $2))
@@ -1718,9 +1711,9 @@ async function processGameTurn(pool, config) {
     try {
         await client.query('BEGIN');
 
-        // Check if game is paused; also read epoch and current turn for clock-based calculation
+        // Check if game is paused and read the current turn
         const pauseCheck = await client.query(
-            'SELECT is_paused, current_turn, game_epoch_timestamp FROM world_state WHERE id = 1'
+            'SELECT is_paused, current_turn FROM world_state WHERE id = 1'
         );
         const worldRow = pauseCheck.rows[0];
         if (worldRow?.is_paused === true) {
@@ -1729,25 +1722,16 @@ async function processGameTurn(pool, config) {
             return { success: false, message: 'Game is paused', paused: true };
         }
 
-        // Clock-based turn: derive expected turn from wall clock and fixed epoch.
-        // Falls back to current_turn + 1 if epoch not yet set (pre-migration).
-        const intervalMs = Math.max(2, config.gameplay?.turn_duration_seconds || 60) * 1000;
-        const epochMs    = worldRow.game_epoch_timestamp
-            ? new Date(worldRow.game_epoch_timestamp).getTime()
-            : null;
-        const expectedTurn = epochMs
-            ? calculateExpectedTurn(epochMs, intervalMs)
-            : (worldRow.current_turn + 1);
+        // One turn at a time: downtime (crash, stuck turn, machine off) never advances the
+        // game. The wall clock only decides WHEN the next turn runs, not which turn it is.
+        const newTurnValue = worldRow.current_turn + 1;
 
-        // Guard: never go backwards (e.g. clock skew, DST edge)
-        const newTurnValue = Math.max(worldRow.current_turn + 1, expectedTurn);
+        // Bound a stuck turn: a statement or lock wait that hangs aborts the transaction,
+        // the turn is rolled back and retried at the next boundary.
+        await client.query("SET LOCAL statement_timeout = '120s'");
+        await client.query("SET LOCAL lock_timeout = '30s'");
 
-        const skipped = newTurnValue - worldRow.current_turn - 1;
-        if (skipped > 0) {
-            Logger.engine(`[ENGINE] Gap detected: skipping ${skipped} turn(s), advancing game_date by ${skipped + 1} day(s)`);
-        }
-
-        // Advance turn and date (date advances by the full gap so history stays coherent)
+        // Advance turn and date by one
         const newState = await client.query(`
             UPDATE world_state
             SET current_turn = $1,
@@ -2071,6 +2055,10 @@ async function processGameTurn(pool, config) {
             const AIManagerService = require('../services/AIManagerService');
             await AIManagerService.processAITurn(newTurn);
         }
+
+        // Realm colours on the map: repaint only realms that now share a colour with a neighbour
+        await refreshRealmColors(pool);
+
         Logger.engine(`[TURN ${newTurn}] Completed successfully - Next turn in ${config.gameplay?.turn_duration_seconds || 60}s`);
 
         return { success: true, turn: newTurn, date: newDate, dayOfYear: crossedDays[crossedDays.length - 1]?.doy ?? null };

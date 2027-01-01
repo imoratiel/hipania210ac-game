@@ -61,10 +61,10 @@
           <table class="adm-table">
             <thead>
               <tr>
-                <th scope="col">Fecha</th>
-                <th scope="col">Jugador</th>
-                <th scope="col">Mensaje</th>
-                <th scope="col">Estado</th>
+                <SortTh :sort="reportSort" col="created_at">Fecha</SortTh>
+                <SortTh :sort="reportSort" col="player">Jugador</SortTh>
+                <SortTh :sort="reportSort" col="message">Mensaje</SortTh>
+                <SortTh :sort="reportSort" col="status">Estado</SortTh>
               </tr>
             </thead>
             <tbody>
@@ -100,6 +100,8 @@
 import { ref, computed, onMounted } from 'vue'
 import axios from 'axios'
 import { iconSvg } from '../../utils/icons.js'
+import SortTh from '../SortTh.vue'
+import { useTableSort } from '../useTableSort.js'
 
 const STATUSES = [
   { value: 'Nuevo',                tag: 'adm-tag--bad'  },
@@ -119,11 +121,20 @@ const selected = ref(null)
 const PER_PAGE   = 20
 const totalPages = computed(() => Math.max(1, Math.ceil(total.value / PER_PAGE)))
 
+// Sorted by the server (paginated). Until a header is clicked: open reports first, newest first
+const reportSort = useTableSort({
+  columns: { created_at: { first: 'desc' } },
+  onChange: () => { page.value = 1; load() },
+})
+
 async function load() {
   loading.value = true
   try {
     const { data } = await axios.get('/api/admin/bug-reports', {
-      params: { status: activeStatuses.value.join(','), page: page.value },
+      params: {
+        status: activeStatuses.value.join(','), page: page.value,
+        ...(reportSort.key.value ? { sort: reportSort.key.value, dir: reportSort.dir.value } : {}),
+      },
       withCredentials: true,
     })
     if (data.success) {

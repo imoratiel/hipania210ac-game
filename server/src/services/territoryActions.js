@@ -34,17 +34,141 @@ const { findContiguousFiefs, senorioMaxFiefs } = require('../logic/contiguitySea
 const { generateDivisionName }  = require('../logic/CulturalNameGenerator');
 const { getUniqueDivisionName } = require('../logic/NamingService');
 const { CONFIG }            = require('../config.js');
+const newbieProtection      = require('../logic/newbieProtection');
 const GAME_CONFIG           = require('../config/constants');
 const { Logger }            = require('../utils/logger');
-const { GameActionError, canPerformAction, applyCooldown, processConquestLoot } = require('./gameActions');
+const { GameActionError, canPerformAction, applyCooldown, processConquestLoot, inheritCooldowns } = require('./gameActions');
 const { validateName, NAME_RULES } = require('../utils/nameValidator');
 const { isCampaignSeason } = require('../utils/gameCalendar');
+const { getArmySupply }    = require('../logic/supplyLine');
 
 // Gold cost of colonizing a free hex (the first fief and the exile refoundation are free)
 const CLAIM_COST_GOLD = 100;
 
 const fmt = (n) => Number(n || 0).toLocaleString('es-ES', { useGrouping: 'always' });
 const actor = (meta, playerId) => (meta?.actorName ? `[${meta.actorName}]` : `[Jugador ${playerId}]`);
+
+// ─── Division membership of newly gained fiefs ────────────────────────────────
+
+/**
+ * Puts newly gained fiefs in one of the player's divisions: one that already borders
+ * them and still has room under the señorío maximum (nearest capital first). With no
+ * such division they stay free, so they can later found a new division.
+ *
+ * @returns {Promise<number|null>} the division joined, or null
+ */
+async function joinAdjacentDivision(client, playerId, hexes) {
+    if (!hexes || hexes.length === 0) return null;
+    const own = new Set(hexes);
+    const neighbors = [...new Set(hexes.flatMap(h => h3.gridDisk(h, 1)))].filter(n => !own.has(n));
+
+    const res = await client.query(`
+        SELECT pd.id, pd.capital_h3,
+               (SELECT COUNT(*)::int
+                  FROM territory_details t2 JOIN h3_map m2 ON m2.h3_index = t2.h3_index
+                 WHERE t2.division_id = pd.id AND m2.player_id = $1) AS fief_count
+        FROM political_divisions pd
+        WHERE pd.player_id = $1
+          AND EXISTS (SELECT 1
+                        FROM territory_details td JOIN h3_map m ON m.h3_index = td.h3_index
+                       WHERE td.division_id = pd.id AND m.player_id = $1
+                         AND td.h3_index = ANY($2::text[]))
+    `, [playerId, neighbors]);
+    if (res.rows.length === 0) return null;
+
+    const rank = await DivisionModel.GetSenorioRank(client, await KingdomModel.GetPlayerCulture(client, playerId));
+    const maxLimit = rank ? senorioMaxFiefs(rank) : Infinity;
+
+    let best = null;
+    let bestDist = Infinity;
+    for (const div of res.rows) {
+        if (div.fief_count + hexes.length > maxLimit) continue;
+        let dist = Infinity;
+        try { dist = h3.gridDistance(hexes[0], div.capital_h3); } catch (_) { /* incompatible cells */ }
+        if (best === null || dist < bestDist) { best = div; bestDist = dist; }
+    }
+    if (!best) return null;
+
+    await DivisionModel.AssignFiefsToDivision(client, best.id, hexes);
+    return best.id;
+}
+
+// ─── Conquest right ───────────────────────────────────────────────────────────
+
+/**
+ * Another lord's fief can only be conquered if at least one neighbour is the
+ * attacker's or free land (rivers don't count): a domain is eaten from its edges.
+ */
+async function hasConquestRight(client, playerId, h3_index) {
+    const neighbors = h3.gridDisk(h3_index, 1).filter(n => n !== h3_index);
+    const adj = await client.query(`
+        SELECT COUNT(*)::int AS count FROM h3_map
+        WHERE h3_index = ANY($1::text[])
+          AND (player_id = $2 OR (player_id IS NULL AND terrain_type_id != $3))
+    `, [neighbors, playerId, GAME_CONFIG.MAP.RIVER_TERRAIN_TYPE_ID]);
+    return adj.rows[0].count > 0;
+}
+
+// ─── Realm refoundation ───────────────────────────────────────────────────────
+
+/**
+ * Makes `capitalHex` the realm capital of a player who had none (first fief, or back
+ * from exile) and clears the exile. A player left with no division of its own also
+ * gets an initial señorío over `hexes` (those still outside a division), like a new
+ * realm: without one its fiefs would pay no taxes and it could never grow.
+ * The boundary is written here with the same client, so the caller does nothing after COMMIT.
+ *
+ * @returns {Promise<number|null>} id of the señorío created, or null
+ */
+async function refoundRealm(client, playerId, capitalHex, hexes) {
+    await KingdomModel.SetCapital(client, capitalHex, playerId);
+    await KingdomModel.ClearExileStatus(client, playerId);
+
+    const hasDivision = await client.query(`
+        SELECT 1 FROM political_divisions pd
+        WHERE pd.player_id = $1
+          AND EXISTS (SELECT 1 FROM territory_details td JOIN h3_map m ON m.h3_index = td.h3_index
+                       WHERE td.division_id = pd.id AND m.player_id = $1)
+        LIMIT 1
+    `, [playerId]);
+    if (hasDivision.rows.length > 0) return null;
+
+    const freeRes = await client.query(`
+        SELECT m.h3_index FROM h3_map m
+        LEFT JOIN territory_details td ON td.h3_index = m.h3_index
+        WHERE m.player_id = $1 AND m.h3_index = ANY($2::text[]) AND td.division_id IS NULL
+    `, [playerId, hexes]);
+    const fiefs = freeRes.rows.map(r => r.h3_index);
+    if (!fiefs.includes(capitalHex)) return null;
+
+    const culture = await KingdomModel.GetPlayerCulture(client, playerId);
+    const rank    = await DivisionModel.GetSenorioRank(client, culture);
+    if (!rank) return null;
+
+    const terrainRes = await client.query(`
+        SELECT t.name AS terrain_name, COUNT(*) AS cnt
+        FROM h3_map m JOIN terrain_types t ON m.terrain_type_id = t.terrain_type_id
+        WHERE m.h3_index = ANY($1::text[])
+        GROUP BY t.name ORDER BY cnt DESC LIMIT 1
+    `, [fiefs]);
+    const baseName = generateDivisionName(culture, capitalHex, terrainRes.rows[0]?.terrain_name ?? null);
+    const name     = await getUniqueDivisionName(client, baseName, playerId);
+    const division = await DivisionModel.CreateDivision(client, {
+        player_id: playerId, name, noble_rank_id: rank.id, capital_h3: capitalHex,
+    });
+    if (!division) return null;
+    await DivisionModel.AssignFiefsToDivision(client, division.id, fiefs, { onlyFree: true });
+
+    const geojson = {
+        type: 'Feature',
+        properties: { division_id: division.id },
+        geometry: { type: 'MultiPolygon', coordinates: h3.cellsToMultiPolygon(fiefs, true) },
+    };
+    await DivisionModel.UpdateBoundary(client, division.id, geojson);
+
+    Logger.action(`[Jugador ${playerId}] señorío inicial "${name}" al refundar el reino (${fiefs.length} feudos)`, playerId);
+    return division.id;
+}
 
 // ─── Claim (colonize a free hex) ──────────────────────────────────────────────
 
@@ -87,10 +211,6 @@ async function executeClaim(client, playerId, { h3_index }, meta = {}) {
     }
 
     await KingdomModel.ClaimHex(client, h3_index, playerId);
-    if (isFoundation) {
-        await KingdomModel.SetCapital(client, h3_index, playerId);
-        if (isExiled) await KingdomModel.ClearExileStatus(client, playerId);
-    }
     await KingdomModel.InsertTerritoryDetails(client, h3_index);
     await KingdomModel.DeductGold(client, playerId, cost);
 
@@ -105,25 +225,19 @@ async function executeClaim(client, playerId, { h3_index }, meta = {}) {
         }
     }
 
-    // New fiefs join the player's nearest division (so they pay taxes)
-    const allNewHexes = [h3_index, ...bonusHexes];
-    const divisions = await DivisionModel.GetPlayerDivisions(client, playerId);
-    if (divisions.length > 0) {
-        let bestDiv = divisions[0];
-        let bestDist = Infinity;
-        for (const div of divisions) {
-            try {
-                const dist = h3.gridDistance(h3_index, div.capital_h3);
-                if (dist < bestDist) { bestDist = dist; bestDiv = div; }
-            } catch (_) { /* incompatible cells */ }
-        }
-        await DivisionModel.AssignFiefsToDivision(client, bestDiv.id, allNewHexes);
+    if (isFoundation) {
+        // Capital, exile cleared and, with no division left, an initial señorío
+        await refoundRealm(client, playerId, h3_index, [h3_index, ...bonusHexes]);
+    } else {
+        // New fiefs join a bordering division with room (so they pay taxes); otherwise they stay free
+        await joinAdjacentDivision(client, playerId, [h3_index, ...bonusHexes]);
     }
 
     Logger.action(`${actor(meta, playerId)} colonizó ${h3_index}${isFoundation ? ` (capital) + ${bonusHexes.length} adyacentes` : ''}`, playerId);
 
     return {
         isCapital:       isFoundation,
+        wasExiled:       isExiled,
         bonusHexes,
         territoryNumber: territoryCount + 1,
         cost,
@@ -214,11 +328,11 @@ async function executeFiefConquest(client, playerId, { army_id, h3_index }, meta
     const ownedByOther = hex.player_id !== null;
     // Taking another lord's fief is war: not during the truce (free land can still be claimed)
     if (ownedByOther && !isCampaignSeason()) {
-        throw new GameActionError('Es tiempo de tregua: no puedes conquistar feudos de otros señores hasta las 12:00 (hora de España), cuando empieza la campaña.');
+        throw new GameActionError('Es tiempo de tregua: no puedes conquistar feudos de otros señores hasta las 08:00 (hora de España), cuando empieza la campaña.');
     }
     if (ownedByOther && !(await canPerformAction(client, army_id, 'conquer'))) {
         throw new GameActionError(
-            'Este ejército no puede conquistar todavía el feudo de otro señor. Debe esperar a que pase el período de enfriamiento.',
+            'Este ejército no puede conquistar todavía el feudo de otro señor. Debe esperar a que termine su recuperación.',
             'COOLDOWN_ACTIVE'
         );
     }
@@ -230,16 +344,8 @@ async function executeFiefConquest(client, playerId, { army_id, h3_index }, meta
     // free land (rivers don't count), so a domain is eaten from its edges, fief by fief.
     // Free land has no such rule: an army standing on it can take it, even if it is an
     // enclave surrounded by another lord.
-    if (ownedByOther) {
-        const neighbors = h3.gridDisk(h3_index, 1).filter(n => n !== h3_index);
-        const adj = await client.query(`
-            SELECT COUNT(*)::int AS count FROM h3_map
-            WHERE h3_index = ANY($1::text[])
-              AND (player_id = $2 OR (player_id IS NULL AND terrain_type_id != $3))
-        `, [neighbors, playerId, GAME_CONFIG.MAP.RIVER_TERRAIN_TYPE_ID]);
-        if (adj.rows[0].count === 0) {
-            throw new GameActionError('Solo puedes conquistar el feudo de otro señor si linda con uno tuyo o con tierra libre.');
-        }
+    if (ownedByOther && !(await hasConquestRight(client, playerId, h3_index))) {
+        throw new GameActionError('Solo puedes conquistar el feudo de otro señor si linda con uno tuyo o con tierra libre.');
     }
 
     const enemyCheck = await client.query(
@@ -252,10 +358,14 @@ async function executeFiefConquest(client, playerId, { army_id, h3_index }, meta
 
     // Taking another lord's fief when not at war with them declares war and ends every treaty
     if (ownedByOther) {
+        const protection = await newbieProtection.checkAttack(client, playerId, hex.player_id);
+        if (!protection.ok) throw new GameActionError(protection.message);
+
         const RelationService = require('./RelationService.js');
         await RelationService.declareWarOnAttack(client, playerId, hex.player_id, {
             target: `el feudo ${hex.fief_name}`,
         });
+        await newbieProtection.waiveOnAttack(client, playerId, hex.player_id);
     }
 
     const troopsBefore = await client.query(
@@ -338,6 +448,7 @@ async function executeFiefConquest(client, playerId, { army_id, h3_index }, meta
     const conquered = result === 'victory' || result === 'draw';
     let cascadedFiefs = [];
     let isCapital = false;
+    let realmRefounded = false;
     if (conquered) {
         // Lazy require: resistance_system → CombatService → gameActions (cycle at load time)
         const { addConquestResistance } = require('../logic/resistance_system');
@@ -347,6 +458,17 @@ async function executeFiefConquest(client, playerId, { army_id, h3_index }, meta
         const td = await client.query('SELECT 1 FROM territory_details WHERE h3_index = $1', [h3_index]);
         if (td.rows.length === 0) await KingdomModel.InsertTerritoryDetails(client, h3_index);
         await client.query('UPDATE territory_details SET grace_turns = $1 WHERE h3_index = $2', [GRACE_TURNS_DEFAULT, h3_index]);
+        // A conquered fief leaves the loser's division and joins one of the conqueror's
+        // (if one borders it and has room). A division capital is handled below: its whole
+        // division changes hands.
+        const isDivisionCapital = previousOwner !== null && (await client.query(
+            'SELECT 1 FROM political_divisions WHERE player_id = $1 AND capital_h3 = $2',
+            [previousOwner, h3_index]
+        )).rows.length > 0;
+        if (!isDivisionCapital) {
+            await client.query('UPDATE territory_details SET division_id = NULL WHERE h3_index = $1', [h3_index]);
+            await joinAdjacentDivision(client, playerId, [h3_index]);
+        }
         await captureCharactersOnConquest(client, h3_index, army_id, playerId);
 
         const worldRow = await client.query('SELECT current_turn FROM world_state LIMIT 1');
@@ -394,10 +516,20 @@ async function executeFiefConquest(client, playerId, { army_id, h3_index }, meta
                 `, [playerId, divId, previousOwner]);
             }
         }
+
+        // An exiled conqueror (no capital) rebuilds its realm on the fief it has just taken
+        if (await KingdomModel.GetPlayerExileStatus(client, playerId)) {
+            await refoundRealm(client, playerId, h3_index, [h3_index]);
+            realmRefounded = true;
+        }
     }
 
-    // Cooldown after attacking another player's fief, whatever the outcome (if the army still exists)
-    if (ownedByOther && !armyDestroyed) await applyCooldown(client, army_id, 'conquer');
+    // Cooldown after attacking another player's fief, whatever the outcome (if the army still exists).
+    // A supplied army settles faster: it advances along its supply line.
+    if (ownedByOther && !armyDestroyed) {
+        const { supplied } = await getArmySupply(client, h3_index, playerId);
+        await applyCooldown(client, army_id, 'conquer', supplied ? GAME_CONFIG.MILITARY.SUPPLY_CONQUER_COOLDOWN : undefined);
+    }
 
     let loot = null;
     if (conquered && !armyDestroyed) {
@@ -423,6 +555,7 @@ async function executeFiefConquest(client, playerId, { army_id, h3_index }, meta
         territory_claimed:   conquered,
         is_capital_conquest: isCapital,
         cascaded_fiefs:      cascadedFiefs.length,
+        realm_refounded:     realmRefounded,
         army_destroyed:      armyDestroyed,
         loot,
     };
@@ -611,6 +744,112 @@ async function executeProclaimDivision(client, playerId, { capital_h3, fiefs = n
     return { division, fiefCount: fiefList.length, baseName, nameChanged: divisionName !== baseName, senorioRank };
 }
 
+// ─── Merge armies ─────────────────────────────────────────────────────────────
+
+/**
+ * Every other army of the player on h3_index joins army_id: provisions add up, troops
+ * of the same type merge with stats weighted by quantity, cooldowns are inherited,
+ * the first commander moves over if the host has none.
+ *
+ * @returns {Promise<{ hostName: string, dissolved: number[] }>}
+ */
+async function executeMergeArmies(client, playerId, { army_id, h3_index }, meta = {}) {
+    if (!army_id || !h3_index) throw new GameActionError('Faltan parámetros: army_id, h3_index');
+    army_id = Number(army_id);
+
+    // 1. Host army belongs to the player and stands on h3_index
+    const hostResult = await client.query(
+        `SELECT army_id, name, gold_provisions, food_provisions, wood_provisions
+         FROM armies WHERE army_id = $1 AND player_id = $2 AND h3_index = $3`,
+        [army_id, playerId, h3_index]
+    );
+    if (hostResult.rows.length === 0) {
+        throw new GameActionError('Ejército anfitrión no encontrado o posición incorrecta', 'NOT_FOUND');
+    }
+    const host = hostResult.rows[0];
+
+    // 2. The player's other armies on the cell
+    const others = (await ArmyModel.GetArmiesAtHexForMerge(client, h3_index, playerId, army_id)).rows;
+    if (others.length === 0) {
+        throw new GameActionError('No hay otros ejércitos propios en esta casilla para fusionar');
+    }
+    const dissolveIds = others.map(a => a.army_id);
+
+    // 3. Provisions
+    const goldSum = others.reduce((s, a) => s + parseFloat(a.gold_provisions || 0), 0);
+    const foodSum = others.reduce((s, a) => s + parseFloat(a.food_provisions || 0), 0);
+    const woodSum = others.reduce((s, a) => s + parseFloat(a.wood_provisions || 0), 0);
+    await client.query(
+        `UPDATE armies
+         SET gold_provisions = gold_provisions + $1,
+             food_provisions = food_provisions + $2,
+             wood_provisions = wood_provisions + $3
+         WHERE army_id = $4`,
+        [goldSum, foodSum, woodSum, army_id]
+    );
+
+    // 4. Troops: weighted average per unit_type_id
+    const allTroops = (await ArmyModel.GetTroopsByArmies(client, [army_id, ...dissolveIds])).rows;
+    const byType = {};
+    for (const t of allTroops) (byType[t.unit_type_id] ??= []).push(t);
+
+    for (const [unit_type_id, rows] of Object.entries(byType)) {
+        const totalQty = rows.reduce((s, r) => s + parseInt(r.quantity), 0);
+        const wExp     = Math.round(rows.reduce((s, r) => s + parseFloat(r.experience) * parseInt(r.quantity), 0) / totalQty * 100) / 100;
+        const wMorale  = Math.round(rows.reduce((s, r) => s + parseFloat(r.morale)     * parseInt(r.quantity), 0) / totalQty * 100) / 100;
+        const wStamina = Math.round(rows.reduce((s, r) => s + parseFloat(r.stamina)    * parseInt(r.quantity), 0) / totalQty * 100) / 100;
+        // If any group was on forced rest, the merged group inherits it
+        const hasForceRest = rows.some(r => r.force_rest);
+        const hostTroop = rows.find(r => parseInt(r.army_id) === army_id);
+
+        if (hostTroop) {
+            await client.query(
+                `UPDATE troops
+                 SET quantity = $1, experience = $2, morale = $3, stamina = $4, force_rest = $5
+                 WHERE army_id = $6 AND unit_type_id = $7`,
+                [totalQty, wExp, wMorale, wStamina, hasForceRest, army_id, parseInt(unit_type_id)]
+            );
+        } else {
+            // The host has no such unit: move one row of a dissolved army over
+            await client.query(
+                `UPDATE troops
+                 SET army_id = $1, quantity = $2, experience = $3, morale = $4, stamina = $5, force_rest = $6
+                 WHERE troop_id = $7`,
+                [army_id, totalQty, wExp, wMorale, wStamina, hasForceRest, rows[0].troop_id]
+            );
+        }
+    }
+
+    // 4b. The host keeps the cooldowns of the armies it absorbs
+    await inheritCooldowns(client, dissolveIds, army_id);
+
+    // 5. Remaining troops of the dissolved armies (moved rows already belong to the host)
+    await client.query('DELETE FROM troops WHERE army_id = ANY($1::int[])', [dissolveIds]);
+
+    // 5b. Commanders: the first one moves to the host if it has none, the rest are released
+    const hostCmd = await client.query('SELECT 1 FROM characters WHERE army_id = $1 LIMIT 1', [army_id]);
+    if (hostCmd.rows.length === 0) {
+        await client.query(
+            `UPDATE characters SET army_id = $1
+             WHERE id = (SELECT id FROM characters WHERE army_id = ANY($2::int[]) ORDER BY id LIMIT 1)`,
+            [army_id, dissolveIds]
+        );
+    }
+    await client.query('UPDATE characters SET army_id = NULL WHERE army_id = ANY($1::int[])', [dissolveIds]);
+
+    // 6. Routes and dissolved armies
+    await client.query('DELETE FROM army_routes WHERE army_id = ANY($1::int[])', [dissolveIds]);
+    await client.query('DELETE FROM armies WHERE army_id = ANY($1::int[])', [dissolveIds]);
+
+    // 7. Detection range cache of the host
+    await ArmyModel.refreshDetectionRange(client, army_id);
+
+    Logger.action(`${actor(meta, playerId)} fusionó ${others.length} ejércitos en "${host.name}" (${h3_index})`,
+        playerId, { host_army_id: army_id, dissolved: dissolveIds });
+
+    return { hostName: host.name, dissolved: dissolveIds };
+}
+
 // ─── HTTP helper ──────────────────────────────────────────────────────────────
 
 /** HTTP status for a GameActionError code. */
@@ -631,6 +870,10 @@ module.exports = {
     executeWorkerDestination,
     executeFarmUpgrade,
     executeProclaimDivision,
+    joinAdjacentDivision,
+    refoundRealm,
+    hasConquestRight,
+    executeMergeArmies,
     captureCharactersOnConquest,
     statusFor,
 };

@@ -4,6 +4,7 @@
  */
 import { cellToLatLng } from 'h3-js';
 import { iconSvg } from './icons.js';
+import { getRealmColor } from './mapStyles.js';
 
 
 /** Escapes text that comes from players or the server before it goes into popup HTML */
@@ -103,7 +104,7 @@ export function generateCellPopupContent(cell, config) {
   // ── Facts ──
   html += '<dl class="cip-facts">';
   if (cell.player_name) {
-    const swatch = `<span class="cip-swatch" style="background:${escapeHtml(cell.player_color || '#9b8f7d')}"></span>`;
+    const swatch = `<span class="cip-swatch" style="background:${escapeHtml(getRealmColor(cell.player_id, playerId, cell.player_color))}"></span>`;
     const owner = cell.owner_main_character_id
       ? `<button type="button" id="char-owner-btn-${h3_index}" data-char-id="${escapeHtml(cell.owner_main_character_id)}" class="cip-link">${swatch}${escapeHtml(cell.player_name)}</button>`
       : `<span class="cip-owner">${swatch}${escapeHtml(cell.player_name)}</span>`;
@@ -303,6 +304,8 @@ function _ensureFadeAnimation() {
   }
 }
 
+const SUPPLY_HELP = 'Un ejército tiene suministro si está a 3 casillas o menos de tu capital, de un cuartel o fortaleza con comida o de los feudos unidos a ellos (también los de tus aliados). El mar y los ríos sin puente cortan el camino.';
+
 export function generateArmyPopup(armyData, config) {
   const {
     currentPlayerId,
@@ -353,7 +356,7 @@ export function generateArmyPopup(armyData, config) {
     // HEADER
     popupContent += `<div class="army-header ${armyClass}">`;
     popupContent += `<h3 class="army-title">${isOwnArmy ? '🛡️ ' : '⚔️ '}${escapeHtml(army.name || 'Ejército sin nombre')}</h3>`;
-    popupContent += `<p class="army-owner" style="border-bottom:2px solid ${escapeHtml(army.player_color ?? '#e07a63')}">👤 ${escapeHtml(army.player_name ?? 'Rebeldes')}</p>`;
+    popupContent += `<p class="army-owner" style="border-bottom:2px solid ${escapeHtml(army.player_id ? getRealmColor(army.player_id, currentPlayerId, army.player_color) : '#e07a63')}">👤 ${escapeHtml(army.player_name ?? 'Rebeldes')}</p>`;
     popupContent += `</div>`;
 
     // LOCATION
@@ -363,6 +366,9 @@ export function generateArmyPopup(armyData, config) {
     popupContent += '</div>';
 
     if (isOwnArmy) {
+      if (army.supply && !army.supply.supplied) {
+        popupContent += `<p class="army-supply-warning" style="margin:6px 0 0;font-size:0.78rem;color:#e07a63;" title="${escapeHtml(SUPPLY_HELP)}">⚠️ Sin suministro: lucharía con la mitad de ataque y defensa</p>`;
+      }
       // ── TROOPS ──────────────────────────────────────────────────────────
       if ((army.units && army.units.length > 0) || army.commander) {
         popupContent += '<div class="army-troops-section">';
@@ -449,7 +455,7 @@ export function generateArmyPopup(armyData, config) {
       // Conquest cooldown: only blocks conquering fiefs owned by another player
       const cooldownTurns = Number(army.conquer_cooldown_turns) || 0;
       const cooldownText = cooldownTurns > 0
-        ? `Podrá conquistar feudos de otros señores en ${cooldownTurns} turno${cooldownTurns !== 1 ? 's' : ''}`
+        ? `Tus tropas están recuperándose de la batalla, necesitan ${cooldownTurns} turno${cooldownTurns !== 1 ? 's' : ''} más`
         : '';
       if (cooldownTurns > 0 && !isGarrison) popupContent += `<p class="status-text">${cooldownText}</p>`;
       popupContent += '</div>';
@@ -474,6 +480,15 @@ export function generateArmyPopup(armyData, config) {
 
       // ── ACTIONS (own army only) ──────────────────────────────────────────
       popupContent += '<div class="army-actions-compact">';
+      popupContent += `<button id="army-details-${army.army_id}" class="army-action-icon" title="Ver detalles" aria-label="Ver detalles">${iconSvg('details')}</button>`;
+
+      // Recruit into this army: only standing on an own fief (the detail window explains
+      // the remaining rules: capital or military building, fief not under occupation)
+      const canRecruitHere = hexOwnerId !== null && hexOwnerId === currentPlayerId && !isMoving;
+      const recruitTitle = canRecruitHere
+        ? 'Reclutar tropas para este ejército'
+        : (isMoving ? 'No se puede reclutar mientras el ejército se mueve' : 'Solo se puede reclutar en un territorio propio');
+      const recruitButton = `<button id="army-recruit-${army.army_id}" class="army-action-icon${canRecruitHere ? '' : ' army-action-disabled'}" ${canRecruitHere ? '' : 'disabled'} title="${recruitTitle}" aria-label="${recruitTitle}">${iconSvg('troops')}</button>`;
 
       if (!isGarrison) {
         const canMove = !isRecovering && !hasForceRest;
@@ -492,8 +507,8 @@ export function generateArmyPopup(armyData, config) {
         const conquerBlocked = hasEnemiesInHex || onCooldown;
         const conquerClass = conquerBlocked ? 'army-action-icon army-action-disabled' : 'army-action-icon army-action-conquer';
         const conquerTitle = hasEnemiesInHex
-          ? 'Hay ejércitos enemigos en el hex — derrotalos primero'
-          : (onCooldown ? `En enfriamiento: faltan ${cooldownTurns} turno${cooldownTurns !== 1 ? 's' : ''}` : 'Conquistar territorio');
+          ? 'Hay ejércitos enemigos en el territorio. Derrótalos primero'
+          : (onCooldown ? `En recuperación: faltan ${cooldownTurns} turno${cooldownTurns !== 1 ? 's' : ''}` : 'Conquistar territorio');
         popupContent += `<button id="army-conquer-${army.army_id}" class="${conquerClass}" ${conquerBlocked ? 'disabled' : ''} title="${conquerTitle}" aria-label="${conquerTitle}">${iconSvg('attack')}</button>`;
         popupContent += `<button id="army-split-${army.army_id}" class="army-action-icon" title="Separar" aria-label="Separar">${iconSvg('split')}</button>`;
       }
@@ -503,6 +518,7 @@ export function generateArmyPopup(armyData, config) {
       const mergeTitle = isGarrison ? (canMerge ? 'Transferir tropas con ejército co-ubicado' : 'No hay ejércitos en esta casilla') : 'Unir';
       popupContent += `<button id="army-merge-${army.army_id}" class="${mergeClass}" ${!canMerge ? 'disabled' : ''} title="${mergeTitle}" aria-label="${mergeTitle}">${iconSvg('merge')}</button>`;
 
+      popupContent += recruitButton;
       popupContent += `<button id="army-supply-${army.army_id}" class="army-action-icon" title="Abastecer" aria-label="Abastecer">${iconSvg('supply')}</button>`;
 
       // Botón comandante: si ya tiene → retirar; si no y hay personaje en hex → asignar
@@ -533,11 +549,16 @@ export function generateArmyPopup(armyData, config) {
 
       // ── ACCIONES SOBRE EJÉRCITO ENEMIGO ───────────────────────────────────
       popupContent += `<div class="army-actions-compact" style="margin-top:8px;display:flex;gap:6px;align-items:center;">`;
+      popupContent += `<button id="army-details-${army.army_id}" class="army-action-icon" title="Ver detalles" aria-label="Ver detalles">${iconSvg('details')}</button>`;
 
       // Botón ATACAR
       const attackEnabled = attackingArmyId !== null;
+      const ownHere = attackEnabled ? armyData.armies.find(a => a.army_id === attackingArmyId) : null;
+      const ownUnsupplied = !!(ownHere?.supply && !ownHere.supply.supplied);
       const attackTitle = attackEnabled
-        ? `Atacar con tu ejército (mismo hexágono)`
+        ? (ownUnsupplied
+            ? 'Atacar con tu ejército. Sin suministro: lucharía con la mitad de ataque y defensa'
+            : 'Atacar con tu ejército (mismo hexágono)')
         : 'Necesitas un ejército propio en el mismo hexágono';
       const attackClass = attackEnabled
         ? 'army-action-icon army-action-conquer'

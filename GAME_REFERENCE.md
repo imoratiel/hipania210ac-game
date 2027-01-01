@@ -12,14 +12,14 @@ Fuentes principales: `server/src/config/constants.js`, `server/src/logic/turn_en
 - Cuatro culturas: Roma (1), Cartago (2), Íberos (3) y Celtas (4).
 - Mapa de hexágonos **H3 de resolución 7** generado a partir de ESA WorldCover y SRTM.
 - **1 turno = 1 día de juego.** Los turnos se ejecutan solos, alineados con el reloj (`turn_duration_seconds` en `world_state`).
-- **Ventana de campaña:** solo se puede atacar un ejército o conquistar un feudo de otro señor entre las 12:00 y las 24:00, hora de España. De 00:00 a 12:00 hay tregua (`gameCalendar.isCampaignSeason`); la tierra libre se puede ocupar a cualquier hora.
+- **Ventana de campaña:** solo se puede atacar un ejército o conquistar un feudo de otro señor entre las 08:00 y las 24:00, hora de España. De 00:00 a 08:00 hay tregua (`gameCalendar.isCampaignSeason`); la tierra libre se puede ocupar a cualquier hora.
 
 ---
 
 ## 2. Inicio de partida
 
 - **Oro inicial:** 1.000.000, o 2.000.000 si se elige un personaje aleatorio (`STARTING_GOLD`). Con `DEBUG_GOLD=true` (y fuera de producción) se multiplica por 100.
-- **Territorio inicial:** el reino crece desde la capital hasta el `min_fiefs_required` del rango 2 de su cultura (unos 50 feudos) y se proclama una comarca inicial (`playerInit.js`).
+- **Territorio inicial:** el reino crece desde la capital hasta el `min_fiefs_required` del rango 2 de su cultura (unos 50 feudos) y se proclama una comarca inicial (`playerInit.js`). La comarca inicial se crea siempre, aunque ríos o vecinos dejen el reino por debajo del mínimo: sin comarca los feudos no pagan impuestos y el reino no podría crecer.
 - **Ejército inicial y familia** según la cultura.
 - Primera colonización manual (exilio o reinicio): gratis, sin adyacencia, e incluye el anillo 2 alrededor de la capital.
 
@@ -98,9 +98,10 @@ Multiplicador de estamina por clase: CAVALRY_1 ×0,5, CAVALRY_2 ×0,7, ELITE ×1
 - **Dónde:** en la capital, o en un feudo con edificio militar completado (conservación por encima del 20 %).
 - **Red de población:** búsqueda en anchura de hasta 10 hexágonos por feudos propios y puentes, **solo dentro de la misma comarca** (`recruitmentNetwork.js`).
 - **Población disponible por feudo:** `min(15 % de la población, población − 500)`. Se recupera en 30 turnos. Primero se descuenta del feudo que recluta.
-- **Límite de ejércitos:** `noble_ranks.army_limit` (2/3/4/6/8/10 según el rango). Las guarniciones y las flotas no cuentan.
+- **Límite de ejércitos:** `noble_ranks.army_limit` (3/4/5/7/9/11 según el rango; migración 122). Las guarniciones y las flotas no cuentan.
 - El servidor **no comprueba la cultura** de la unidad (ver revisión).
 - Se descuenta la población de la red al reclutar, también en los bots.
+- **Reclutar en un ejército que ya existe** (reforzar, o reclutar con el mismo nombre en el mismo feudo): los reclutas se suman a la tropa de esa unidad, con experiencia, moral y estamina en media ponderada. Hay una sola fila por ejército y unidad (índice único, migración 123).
 
 ---
 
@@ -133,6 +134,7 @@ Archivo: `services/CombatService.js`.
   - Después del ataque, todos los supervivientes reciben el enfriamiento, y cada uno que estuviera en recuperación paga la penalización de abandonar heridos.
 - **Se ataca a un señor, no a un ejército:** el ejército que pulsas en el popup (o, desde el panel de tropas, el señor con más tropas en la casilla) solo indica a quién atacas. Combaten todos sus ejércitos de tierra de la casilla, guarniciones incluidas. Hace de defensor principal su ejército de campo con más tropas (`_getDefenseLead`); una guarnición solo si no tiene ejército de campo con tropas.
 - **Declaración de guerra:** atacar a otro señor con el que no hay guerra la declara (ver sección 11).
+- **Protección de recién llegados** (`logic/newbieProtection.js`): nadie, ni jugadores ni bots, puede atacar a un jugador nuevo (sus ejércitos, sus feudos ni sus personajes) hasta que pase lo primero de esto: `newbie_protection_years` años de juego desde que empezó (`players.started_turn`; 1 por defecto, 0 la desactiva), que reúna `newbie_protection_max_divisions` comarcas (2 por defecto, 0 = sin límite) o que él ataque a otro jugador humano (`players.protection_waived`; atacar a bots no cuenta). Los dos valores están en `game_config`, grupo `gameplay`. Los bots nunca tienen protección y no marchan contra feudos de señores protegidos. El jugador lo ve en la barra superior («Protegido»).
 - **Coaliciones:** los ejércitos del mismo jugador en el hexágono se suman. Se suman también terceros con alianza, mercenariado, clientela o devotio con uno de los bandos.
 
 ### Fórmula
@@ -140,7 +142,7 @@ Archivo: `services/CombatService.js`.
   `ATK = Σ cantidad · ataque · (1 + mod. terreno de ataque) · peso de counter · max(0,1, moral/100) · max(0,1, estamina/100)`
   - ×1,05 con devotio.
   - ×(1 + 0,02 · floor(nivel/10)) por el mejor personaje.
-  - ×0,5 si el ejército está aislado (sin feudo propio o libre a radio 1).
+  - ×0,5 en ataque y defensa si el ejército no tiene suministro. Lo tiene si está a 3 casillas o menos, por tierra, de su red: la capital, los almacenes (feudos propios con cuartel o fortaleza terminados y al menos 1.000 de comida) y los feudos propios o aliados (alianza, mercenariado) unidos a ellos sin cortes, más los puentes. El mar y los ríos sin puente cortan el camino; los feudos enemigos no. Un enclave separado de la capital no abastece. Sin capital, basta con tener tierra propia o libre en la casilla o al lado. Los rebeldes nunca sufren esta penalización.
 - **Defensa media** del bando contrario: `avgDEF = Σ cantidad · defensa · (1 + mod. terreno de defensa) · edificio · moral · estamina / cantidad total`.
   - **Edificio:** fortificación de nivel 1, ×1,10 para infantería y ×1,25 para arqueros; fortaleza, ×1,20 / ×1,50. Ambos escalan con la conservación.
   - **Defensor:** ×1,15.
@@ -179,17 +181,24 @@ Los feudos sin ejército se defienden con una milicia (`calcMilitiaPower`, ±15 
 ## 8. Conquista y territorio
 
 - **Colonizar un feudo libre:** 100 de oro. Tiene que ser adyacente a territorio propio; no hay tope.
-- **Conquistar:** con un ejército en el feudo enemigo, contra su guarnición o su milicia. `executeFiefConquest` aplica un enfriamiento de 3 turnos solo al conquistar (o intentarlo) el feudo de otro jugador; la tierra sin dueño se puede tomar turno tras turno. El popup del ejército muestra los turnos que faltan.
+- **Conquistar:** con un ejército en el feudo enemigo, contra su guarnición o su milicia. `executeFiefConquest` aplica un enfriamiento solo al conquistar (o intentarlo) el feudo de otro jugador: 1 turno si el ejército tiene suministro en esa casilla tras el combate, 3 si no; la tierra sin dueño se puede tomar turno tras turno. El popup del ejército muestra los turnos que faltan.
 - **Adyacencia de la conquista:** el feudo de otro señor solo se puede conquistar si linda con uno propio o con tierra libre (los ríos no cuentan), para que un dominio se vaya tomando desde el borde. La tierra libre no tiene esta regla: un ejército puede tomarla aunque esté rodeada por otro señor.
 - **Periodo de gracia (`grace_turns`):** hoy solo impide reforzar en ese feudo; no protege de la conquista.
 - **Capital:**
   - Conquistar la capital de un reino transfiere todas sus comarcas y feudos.
   - Conquistar la capital de una comarca transfiere la comarca entera.
+  - Tras caer la capital, el feudo más poblado que le quede al derrotado pasa a ser su capital. Ocurre también si la capital estaba aislada.
+- **Exilio:** quien se queda sin feudos pasa al exilio (`is_exiled`), sin capital.
+  - Sus ejércitos siguen en pie, pagan las soldadas de sus provisiones y comen de ellas; no puede reclutar.
+  - Sus personajes no envejecen, no mueren y no tienen hijos mientras dure el exilio.
+  - Sale del exilio colonizando cualquier tierra libre (gratis, sin adyacencia, con el anillo 2) o conquistando un feudo con sus ejércitos. Ese feudo pasa a ser la capital y, si no le queda ninguna comarca, recibe una comarca inicial (`refoundRealm`).
+  - Los bots exiliados hacen lo mismo: colonizan la tierra libre más cercana a su mayor ejército o, si no hay, un sitio con espacio.
 - **Comarcas (señoríos):**
   - Para proclamar hace falta una fortaleza terminada en la capital (el edificio militar de nivel 2 de la cultura: Castellum, Ciudadela Púnica, Oppida o Castro) y entre 50 y 100 feudos contiguos libres (`min_fiefs_required` y `max_fiefs_limit` del rango 2; migración 113). Si el máximo falta, se usa el doble del mínimo.
   - La comarca fija su tasa de impuestos (1–15 %).
   - Los feudos fuera de una comarca no pagan impuestos.
-- **Rangos nobiliarios:** se recalculan el día 25 según el número de comarcas (0/3/6/9/14/20). Se sube como mucho un nivel al mes; la degradación es inmediata. Solo afectan a `army_limit` y `fleet_limit` (2/2/2/3/3/4).
+  - Un feudo nuevo (colonizado o conquistado) entra en una comarca tuya que ya lo toque y tenga sitio (menos del máximo); si hay varias, la de capital más cercana. Si ninguna tiene sitio, queda libre para fundar otra comarca (`joinAdjacentDivision`). Un feudo conquistado sale de la comarca del antiguo dueño, salvo la capital de una comarca, que se lleva la comarca entera.
+- **Rangos nobiliarios:** se recalculan el día 25 según el número de comarcas (0/3/6/9/14/20). Se sube como mucho un nivel al mes; la degradación es inmediata. Solo afectan a `army_limit` (3/4/5/7/9/11) y `fleet_limit` (2/2/2/3/3/4).
 
 ---
 
@@ -197,7 +206,7 @@ Los feudos sin ejército se defienden con una milicia (`calcMilitiaPower`, ±15 
 
 ### Calendario (por fecha del juego)
 
-Cada evento se dispara cuando el turno **cruza** su fecha. Si un turno avanza varios días (por ejemplo, tras una caída del servidor), no se pierde ninguno: los eventos mensuales se ejecutan una vez y cada cosecha cruzada se ejecuta.
+Cada evento se dispara cuando el turno llega a su fecha. Cada turno avanza exactamente un día: si el servidor se cae, se apaga o un turno se atasca, el tiempo de juego se detiene y continúa donde estaba. Un turno que falla o tarda demasiado (una consulta de más de 120 s o una espera de bloqueo de más de 30 s) se deshace entero y se repite en el siguiente intervalo.
 
 
 | Cuándo | Qué |
@@ -225,10 +234,10 @@ Cada evento se dispara cuando el turno **cruza** su fecha. Si un turno avanza va
 ### Gastos
 - **Soldadas (día 2):** Σ cantidad · `gold_upkeep`.
   - En casa se pagan desde el tesoro; fuera, desde las provisiones de oro del ejército.
-  - Sin pagar (solo fuera de casa): −1 % de tropas.
+  - Sin pagar (solo fuera de casa): −1 % de tropas, con un mínimo de 10–20 soldados.
 - **Comida militar:** cantidad · `food_consumption` · 0,03 al mes.
   - En casa come de la comarca; fuera, de sus provisiones.
-  - Con hambre: −2 % de tropas.
+  - Con hambre: −2 % de tropas, con un mínimo de 20–30 soldados (nunca más del ejército).
 - **Comida civil (día 1):** floor(población/100) · 3, después de repartir la comida dentro de la comarca.
 - **Reclutar:** el coste de la unidad (tabla de la sección 4).
 - **Hambruna en el mercado:** −15 % del tesoro.
@@ -321,9 +330,10 @@ Tratados en `sql/062`. Los pagos se hacen el día 10, de `from` a `to`.
 | Rehenes | 2 % | coalición en un solo sentido |
 | Tributo | 5–10 % de los impuestos | paga quien propone (invertido) |
 | Hospitium | — | ninguno |
-| Guerra | — | bloquea nuevos tratados. Se declara por propuesta o atacando |
+| Guerra | — | bloquea nuevos tratados. Se declara por propuesta o atacando. No se puede romper |
 
 - Romper un tratado cuesta −10 de reputación; la reputación no se usa para nada.
+- **La guerra solo termina con la paz.** Cualquiera de los dos bandos propone la paz desde la tarjeta de la guerra (relación `paz`, que solo existe como propuesta) y el otro la acepta o la rechaza en Propuestas. Al aceptarla (`RelationService._signPeace`) la guerra termina (`end_reason = 'peace'`), sin coste de reputación y sin tregua: se puede volver a atacar, con la penalización normal. Quien la propuso puede retirarla mientras no tenga respuesta.
 - Declarar la guerra por propuesta a un señor que ya está en guerra con un protegido tuyo da +10 de reputación al aceptarse. La reputación va de −100 a 100.
 - **Atacar es declarar la guerra.** Si no hay guerra activa entre los dos señores, atacar a un ejército (`attackSpecificArmy`, `manualAttack`), conquistar un feudo (`executeFiefConquest`) o intentar capturar un personaje (`AttemptCapture`) hace esto antes del combate (`RelationService.declareWarOnAttack`):
   - se terminan todos los tratados y propuestas entre ambos (`end_reason = 'war_declared'`);
@@ -349,12 +359,21 @@ Archivo: `services/AIManagerService.js`. Actúan cada 5 turnos, una acción por 
 
 **Los bots siguen exactamente las mismas reglas que el jugador.** Todas sus acciones pasan por las mismas funciones que usan las rutas HTTP (`services/gameActions.js` y `services/territoryActions.js`); no hay lógica de juego exclusiva de los bots.
 
-- **Nacen** con `initializePlayer`, igual que un jugador (territorio, comarca, ejército, guarnición, personajes y oro inicial). Solo eligen la casilla de la capital, cerca de un jugador (17–33 hexágonos, unos 40–80 km).
+- **Nacen** con `initializePlayer`, igual que un jugador (territorio, comarca, ejército, guarnición, personajes y oro inicial). Solo eligen la casilla de la capital, cerca de un jugador (17–33 hexágonos, unos 40–80 km). Prueban hasta 8 sitios y se quedan con el primero que tenga espacio para el reino inicial completo (o con el de más espacio).
 - **Tierra libre:** la colonizan pagando oro (`executeClaim`).
 - **Tierra ajena:** envían su mayor ejército libre con una orden de marcha normal (`executeMoveOrder`). El motor lo mueve turno a turno, gastando estamina, y cuando llega conquistan contra la milicia (`executeFiefConquest`, con el mismo enfriamiento que el jugador).
+  - Sin derecho de conquista (el feudo no linda con uno suyo ni con tierra libre), descartan ese objetivo durante 50 turnos y buscan otro (`hasConquestRight`).
+  - Si hay un ejército enemigo en el feudo, hacen un reconocimiento (`executeColocatedScout`, solo da el tamaño aproximado) y deciden si atacan (`CombatService.executeAttack`, con las reglas del jugador: tregua, protección, guerra al atacar).
+  - Expansionista: ataca salvo que el reconocimiento vea un ejército mayor que el suyo; si el reconocimiento falla, ataca igual. Equilibrado: solo ataca si el reconocimiento ve un ejército al que dobla (contra el máximo de su tramo de tamaño). Si no ataca, descarta el objetivo durante 50 turnos.
+  - Un ejército derrotado (contra un ejército o contra la milicia) vuelve a la capital a rearmarse.
+  - No envían un ejército que se recupera de una batalla, ni uno pequeño: el expansionista necesita 300 hombres y el equilibrado 500.
+- **Reserva en la capital:** los ejércitos de campo que están quietos en la capital se fusionan en uno (`executeMergeArmies`). El expansionista recluta en el ejército que haya en la casilla, así que los reclutas se suman a esa reserva sin gastar límite de ejércitos.
+- **Granjero:** solo coloniza tierra libre. **Equilibrado:** coloniza tierra libre y, cuando no le queda ninguna alrededor, conquista feudos vecinos con prudencia.
 - **Construir:** necesitan un constructor en el feudo. Lo contratan en la capital y lo envían andando (`buyWorker`, `executeWorkerDestination`).
 - **Granjas, fortaleza y comarcas:** `executeFarmUpgrade`, `executeBuildingUpgrade` y `executeProclaimDivision`. El rango lo decide el cálculo mensual, como a todos.
+- **Segunda comarca y siguientes:** cuando reúnen 35 feudos libres contiguos, levantan el edificio militar y luego la fortaleza en el centro de ese bloque (`_botBuildPagusFortress`), y proclaman la comarca al llegar a 50.
 - **Sus personajes** envejecen, tienen hijos y mueren como los de cualquier jugador.
+- **Paz:** al empezar su ciclo responden a las propuestas de paz que han recibido (`RelationService.answerPeaceProposals`), con las mismas funciones que el jugador. Aceptan salvo que sus tropas superen en más de 1,5 veces (`PEACE_BOT_REJECT_RATIO`) a las del señor que la propone. Nunca proponen la paz.
 - No atacan ejércitos enemigos. Como el jugador, pueden conquistar feudos de humanos sin estar en guerra previa; al hacerlo la declaran, igual que el jugador.
 
 ---
