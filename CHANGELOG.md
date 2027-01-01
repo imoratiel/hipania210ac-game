@@ -1,5 +1,35 @@
 # Changelog
 
+## [0.27.0](https://github.com/imoratiel/hipania210ac-game/compare/v0.26.0...v0.27.0) (2027-01-01)
+
+
+### Nuevas funcionalidades
+
+* **admin:** ordenar todas las tablas del panel ([56def87](https://github.com/imoratiel/hipania210ac-game/commit/56def87e12424fe3185670cf0797a28424876824))
+* **ai:** bots atacan ejércitos que bloquean, se retiran y reservan en la capital ([4a77f84](https://github.com/imoratiel/hipania210ac-game/commit/4a77f84936f749d2e21cf0b577339a13160594b7))
+* **ai:** comarcas para bots y columna de comarcas en admin ([5b5948c](https://github.com/imoratiel/hipania210ac-game/commit/5b5948c68a11c053f09ae34976ed20bfbe762e7e))
+* **armies:** detalle del ejército desde el popup y experiencia en estrellas ([0102f65](https://github.com/imoratiel/hipania210ac-game/commit/0102f6505cdf3c7b8dcf48a330659cc100d5444d))
+* **combat:** ataque conjunto contra el señor y fix del turno bloqueado ([a1acbd3](https://github.com/imoratiel/hipania210ac-game/commit/a1acbd3ab2d7b9739b6d36feb46b6a084f887ab6))
+* **combat:** línea de suministro en lugar del aislamiento a radio 1 ([1c97534](https://github.com/imoratiel/hipania210ac-game/commit/1c97534c5399c67ec0dd13bb09d982ec3e96065b))
+* **dev:** migraciones automáticas en local ([1a6f125](https://github.com/imoratiel/hipania210ac-game/commit/1a6f125e80fa52a9df4947e770e6cd8f332962e0))
+* **diplomacy:** antigüedad de los tratados en tiempo de juego ([ca30b3b](https://github.com/imoratiel/hipania210ac-game/commit/ca30b3b2578ec2cbc4e6f92b1605bb980933a68b))
+* **diplomacy:** paz negociada, protección de recién llegados y nuevas comarcas ([5eb49ee](https://github.com/imoratiel/hipania210ac-game/commit/5eb49eefd92649e2d5406b81d37ac158a5294a82))
+* **map:** colores de reino según quien mira ([c2c89fd](https://github.com/imoratiel/hipania210ac-game/commit/c2c89fd5380434b43383587d5f85d912d0d20bcc))
+* **season:** la campaña empieza a las 08:00 (marzo a octubre) ([6bc0fb0](https://github.com/imoratiel/hipania210ac-game/commit/6bc0fb07c5489d5b229fa24eded90487e5aab29c))
+* **ui:** marcas de fin de jornada en las rutas de los ejércitos ([c3dd677](https://github.com/imoratiel/hipania210ac-game/commit/c3dd677867fee47dc983ebab69c24b7ff898579c))
+* **ui:** reclutar en un ejército desde los popups del feudo y del ejército ([bb71fe5](https://github.com/imoratiel/hipania210ac-game/commit/bb71fe5b95243d405d1a3f0b38e1a994b660edd4))
+
+
+### Correcciones
+
+* **engine:** el tiempo de juego se detiene si el servidor se cae ([a7578ff](https://github.com/imoratiel/hipania210ac-game/commit/a7578ff3da4f322f90d1177c856f53ea73426b24))
+* **exile:** sucesión de capital, refundación y desgaste con mínimo ([56b8e37](https://github.com/imoratiel/hipania210ac-game/commit/56b8e37659f2b9fa74311122e93700d0736ee29a))
+* **military:** una fila de tropa por ejército y unidad; combates rápidos ([8869a64](https://github.com/imoratiel/hipania210ac-game/commit/8869a64339164cb7684a2938509ec7c126b2c3ea))
+* **ui:** "enfriamiento" pasa a llamarse "recuperación" en la interfaz ([5138ca8](https://github.com/imoratiel/hipania210ac-game/commit/5138ca874fd6bba85dd96cc48ac1f1dcedd049af))
+* **ui:** mensaje de asentamiento de tropas en el popup del ejército ([38146cd](https://github.com/imoratiel/hipania210ac-game/commit/38146cdc520e6ea39e3a07b6037e2a179a1d3e81))
+* **ui:** nombre del dueño legible en el popup del ejército ([043b126](https://github.com/imoratiel/hipania210ac-game/commit/043b1268e5860890aedd5e9a7c2743ef154fd23b))
+* **ui:** nombre visible del dueño en el popup de trabajadores ([7419049](https://github.com/imoratiel/hipania210ac-game/commit/7419049b8b24a00e07a81c3664bc7bdfe486ac12))
+
 ## [0.26.0](https://github.com/imoratiel/hipania210ac-game/compare/v0.25.0...v0.26.0) (2026-12-25)
 
 
