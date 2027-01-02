@@ -13,17 +13,19 @@
 const h3 = require('h3-js');
 const { Logger } = require('../utils/logger');
 
-// Well separated hues, readable as a light tint over the terrain. No greens, no blues.
+// Well separated, saturated hues, readable as a light tint over the terrain.
+// No greens, no blues (own and friends), and no browns or greys: over the terrain
+// they look like free land.
 const REALM_PALETTE = [
-    '#c62828', // rojo
-    '#ef6c00', // naranja
-    '#f9a825', // amarillo
+    '#d32f2f', // rojo
+    '#7f0000', // granate
+    '#f57c00', // naranja
+    '#fbc02d', // amarillo
     '#6a1b9a', // morado
+    '#9575cd', // violeta
     '#d81b60', // magenta
-    '#8d6e63', // pardo
+    '#e040fb', // fucsia
     '#f48fb1', // rosa
-    '#4e342e', // marrón oscuro
-    '#757575', // gris
     '#ff8a65', // salmón
 ];
 

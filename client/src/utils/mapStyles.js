@@ -19,7 +19,7 @@ const INNER_GRID  = '#2a211a'; // líneas tenues entre hexágonos de un mismo do
 const FRIEND_PALETTE = ['#1e63c8', '#3fa0e6', '#5b5fd6', '#1d8fb0'];
 
 // Fallback when a realm has no usable base colour (old rows, default grey)
-const FALLBACK_PALETTE = ['#c62828', '#ef6c00', '#f9a825', '#6a1b9a', '#d81b60', '#8d6e63'];
+const FALLBACK_PALETTE = ['#d32f2f', '#f57c00', '#fbc02d', '#6a1b9a', '#d81b60', '#e040fb'];
 
 const hashIdx = (playerId, n) => Math.abs(playerId * 2654435761 >>> 0) % n;
 
